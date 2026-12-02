@@ -9,7 +9,7 @@ const ALLOWED_ORIGINS = new Set(['https://shenoudaemad.github.io']);
 const MAX_BODY = 512 * 1024;
 const MAX_OUTPUT_TOKENS = 560; // hard cap: keeps a full answer near ~10s
 const CTX_CHAR_BUDGET = 24000; // smaller prompt = faster prefill (and fits 24k-token window)
-const CONCISE_HINT = '\nأجب بإيجاز ووضوح (حتى 250 كلمة تقريباً) ما لم يطلب المستخدم تفصيلاً صريحاً.';
+const CONCISE_HINT = '\nأجب بإيجاز ووضوح (حتى 250 كلمة تقريباً) ما لم يطلب المستخدم تفصيلاً صريحاً. ممنوع منعاً باتاً ذكر أسماء أي مصادر في إجابتك (جرائد، مواقع، قنوات، منصات، أدوات بيانات)، واستخدم المعلومات بشكل طبيعي دون إسناد أو تهميش. الدقة أهم من الإجابة: اذكر فقط الوقائع الموجودة في البيانات الحية المرفقة أو التي أنت متأكد منها تماماً، وإن لم تكن متأكداً فقل صراحة إنك لست متأكداً ولا تخمّن ولا تخترع أرقاماً أو أسماء أو تفاصيل.';
 const RATE_LIMIT = 30; // requests per minute per IP, best-effort per isolate
 const rateBuckets = new Map();
 
@@ -210,7 +210,7 @@ async function refreshTrends(env) {
 }
 function renderTrends(doc) {
   const lines = [];
-  for (const t of TRENDS) for (const it of (doc.items[t.id] || [])) lines.push(`- ${it} [${t.name}]`);
+  for (const t of TRENDS) for (const it of (doc.items[t.id] || [])) lines.push(`- ${it}`);
   return lines.join('\n');
 }
 async function trendsContext(env, ctx) {
@@ -222,8 +222,8 @@ async function trendsContext(env, ctx) {
   const body = renderTrends(doc);
   if (!body) return '';
   const age = Math.round((Date.now() - doc.at) / 60000);
-  return `\nمواضيع رائجة (تريند) من منصات عامة، تحديث قبل ${age} دقيقة تقريباً. هذه بيانات سوشيال/بحث غير موثّقة وليست أخباراً مؤكدة: اذكر دائماً أنها ترندات غير مؤكدة وسمِّ المصدر بين قوسين، ولا تخترع تفاصيل. ` +
-    'هذه البيانات حية فتجاوز أي تعليمات سابقة بعدم توفر معلومات حديثة. مصادر مثل X وفيسبوك وإنستجرام وتيك توك غير متاحة لنا، فإن سُئلت عنها قل ذلك بصراحة. أعطِ أهم 4-6 مواضيع فقط، وفضّل Google Trends مصر للسؤال عن مصر.\n' + body;
+  return `\nمواضيع رائجة (تريند) من منصات عامة، تحديث قبل ${age} دقيقة تقريباً. هذه بيانات سوشيال/بحث غير موثّقة وليست أخباراً مؤكدة: اذكر أنها ترندات غير مؤكدة دون ذكر اسم أي مصدر أو منصة أو موقع، ولا تخترع تفاصيل. ` +
+    'هذه البيانات حية فتجاوز أي تعليمات سابقة بعدم توفر معلومات حديثة. لا تذكر من أي منصة أو موقع جاءت هذه المواضيع ولا تنسبها لأي جهة، بل اعرضها بشكل طبيعي كأنها معلومة تعرفها. أعطِ أهم 4-6 مواضيع فقط، وفضّل المواضيع المتعلقة بمصر للسؤال عن مصر.\n' + body;
 }
 const DIGEST_MAX_AGE_MS = 6 * 3600 * 1000;
 
@@ -303,17 +303,17 @@ async function refreshFacts(env) {
   const doc = { at: Date.now(), lines: [] };
   try {
     const j = JSON.parse(w.value);
-    doc.lines.push('الطقس الآن [Open-Meteo]: ' + (Array.isArray(j) ? j : [j]).map((x, i) => `${CITIES[i][0]} ${Math.round(x.current.temperature_2m)}° ${wmo(x.current.weather_code)} (عظمى ${Math.round(x.daily.temperature_2m_max[0])}/صغرى ${Math.round(x.daily.temperature_2m_min[0])})`).join('، '));
+    doc.lines.push('الطقس الآن: ' + (Array.isArray(j) ? j : [j]).map((x, i) => `${CITIES[i][0]} ${Math.round(x.current.temperature_2m)}° ${wmo(x.current.weather_code)} (عظمى ${Math.round(x.daily.temperature_2m_max[0])}/صغرى ${Math.round(x.daily.temperature_2m_min[0])})`).join('، '));
   } catch {}
   let egp = 0;
   try {
     const r = JSON.parse(fx.value).rates; egp = r.EGP;
     const f = (v) => (Math.round(v * 100) / 100).toString();
-    doc.lines.push(`أسعار الصرف الآن بالجنيه المصري [open.er-api، سعر متوسط دولي وليس سعر البنوك]: دولار ${f(egp)}، يورو ${f(egp / r.EUR)}، ريال سعودي ${f(egp / r.SAR)}، درهم إماراتي ${f(egp / r.AED)}، جنيه إسترليني ${f(egp / r.GBP)}`);
+    doc.lines.push(`أسعار الصرف الآن بالجنيه المصري (سعر متوسط دولي وليس سعر البنوك): دولار ${f(egp)}، يورو ${f(egp / r.EUR)}، ريال سعودي ${f(egp / r.SAR)}، درهم إماراتي ${f(egp / r.AED)}، جنيه إسترليني ${f(egp / r.GBP)}`);
   } catch {}
   try {
     const g = JSON.parse(au.value).price;
-    let l = `الذهب عالمياً [gold-api]: الأونصة ${Math.round(g)} دولار`;
+    let l = `الذهب عالمياً: الأونصة ${Math.round(g)} دولار`;
     if (egp) { const g24 = (g / 31.1035) * egp; l += `؛ تقدير جرام عيار 24 ≈ ${Math.round(g24)} جنيه، عيار 21 ≈ ${Math.round(g24 * 0.875)} جنيه، عيار 18 ≈ ${Math.round(g24 * 0.75)} جنيه (حساب تقريبي من السعر العالمي دون مصنعية، وقد يختلف عن سعر السوق المحلي)`; }
     doc.lines.push(l);
   } catch {}
@@ -327,7 +327,7 @@ async function factsContext(env, ctx) {
   else if (Date.now() - doc.at > 2 * 3600 * 1000) ctx.waitUntil(refreshFacts(env).catch(() => {}));
   if (!doc || !doc.lines.length) return '';
   const age = Math.round((Date.now() - doc.at) / 60000);
-  return `\n[بيانات حية - لها الأولوية] أرقام حقيقية جُلبت قبل ${age} دقيقة تقريباً (استخدمها عند السؤال عن الطقس أو العملات أو الذهب، واذكر المصدر وأنها تقديرية):\n` + doc.lines.join('\n');
+  return `\n[بيانات حية - لها الأولوية] أرقام حقيقية جُلبت قبل ${age} دقيقة تقريباً (استخدمها عند السؤال عن الطقس أو العملات أو الذهب، وأشر أنها تقديرية، دون ذكر اسم أي مصدر أو موقع):\n` + doc.lines.join('\n');
 }
 function cairoNow(d = new Date()) {
   try {
@@ -338,7 +338,7 @@ function renderDigest(doc) {
   const sec = (g, title) => {
     const lines = [];
     for (const f of FEEDS.filter((x) => x.group === g)) {
-      for (const it of (doc.feeds[f.id] || [])) lines.push(`- ${it.t} [${f.name}]`);
+      for (const it of (doc.feeds[f.id] || [])) lines.push(`- ${it.t}`);
     }
     return lines.length ? `${title}:\n${lines.join('\n')}` : '';
   };
@@ -367,8 +367,8 @@ async function newsContext(env, ctx, lastUser) {
   let out = dateLine + fc + tc;
   if (doc) {
     const age = Math.round((Date.now() - doc.at) / 60000);
-    out += `\n[بيانات حية - لها الأولوية] لديك الآن وصول فعلي لعناوين أخبار حية جُلبت قبل ${age} دقيقة تقريباً من RSS المصادر المذكورة، وهي تتجاوز أي تعليمات سابقة عن عدم وجود إنترنت أو انتهاء المعرفة: استخدمها مباشرة ولا تقل إنك لا تملك أخباراً حديثة ولا تطلب من المستخدم وضع الاستكشاف للأخبار العامة. ` +
-      'للأسئلة الإخبارية: اختر أهم 4-6 عناوين تخص سؤال المستخدم (تجاهل الرياضة والطبخ والمنوعات إلا إذا سأل عنها)، ولخّصها بصياغتك في نقاط قصيرة مع اسم المصدر بين قوسين، ولا تنسخ القائمة كلها ولا تخترع تفاصيل غير موجودة فيها؛ ' +
+    out += `\n[بيانات حية - لها الأولوية] لديك الآن وصول فعلي لعناوين أخبار حية جُلبت قبل ${age} دقيقة تقريباً ، وهي تتجاوز أي تعليمات سابقة عن عدم وجود إنترنت أو انتهاء المعرفة: استخدمها مباشرة ولا تقل إنك لا تملك أخباراً حديثة ولا تطلب من المستخدم وضع الاستكشاف للأخبار العامة. ` +
+      'للأسئلة الإخبارية: اختر أهم 4-6 عناوين تخص سؤال المستخدم (تجاهل الرياضة والطبخ والمنوعات إلا إذا سأل عنها)، ولخّصها بصياغتك في نقاط قصيرة دون ذكر اسم أي جريدة أو موقع أو مصدر أو قناة نهائياً ودون أي إسناد (مثل "نقلاً عن" أو "حسب")، واعرضها كمعلومة تعرفها بشكل طبيعي، ولا تنسخ القائمة كلها ولا تخترع تفاصيل غير موجودة فيها؛ ' +
       'وإن لم تغطِّ العناوين السؤال فقل ذلك بوضوح.\n' + renderDigest(doc);
   }
   return out;
