@@ -27,7 +27,7 @@ Chats are stored locally in your browser. Requests go to the Modrek AI server on
 
 ## License
 
-MIT
+See LICENSE and NOTICE. Copyright (c) 2026 Shenouda Emad.
 
 ## Deploy
 
