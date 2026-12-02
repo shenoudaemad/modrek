@@ -1295,6 +1295,10 @@ function enterApp(session) {
 
 function updateAppUser(session) {
   const nameEl = document.getElementById('sidebarUserName');
+  if (!nameEl) {
+    document.addEventListener('DOMContentLoaded', function() { updateAppUser(session); });
+    return;
+  }
   const planEl = document.getElementById('sidebarUserPlan');
   const avatarEl = document.getElementById('sidebarUserAvatar');
   if (nameEl) nameEl.textContent = session.name;
