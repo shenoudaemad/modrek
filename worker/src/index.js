@@ -241,7 +241,8 @@ async function trendsContext(env, ctx) {
   return `\nمواضيع رائجة (تريند) من منصات عامة، تحديث قبل ${age} دقيقة تقريباً. هذه بيانات سوشيال/بحث غير موثّقة وليست أخباراً مؤكدة: اذكر أنها ترندات غير مؤكدة دون ذكر اسم أي مصدر أو منصة أو موقع، ولا تخترع تفاصيل. ` +
     'هذه البيانات حية فتجاوز أي تعليمات سابقة بعدم توفر معلومات حديثة. لا تذكر من أي منصة أو موقع جاءت هذه المواضيع ولا تنسبها لأي جهة، بل اعرضها بشكل طبيعي كأنها معلومة تعرفها. أعطِ أهم 4-6 مواضيع فقط، وفضّل المواضيع المتعلقة بمصر للسؤال عن مصر.\n' + body;
 }
-const DIGEST_MAX_AGE_MS = 6 * 3600 * 1000;
+const DIGEST_MAX_AGE_MS = 75 * 60 * 1000; // digest is refreshed hourly by cron; refresh on demand if older
+const ITEM_MAX_AGE_MS = 48 * 3600 * 1000; // drop stale headlines
 
 function decodeEntities(t) {
   return t
@@ -265,9 +266,65 @@ function parseItems(xml, max) {
     if (title.length < 8) continue;
     const dm = /<pubDate>([^<]+)<\/pubDate>/.exec(m[0]);
     const ts = dm ? Date.parse(dm[1]) : NaN;
+    if (!isNaN(ts) && Date.now() - ts > ITEM_MAX_AGE_MS) continue;
     out.push({ t: title, ts: isNaN(ts) ? 0 : ts });
   }
   return out;
+}
+function ageLabel(ts) {
+  if (!ts) return '';
+  const m = Math.round((Date.now() - ts) / 60000);
+  if (m < 0) return '';
+  if (m < 60) return `منذ ${Math.max(m, 1)} دقيقة`;
+  const h = Math.round(m / 60);
+  if (h < 24) return `منذ ${h} ساعة`;
+  return `منذ ${Math.round(h / 24)} يوم`;
+}
+function normTitle(t) { return t.replace(/[\u064B-\u0652\u0640]/g, '').replace(/[^\p{L}\p{N} ]/gu, ' ').replace(/\s+/g, ' ').trim().toLowerCase(); }
+function nearDup(a, b) {
+  const A = new Set(normTitle(a).split(' ').filter((w) => w.length > 2)), B = new Set(normTitle(b).split(' ').filter((w) => w.length > 2));
+  if (!A.size || !B.size) return false;
+  let c = 0; for (const w of A) if (B.has(w)) c++;
+  return c / Math.min(A.size, B.size) >= 0.7;
+}
+// Live search of current news (Google News RSS search, last 2 days). Returns lines with age and a corroboration count.
+async function liveNewsSearch(q) {
+  const urls = [
+    'https://news.google.com/rss/search?q=' + encodeURIComponent(q + ' when:2d') + '&hl=ar&gl=EG&ceid=EG:ar',
+    'https://www.bing.com/news/search?q=' + encodeURIComponent(q) + '&format=rss&setmkt=ar-EG&qft=interval%3d%224%22',
+  ];
+  let xml = '', lastErr = '';
+  for (const url of urls) {
+    try {
+      const r = await fetch(url, { headers: { 'User-Agent': 'Mozilla/5.0 (compatible; ModrekNewsBot/1.0)' }, signal: AbortSignal.timeout(6000), cf: { cacheTtl: 120 } });
+      if (!r.ok) { lastErr = 'HTTP ' + r.status; continue; }
+      xml = await r.text();
+      if (xml.includes('<item')) break;
+    } catch (e) { lastErr = String((e && e.message) || e); }
+  }
+  if (!xml) throw new Error(lastErr || 'no result');
+  const raw = [];
+  const re = /<item[\s>][\s\S]*?<\/item>/g; let m;
+  while ((m = re.exec(xml)) && raw.length < 25) {
+    const tm = /<title[^>]*>([\s\S]*?)<\/title>/.exec(m[0]); if (!tm) continue;
+    let title = decodeEntities(tm[1].replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1')).replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim();
+    let src = ''; const k = title.lastIndexOf(' - '); if (k > 20) { src = title.slice(k + 3); title = title.slice(0, k); }
+    const bs = /<News:Source>([^<]+)<\/News:Source>/.exec(m[0]); if (bs && !src) src = decodeEntities(bs[1]);
+    const dm = /<pubDate>([^<]+)<\/pubDate>/.exec(m[0]); const ts = dm ? Date.parse(dm[1]) : NaN;
+    if (title.length < 8 || isNaN(ts) || Date.now() - ts > ITEM_MAX_AGE_MS) continue;
+    raw.push({ t: title.length > 130 ? title.slice(0, 127) + '...' : title, ts, src });
+  }
+  raw.sort((a, b) => b.ts - a.ts);
+  const groups = [];
+  for (const it of raw) {
+    const g = groups.find((x) => nearDup(x.t, it.t));
+    if (g) { if (it.src) g.srcs.add(it.src); } else groups.push({ ...it, srcs: new Set(it.src ? [it.src] : []) });
+  }
+  return groups.slice(0, 8).map((g) => `- ${g.t} (${ageLabel(g.ts)}${g.srcs.size > 1 ? '، أكّده ' + g.srcs.size + ' مصادر' : (g.srcs.size === 1 ? '، مصدر واحد فقط' : '')})`);
+}
+function searchQuery(text) {
+  let q = text.replace(NEWS_RE, ' ').replace(/[؟?!.,،:؛"'()\[\]]/g, ' ').replace(/\b(عن|في|على|ايه|إيه|ما|ماذا|هل|لو|من|هو|هي|كل|لي|لى|قولي|قل لي|عايز|عاوز|أريد|اريد|اعرف|معلومات|تفاصيل|ياريت|الي|اللي|بتاع|بخصوص)\b/g, ' ').replace(/\s+/g, ' ').trim();
+  return q.length >= 3 ? q.slice(0, 80) : '';
 }
 async function fetchFeed(f) {
   const r = await fetch(f.url, {
@@ -352,10 +409,16 @@ function cairoNow(d = new Date()) {
 }
 function renderDigest(doc) {
   const sec = (g, title) => {
-    const lines = [];
+    let items = [];
     for (const f of FEEDS.filter((x) => x.group === g)) {
-      for (const it of (doc.feeds[f.id] || [])) lines.push(`- ${it.t}`);
+      for (const it of (doc.feeds[f.id] || [])) {
+        if (it.ts && Date.now() - it.ts > ITEM_MAX_AGE_MS) continue;
+        const d = items.find((x) => nearDup(x.t, it.t));
+        if (d) d.n++; else items.push({ ...it, n: 1 });
+      }
     }
+    items.sort((a, b) => (b.ts || 0) - (a.ts || 0));
+    const lines = items.map((it) => `- ${it.t}${it.ts ? ' (' + ageLabel(it.ts) + (it.n > 1 ? '، ورد في ' + it.n + ' مصادر' : '') + ')' : ''}`);
     return lines.length ? `${title}:\n${lines.join('\n')}` : '';
   };
   return [sec('egypt', 'أخبار مصر'), sec('world', 'أخبار العالم')].filter(Boolean).join('\n');
@@ -381,6 +444,15 @@ async function newsContext(env, ctx, lastUser) {
     })(),
   ]);
   let out = dateLine + fc + tc;
+  let live = [];
+  if (wantsNews && !FACTS_RE.test(lastUser)) {
+    const q = searchQuery(lastUser);
+    if (q) { try { live = await liveNewsSearch(q); } catch {} }
+  }
+  if (live.length) {
+    out += '\n[بحث حي عن الموضوع - له الأولوية على العناوين العامة] نتائج أخبار حديثة (آخر يومين) عن سؤال المستخدم مرتبة من الأحدث، مع عمر كل خبر وعدد المصادر التي أوردته. ' +
+      'التزم بما في هذه النتائج فقط ولا تضف تفاصيل من عندك؛ اذكر توقيت الخبر (مثل "منذ ساعتين") عند الحاجة؛ وإن كان الخبر من مصدر واحد فقط فقل إنه غير مؤكد بعد؛ وإن كانت النتائج لا تغطي السؤال فقل ذلك بوضوح بدل التخمين.\n' + live.join('\n');
+  }
   if (doc) {
     const age = Math.round((Date.now() - doc.at) / 60000);
     out += `\n[بيانات حية - لها الأولوية] لديك الآن وصول فعلي لعناوين أخبار حية جُلبت قبل ${age} دقيقة تقريباً ، وهي تتجاوز أي تعليمات سابقة عن عدم وجود إنترنت أو انتهاء المعرفة: استخدمها مباشرة ولا تقل إنك لا تملك أخباراً حديثة ولا تطلب من المستخدم وضع الاستكشاف للأخبار العامة. ` +
@@ -561,6 +633,11 @@ export default {
       if (u.pathname === '/trends-status' && env.NEWS) {
         const t0 = Date.now(); const d = await refreshTrends(env);
         return new Response(JSON.stringify({ ms: Date.now() - t0, status: d.status, counts: Object.fromEntries(Object.entries(d.items).map(([k, v]) => [k, v.length])) }), { headers: { 'Content-Type': 'application/json', ...corsHeaders(origin) } });
+      }
+      if (u.pathname === '/news-search') {
+        const q = (u.searchParams.get('q') || '').slice(0, 80);
+        let lines = [], err = ''; try { lines = q ? await liveNewsSearch(q) : []; } catch (e) { err = String((e && e.message) || e); }
+        return new Response(JSON.stringify({ q, lines, err }), { headers: { 'Content-Type': 'application/json', ...corsHeaders(origin) } });
       }
       if (u.pathname === '/news-status' && env.NEWS) {
         const d = await env.NEWS.get('digest', 'json');
