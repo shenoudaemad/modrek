@@ -2584,9 +2584,10 @@ async function onGoogleCredential(resp) {
       photo: j.user.picture || '',
       plan: 'مجاني', loginTime: Date.now(), method: 'google', token: j.token
     };
+    claimLocalData(j.user.email);
     localStorage.setItem('modrek_session', JSON.stringify(session));
     if (bar) bar.style.width = '70%';
-    await syncFromServer(j.token);
+    await syncNow({ boot: true });
     applySession(session, true);
   } catch(e) {
     if (bar) bar.style.width = '0';
@@ -2604,7 +2605,7 @@ async function onGoogleCredential(resp) {
       if (s && s.name && s.token && Date.now() - s.loginTime < 30 * 24 * 60 * 60 * 1000) {
         applySession(s, false);
         validateSession(s);
-        syncFromServer(s.token);
+        setTimeout(function(){ syncFromServer(); }, 0);
         return;
       }
     } catch(e) {}
@@ -2616,7 +2617,7 @@ async function onGoogleCredential(resp) {
 async function validateSession(s) {
   try {
     const r = await fetch(MODREK_API_BASE + '/auth/session', { headers: { 'Authorization': 'Bearer ' + s.token } });
-    if (r.status === 401) { modrekLogout(); }
+    if (r.status === 401) { modrekLogout(true); }
   } catch(e) {}
 }
 
@@ -2658,81 +2659,226 @@ function updateAppUser(session) {
 }
 
 // ── Cloud sync (chats + settings) ──
+// Every cycle: GET remote -> merge with local -> (if changed) PUT with compare-and-set version. Chats merge by id,
+// deletions travel as tombstones, settings merge per key by timestamp. Failed saves stay "dirty" and retry.
+const SYNC_META_KEY = 'modrek_sync_meta', TOMB_KEY = 'modrek_tombs', SET_TS_KEY = 'modrek_set_ts', OWNER_KEY = 'modrek_sync_owner';
+const rawSet = Storage.prototype.setItem.bind(localStorage);
+let syncBusy = false, syncAgain = false, syncRetryMs = 0, syncRetryTimer = null, lastPull = 0, pendingReload = false;
+
 function authToken() {
   try { const s = JSON.parse(localStorage.getItem('modrek_session') || '{}'); return s.token || null; } catch(e) { return null; }
 }
+function jget(k, d) { try { const v = JSON.parse(localStorage.getItem(k)); return v && typeof v === 'object' ? v : d; } catch(e) { return d; } }
+function syncMeta() { return jget(SYNC_META_KEY, { ver: 0, dirty: false }); }
+function setSyncMeta(m) { try { rawSet(SYNC_META_KEY, JSON.stringify(m)); } catch(e) {} }
 
+function syncUi(state) {
+  let el = document.getElementById('mzSyncPill');
+  if (!el) {
+    if (!document.body) return;
+    el = document.createElement('div');
+    el.id = 'mzSyncPill';
+    el.style.cssText = 'position:fixed;left:12px;bottom:12px;z-index:9999;padding:6px 12px;border-radius:999px;font:600 12px/1.4 inherit;font-family:inherit;background:rgba(20,22,30,.92);color:#e8eaf0;border:1px solid rgba(255,255,255,.14);box-shadow:0 4px 14px rgba(0,0,0,.35);opacity:0;transition:opacity .25s;pointer-events:none;direction:rtl';
+    document.body.appendChild(el);
+  }
+  const t = { syncing: '☁️ جاري المزامنة…', ok: '✓ تم الحفظ في حسابك', offline: '⚠️ مش متصل، المحادثات محفوظة عندك وهتتزامن لما النت يرجع', error: '⚠️ تعذّرت المزامنة، هنعيد المحاولة تلقائياً', big: '⚠️ حجم البيانات كبير، بعض المرفقات القديمة مش هتتزامن', auth: '⚠️ انتهت الجلسة، سجّل الدخول من جديد للمزامنة' }[state] || '';
+  el.textContent = t;
+  el.dataset.state = state;
+  el.style.opacity = t ? '1' : '0';
+  clearTimeout(el._h);
+  if (state === 'ok' || state === 'syncing') el._h = setTimeout(function(){ el.style.opacity = '0'; }, state === 'ok' ? 2200 : 8000);
+}
+
+function localChatKeys() {
+  const ks = [];
+  for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k && k.startsWith(CHAT_KEY_PREFIX)) ks.push(k); }
+  return ks;
+}
 function collectLocalData() {
   const chats = {}, settings = {};
-  for (let i = 0; i < localStorage.length; i++) {
-    const key = localStorage.key(i);
-    if (key && key.startsWith(CHAT_KEY_PREFIX)) {
-      try { chats[key.slice(CHAT_KEY_PREFIX.length)] = JSON.parse(localStorage.getItem(key)); } catch(e) {}
-    }
-  }
-  SYNC_SETTING_KEYS.forEach(k => { const v = localStorage.getItem(k); if (v !== null) settings[k] = v; });
-  return { chats, settings };
+  localChatKeys().forEach(function(key) {
+    try { const v = JSON.parse(localStorage.getItem(key)); if (Array.isArray(v)) chats[key.slice(CHAT_KEY_PREFIX.length)] = v; } catch(e) {}
+  });
+  chats._tombs = jget(TOMB_KEY, {});
+  SYNC_SETTING_KEYS.forEach(function(k) { const v = localStorage.getItem(k); if (v !== null) settings[k] = v; });
+  settings._ts = jget(SET_TS_KEY, {});
+  return { chats: chats, settings: settings };
 }
 
-function pushSync(chatsOverride, settingsOverride) {
+function chatTs(c) { return Number(c && c.ts) || 0; }
+function mergeData(L, R) {
+  const tombs = Object.assign({}, R.chats._tombs || {});
+  Object.keys(L.chats._tombs || {}).forEach(function(id) { tombs[id] = Math.max(Number(tombs[id]) || 0, Number(L.chats._tombs[id]) || 0); });
+  const cutoff = Date.now() - 90 * 86400000;
+  Object.keys(tombs).forEach(function(id) { if ((Number(tombs[id]) || 0) < cutoff) delete tombs[id]; });
+  const out = {};
+  const models = {};
+  Object.keys(L.chats).concat(Object.keys(R.chats)).forEach(function(m) { if (m !== '_tombs' && (Array.isArray(L.chats[m]) || Array.isArray(R.chats[m]))) models[m] = 1; });
+  Object.keys(models).sort().forEach(function(m) {
+    const byId = {};
+    (R.chats[m] || []).concat(L.chats[m] || []).forEach(function(c) {
+      if (!c || c.id === undefined || c.id === null) return;
+      const id = String(c.id), o = byId[id];
+      if (!o || chatTs(c) > chatTs(o) || (chatTs(c) === chatTs(o) && (c.msgs || []).length > (o.msgs || []).length)) byId[id] = c;
+    });
+    const arr = Object.keys(byId).map(function(id) { return byId[id]; }).filter(function(c) {
+      const t = Number(tombs[String(c.id)]) || 0;
+      return !(t && t >= chatTs(c));
+    });
+    arr.sort(function(a, b) { return chatTs(b) - chatTs(a); });
+    out[m] = arr.slice(0, 100);
+  });
+  out._tombs = sortObj(tombs);
+  const ts = {}, st = {};
+  const lts = L.settings._ts || {}, rts = R.settings._ts || {};
+  SYNC_SETTING_KEYS.forEach(function(k) {
+    const lh = k in L.settings, rh = k in R.settings;
+    if (!lh && !rh) return;
+    const lt = Number(lts[k]) || 0, rt = Number(rts[k]) || 0;
+    const useLocal = lh && (!rh || lt > rt);
+    st[k] = useLocal ? L.settings[k] : R.settings[k];
+    ts[k] = useLocal ? lt : rt;
+  });
+  st._ts = sortObj(ts);
+  return { chats: sortObj(out), settings: sortObj(st) };
+}
+
+function fitForSync(d) {
+  let s = JSON.stringify(d.chats);
+  if (s.length <= 1500 * 1024) return { data: d, trimmed: false };
+  const c = JSON.parse(s);
+  Object.keys(c).forEach(function(m) { if (Array.isArray(c[m])) c[m].forEach(function(ch) { (ch.msgs || []).forEach(function(x) { if (x.files) delete x.files; }); }); });
+  s = JSON.stringify(c);
+  let guard = 400;
+  while (s.length > 1500 * 1024 && guard-- > 0) {
+    let big = null;
+    Object.keys(c).forEach(function(m) { if (Array.isArray(c[m]) && c[m].length > 1 && (!big || c[m].length > c[big].length)) big = m; });
+    if (!big) break;
+    c[big].pop();
+    s = JSON.stringify(c);
+  }
+  return { data: { chats: c, settings: d.settings }, trimmed: true };
+}
+
+function applyMerged(m) {
+  let changed = false;
+  Object.keys(m.chats).forEach(function(mod) {
+    if (!Array.isArray(m.chats[mod])) return;
+    const key = CHAT_KEY_PREFIX + mod, v = JSON.stringify(m.chats[mod]);
+    if (localStorage.getItem(key) !== v) { try { rawSet(key, v); changed = true; } catch(e) {} }
+  });
+  localChatKeys().forEach(function(key) { if (!(key.slice(CHAT_KEY_PREFIX.length) in m.chats)) { try { localStorage.removeItem(key); changed = true; } catch(e) {} } });
+  try { rawSet(TOMB_KEY, JSON.stringify(m.chats._tombs || {})); rawSet(SET_TS_KEY, JSON.stringify(m.settings._ts || {})); } catch(e) {}
+  SYNC_SETTING_KEYS.forEach(function(k) {
+    if (k in m.settings && localStorage.getItem(k) !== m.settings[k]) { try { rawSet(k, m.settings[k]); changed = true; } catch(e) {} }
+  });
+  return changed;
+}
+function refreshUi() {
+  if (typeof window.__loadChats === 'function') {
+    window.__loadChats();
+    if (typeof window.__side === 'function') try { window.__side(''); } catch(e) {}
+  }
+}
+
+async function syncNow(opts) {
+  opts = opts || {};
   const token = authToken();
   if (!token) return;
-  const data = collectLocalData();
-  fetch(MODREK_API_BASE + '/sync/data', {
-    method: 'PUT',
-    headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + token },
-    body: JSON.stringify({ chats: chatsOverride || data.chats, settings: settingsOverride || data.settings })
-  }).catch(function(){});
+  if (syncBusy) { syncAgain = true; return; }
+  if (typeof isTyping !== 'undefined' && isTyping) { setTimeout(function(){ syncNow(opts); }, 4000); return; } // never merge under a reply that is being written
+  syncBusy = true;
+  const hdr = { 'Authorization': 'Bearer ' + token };
+  try {
+    let meta = syncMeta();
+    if (meta.dirty || opts.boot) syncUi('syncing');
+    for (let attempt = 0; attempt < 4; attempt++) {
+      const url = MODREK_API_BASE + '/sync/data' + (!meta.dirty && !opts.boot && meta.ver ? '?since=' + meta.ver : '');
+      const g = await fetch(url, { headers: hdr });
+      if (g.status === 401) { syncUi('auth'); syncBusy = false; return; }
+      if (!g.ok) throw new Error('get ' + g.status);
+      const rj = await g.json();
+      lastPull = Date.now();
+      if (rj.unchanged) { meta.ver = rj.ver; setSyncMeta(meta); break; }
+      const R = { chats: rj.chats || {}, settings: rj.settings || {} };
+      R.chats._tombs = R.chats._tombs || {}; R.settings._ts = R.settings._ts || {};
+      const L = collectLocalData();
+      const merged = mergeData(L, R);
+      const fit = fitForSync(merged);
+      const same = JSON.stringify(sortObj(fit.data.chats)) === JSON.stringify(sortObj(R.chats)) && JSON.stringify(sortObj(fit.data.settings)) === JSON.stringify(sortObj(R.settings));
+      // apply to this device (only when no reply is being generated right now)
+      if (typeof isTyping !== 'undefined' && isTyping) { pendingReload = true; } else if (applyMerged(merged)) refreshUi();
+      if (same) { meta.ver = Number(rj.ver) || 0; meta.dirty = false; setSyncMeta(meta); break; }
+      const p = await fetch(MODREK_API_BASE + '/sync/data', { method: 'PUT', headers: Object.assign({ 'Content-Type': 'application/json' }, hdr), body: JSON.stringify({ chats: fit.data.chats, settings: fit.data.settings, base: Number(rj.ver) || 0 }) });
+      if (p.status === 409) { meta.ver = 0; meta.dirty = true; continue; } // somebody else wrote first: merge again
+      if (p.status === 401) { syncUi('auth'); syncBusy = false; return; }
+      if (p.status === 413) { syncUi('big'); meta.dirty = false; setSyncMeta(meta); break; }
+      if (!p.ok) throw new Error('put ' + p.status);
+      const pj = await p.json();
+      meta.ver = Number(pj.ver) || 0; meta.dirty = false; setSyncMeta(meta);
+      if (fit.trimmed) syncUi('big'); else syncUi('ok');
+      break;
+    }
+    syncRetryMs = 0;
+    if (!document.getElementById('mzSyncPill') || document.getElementById('mzSyncPill').dataset.state === 'syncing') syncUi('ok');
+  } catch(e) {
+    const m = syncMeta(); m.dirty = true; setSyncMeta(m);
+    syncUi(navigator.onLine === false ? 'offline' : 'error');
+    syncRetryMs = Math.min(syncRetryMs ? syncRetryMs * 2 : 5000, 300000);
+    clearTimeout(syncRetryTimer);
+    syncRetryTimer = setTimeout(function(){ syncNow(); }, syncRetryMs);
+  }
+  syncBusy = false;
+  if (syncAgain) { syncAgain = false; syncNow(); }
 }
+function sortObj(o) { const r = {}; Object.keys(o).sort().forEach(function(k) { r[k] = o[k]; }); return r; }
 
 function scheduleSyncPush() {
+  const m = syncMeta(); m.dirty = true; setSyncMeta(m);
   clearTimeout(modrekSyncTimer);
-  modrekSyncTimer = setTimeout(function(){ pushSync(); }, 2500);
+  modrekSyncTimer = setTimeout(function(){ syncNow(); }, 2000);
 }
+function pushSync() { scheduleSyncPush(); }
+function syncFromServer() { return syncNow({ boot: true }); }
 
-async function syncFromServer(token) {
-  try {
-    const r = await fetch(MODREK_API_BASE + '/sync/data', { headers: { 'Authorization': 'Bearer ' + token } });
-    if (!r.ok) return;
-    const j = await r.json();
-    const serverChats = j.chats || {};
-    const serverSettings = j.settings || {};
-    if (Object.keys(serverChats).length > 0) {
-      Object.keys(serverChats).forEach(k => { try { localStorage.setItem(CHAT_KEY_PREFIX + k, JSON.stringify(serverChats[k])); } catch(e) {} });
-      // upload local-only chat lists (e.g. other models used before sign-in)
-      const extra = {};
-      for (let i = 0; i < localStorage.length; i++) {
-        const key = localStorage.key(i);
-        if (key && key.startsWith(CHAT_KEY_PREFIX)) {
-          const m = key.slice(CHAT_KEY_PREFIX.length);
-          if (!(m in serverChats)) { try { extra[m] = JSON.parse(localStorage.getItem(key)); } catch(e) {} }
-        }
-      }
-      if (Object.keys(extra).length) pushSync(Object.assign({}, serverChats, extra));
-    } else {
-      pushSync(); // first sign-in: migrate existing local chats to the account
-    }
-    Object.keys(serverSettings).forEach(k => {
-      if (SYNC_SETTING_KEYS.indexOf(k) >= 0) { try { localStorage.setItem(k, serverSettings[k]); } catch(e) {} }
-    });
-    if (typeof window.__loadChats === 'function') {
-      window.__loadChats();
-      if (typeof window.__side === 'function') try { window.__side(''); } catch(e) {}
-    }
-  } catch(e) {}
+// record who owns the local data; never mix two accounts' chats on one device
+function claimLocalData(email) {
+  const owner = localStorage.getItem(OWNER_KEY);
+  if (owner && owner !== email) wipeLocalData();
+  try { rawSet(OWNER_KEY, email); } catch(e) {}
+  if (owner && owner !== email) refreshUi();
 }
+function wipeLocalData() {
+  localChatKeys().forEach(function(k) { localStorage.removeItem(k); });
+  [TOMB_KEY, SET_TS_KEY, SYNC_META_KEY, OWNER_KEY].concat(SYNC_SETTING_KEYS).forEach(function(k) { localStorage.removeItem(k); });
+}
+// deletions must be remembered so other devices don't bring the chat back
+window.__tomb = function(id) { const t = jget(TOMB_KEY, {}); t[String(id)] = Date.now(); try { rawSet(TOMB_KEY, JSON.stringify(t)); } catch(e) {} };
+window.__tombAll = function() { const t = jget(TOMB_KEY, {}); localChatKeys().forEach(function(k) { try { (JSON.parse(localStorage.getItem(k)) || []).forEach(function(c) { t[String(c.id)] = Date.now(); }); } catch(e) {} }); try { rawSet(TOMB_KEY, JSON.stringify(t)); } catch(e) {} scheduleSyncPush(); };
 
 // Hook chat saving + settings changes into cloud sync once the app scripts are ready
 window.addEventListener('load', function() {
-  const origSet = localStorage.setItem.bind(localStorage);
   localStorage.setItem = function(k, v) {
-    origSet(k, v);
+    rawSet(k, v);
+    if (SYNC_SETTING_KEYS.indexOf(k) >= 0) { const t = jget(SET_TS_KEY, {}); t[k] = Date.now(); try { rawSet(SET_TS_KEY, JSON.stringify(t)); } catch(e) {} }
     if (SYNC_SETTING_KEYS.indexOf(k) >= 0 || (k && k.startsWith(CHAT_KEY_PREFIX))) scheduleSyncPush();
   };
 });
+// pick up changes from other devices; retry unsent changes when back online / when the tab returns
+document.addEventListener('visibilitychange', function() {
+  if (document.visibilityState === 'visible' && authToken() && Date.now() - lastPull > 15000) syncNow();
+});
+window.addEventListener('online', function() { if (authToken()) syncNow(); });
+setInterval(function() { if (document.visibilityState === 'visible' && authToken() && !syncBusy) syncNow(); }, 45000);
 
 // ── Logout function (available in main app) ──
-function modrekLogout() {
+async function modrekLogout(auto) {
+  // user-initiated logout: push unsent changes first, then remove this account's data from the device.
+  // automatic logout (expired session): keep local data so nothing is lost; it is tagged with its owner.
+  if (auto !== true) {
+    try { if (authToken() && syncMeta().dirty) await Promise.race([syncNow(), new Promise(function(r){ setTimeout(r, 4000); })]); } catch(e) {}
+    wipeLocalData();
+  }
   localStorage.removeItem('modrek_session');
   location.reload();
 }
@@ -6625,7 +6771,7 @@ function chatMenu(btn,c){closeMz();var m=document.createElement('div');m.classNa
 ['إعادة تسمية',function(){var v=prompt('اسم المحادثة',c.title);if(v&&v.trim()){c.title=v.trim().slice(0,60);save();side()}}],
 ['نسخ المحادثة',function(){navigator.clipboard.writeText(chatMD(c)).then(function(){showToast('تم نسخ المحادثة')})}],
 ['تصدير Markdown',function(){dl('modrek-'+slug(c.title)+'.md',chatMD(c),'text/markdown;charset=utf-8')}],
-['حذف',function(){if(!confirm('حذف هذه المحادثة؟'))return;chats=chats.filter(function(x){return x!==c});save();if(cur===c)newChat();else side()},1]
+['حذف',function(){if(!confirm('حذف هذه المحادثة؟'))return;chats=chats.filter(function(x){return x!==c});if(window.__tomb)window.__tomb(c.id);save();if(cur===c)newChat();else side()},1]
 ].forEach(function(it){var b=document.createElement('button');b.textContent=it[0];if(it[2])b.className='bad';b.onclick=function(){closeMz();it[1]()};m.appendChild(b)});
 document.body.appendChild(m);var r=btn.getBoundingClientRect();m.style.top=Math.max(8,Math.min(r.bottom+4,innerHeight-m.offsetHeight-8))+'px';m.style.left=Math.max(8,Math.min(r.left,innerWidth-m.offsetWidth-8))+'px';mzMenu=m}
 document.addEventListener('click',function(e){if(mzMenu&&!e.target.closest('.mz-menu'))closeMz()},true);
@@ -6693,7 +6839,7 @@ var ac=e.target.closest('[data-a]');if(!ac)return;var a=ac.dataset.a;
 if(a==='ci'){try{localStorage.setItem(CIK,JSON.stringify({about:$('#mzAbout').value.trim(),style:$('#mzStyle').value.trim()}))}catch(x){}showToast('تم حفظ التعليمات')}
 else if(a==='exp'){dl('modrek-backup-'+new Date().toISOString().slice(0,10)+'.json',JSON.stringify(allData()),'application/json')}
 else if(a==='imp')$('#mzImp').click();
-else if(a==='clr'){if(isTyping){showToast('انتظر حتى ينتهي الرد الحالي');return}if(!confirm('حذف كل المحادثات في جميع النماذج؟ لا يمكن التراجع.'))return;MODELS.forEach(function(m){localStorage.removeItem(K+'_'+m[0])});chats=[];window.newChat();side();showToast('تم حذف المحادثات')}
+else if(a==='clr'){if(isTyping){showToast('انتظر حتى ينتهي الرد الحالي');return}if(!confirm('حذف كل المحادثات في جميع النماذج؟ لا يمكن التراجع.'))return;if(window.__tombAll)window.__tombAll();MODELS.forEach(function(m){localStorage.removeItem(K+'_'+m[0])});chats=[];window.newChat();side();showToast('تم حذف المحادثات')}
 
 else if(a==='out'){if(typeof modrekLogout==='function')modrekLogout()}});
 $('#mzImp').addEventListener('change',function(e){var f=e.target.files[0];e.target.value='';if(!f)return;if(f.size>8e6){showToast('الملف كبير جداً');return}var r=new FileReader();r.onload=function(){importData(String(r.result))};r.readAsText(f)})}

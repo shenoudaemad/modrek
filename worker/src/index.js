@@ -468,7 +468,7 @@ async function newsContext(env, ctx, lastUser) {
 // ── Auth & data sync (Google Sign-In + D1) ──
 const SESSION_TTL_SEC = 30 * 24 * 3600;
 const AUTH_RATE_LIMIT = 20; // auth attempts per minute per IP
-const SYNC_MAX_BODY = 4 * 1024 * 1024;
+const SYNC_MAX_BODY = 1900 * 1024; // D1 rows are limited to ~2 MB
 
 function b64urlEncode(data) {
   let s;
@@ -564,19 +564,33 @@ async function handleAuthGoogle(request, env, origin) {
   return jsonOk({ token, user: { name: user.name, email: user.email, picture: user.picture } }, origin);
 }
 
+let schemaOk = false;
+async function ensureSchema(env) {
+  if (schemaOk) return;
+  try {
+    const r = await env.DB.prepare("SELECT 1 AS x FROM pragma_table_info('user_data') WHERE name = 'ver'").first();
+    if (!r) await env.DB.prepare('ALTER TABLE user_data ADD COLUMN ver INTEGER NOT NULL DEFAULT 0').run();
+    schemaOk = true;
+  } catch (e) { /* a concurrent isolate may have added it */ schemaOk = true; }
+}
+
 async function handleSyncGet(request, env, origin) {
   const a = await requireAuth(request, env, origin);
   if (a.error) return a.error;
-  const row = await env.DB.prepare('SELECT chats_json, settings_json, updated_at FROM user_data WHERE user_id = ?').bind(a.user.id).first();
+  await ensureSchema(env);
+  const row = await env.DB.prepare('SELECT chats_json, settings_json, updated_at, ver FROM user_data WHERE user_id = ?').bind(a.user.id).first();
+  const ver = row ? Number(row.ver) || 0 : 0;
+  const since = new URL(request.url).searchParams.get('since');
+  if (since !== null && since !== '' && Number(since) === ver && row) return jsonOk({ unchanged: true, ver }, origin);
   let chats = {}, settings = {};
   try { chats = row && row.chats_json ? JSON.parse(row.chats_json) : {}; } catch { chats = {}; }
   try { settings = row && row.settings_json ? JSON.parse(row.settings_json) : {}; } catch { settings = {}; }
-  return jsonOk({ chats, settings, updated_at: row ? row.updated_at : null }, origin);
+  return jsonOk({ chats, settings, updated_at: row ? row.updated_at : null, ver }, origin);
 }
 
 async function handleSyncPut(request, env, origin) {
   const ip = request.headers.get('CF-Connecting-IP') || 'unknown';
-  if (rateHit('sync:' + ip, 60)) return jsonError(429, 'تم تجاوز حد الطلبات — انتظر دقيقة ثم أعد المحاولة', origin, 'rate_limit_error');
+  if (rateHit('sync:' + ip, 120)) return jsonError(429, 'تم تجاوز حد الطلبات — انتظر دقيقة ثم أعد المحاولة', origin, 'rate_limit_error');
   const a = await requireAuth(request, env, origin);
   if (a.error) return a.error;
   const len = Number(request.headers.get('Content-Length') || 0);
@@ -584,17 +598,47 @@ async function handleSyncPut(request, env, origin) {
   let body;
   try { body = await request.json(); } catch { return jsonError(400, 'Invalid JSON body', origin, 'invalid_request_error'); }
   if (!body || typeof body !== 'object') return jsonError(400, 'Invalid body', origin, 'invalid_request_error');
+  await ensureSchema(env);
   const chats = body.chats && typeof body.chats === 'object' ? body.chats : {};
   const settings = body.settings && typeof body.settings === 'object' ? body.settings : {};
   const chatsJson = JSON.stringify(chats);
   const settingsJson = JSON.stringify(settings);
   if (chatsJson.length > SYNC_MAX_BODY || settingsJson.length > 256 * 1024) return jsonError(413, 'البيانات كبيرة جداً', origin, 'request_too_large');
-  await env.DB.prepare(
-    `INSERT INTO user_data (user_id, chats_json, settings_json, updated_at)
-     VALUES (?, ?, ?, datetime('now'))
-     ON CONFLICT(user_id) DO UPDATE SET chats_json=excluded.chats_json, settings_json=excluded.settings_json, updated_at=datetime('now')`
-  ).bind(a.user.id, chatsJson, settingsJson).run();
-  return jsonOk({ ok: true }, origin);
+  const hasBase = body.base !== undefined && body.base !== null;
+  const base = Number(body.base) || 0;
+  if (!hasBase) {
+    // legacy client: unconditional write
+    await env.DB.prepare(
+      `INSERT INTO user_data (user_id, chats_json, settings_json, updated_at, ver)
+       VALUES (?, ?, ?, datetime('now'), 1)
+       ON CONFLICT(user_id) DO UPDATE SET chats_json=excluded.chats_json, settings_json=excluded.settings_json, updated_at=datetime('now'), ver=user_data.ver+1`
+    ).bind(a.user.id, chatsJson, settingsJson).run();
+    const r = await env.DB.prepare('SELECT ver FROM user_data WHERE user_id = ?').bind(a.user.id).first();
+    return jsonOk({ ok: true, ver: r ? Number(r.ver) : 1 }, origin);
+  }
+  // compare-and-set: only write if nobody else wrote since the version the client merged against
+  let res;
+  if (base === 0) {
+    res = await env.DB.prepare(
+      `INSERT INTO user_data (user_id, chats_json, settings_json, updated_at, ver) VALUES (?, ?, ?, datetime('now'), 1)
+       ON CONFLICT(user_id) DO UPDATE SET chats_json=excluded.chats_json, settings_json=excluded.settings_json, updated_at=datetime('now'), ver=user_data.ver+1
+       WHERE user_data.ver = 0`
+    ).bind(a.user.id, chatsJson, settingsJson).run();
+  } else {
+    res = await env.DB.prepare(
+      `UPDATE user_data SET chats_json=?, settings_json=?, updated_at=datetime('now'), ver=ver+1 WHERE user_id=? AND ver=?`
+    ).bind(chatsJson, settingsJson, a.user.id, base).run();
+  }
+  const changes = res && res.meta ? Number(res.meta.changes) : 0;
+  if (!changes) {
+    const row = await env.DB.prepare('SELECT chats_json, settings_json, ver FROM user_data WHERE user_id = ?').bind(a.user.id).first();
+    let c = {}, st = {};
+    try { c = JSON.parse((row && row.chats_json) || '{}'); } catch {}
+    try { st = JSON.parse((row && row.settings_json) || '{}'); } catch {}
+    return new Response(JSON.stringify({ conflict: true, chats: c, settings: st, ver: row ? Number(row.ver) : 0 }), { status: 409, headers: { 'Content-Type': 'application/json; charset=utf-8', ...corsHeaders(origin) } });
+  }
+  const r = await env.DB.prepare('SELECT ver FROM user_data WHERE user_id = ?').bind(a.user.id).first();
+  return jsonOk({ ok: true, ver: r ? Number(r.ver) : base + 1 }, origin);
 }
 
 async function handleAccountDelete(request, env, origin) {
