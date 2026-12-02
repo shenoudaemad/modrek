@@ -1,9 +1,9 @@
-// modrek-ai: Anthropic-messages-compatible proxy over Cloudflare Workers AI.
-// No API keys: the model runs on the account's Workers AI binding.
+// modrek-ai: Modrek AI server. Chat and image generation, no API keys needed.
 
-// Speed-tuned: llama-3.3-70b fp8-fast for chat, mistral-small for light calls (titles, short helpers).
+// Speed-tuned: fast model for chat, a smaller one for light calls (titles, short helpers).
 const MODEL = '@cf/meta/llama-3.3-70b-instruct-fp8-fast';
 const LIGHT_MODEL = '@cf/mistralai/mistral-small-3.1-24b-instruct';
+const IMAGE_MODEL = '@cf/black-forest-labs/flux-1-schnell';
 const LIGHT_MAX_TOKENS = 300; // requests at or below this use the light model
 const ALLOWED_ORIGINS = new Set(['https://shenoudaemad.github.io']);
 const MAX_BODY = 512 * 1024;
@@ -409,6 +409,30 @@ export default {
       return jsonError(405, 'Method not allowed', origin, 'invalid_request_error');
     }
 
+    const reqUrl = new URL(request.url);
+    if (reqUrl.pathname === '/v1/images') {
+      const ipi = request.headers.get('CF-Connecting-IP') || 'unknown';
+      const nowi = Date.now();
+      let bi = rateBuckets.get('img:' + ipi);
+      if (!bi || nowi - bi.start > 60000) { bi = { start: nowi, count: 0 }; rateBuckets.set('img:' + ipi, bi); }
+      if (++bi.count > 10) return jsonError(429, 'تم تجاوز حد الطلبات — انتظر دقيقة ثم أعد المحاولة', origin, 'rate_limit_error');
+      let ib;
+      try { ib = await request.json(); } catch { return jsonError(400, 'Invalid JSON body', origin, 'invalid_request_error'); }
+      const prompt = String((ib && ib.prompt) || '').slice(0, 1000).trim();
+      if (!prompt) return jsonError(400, 'prompt is required', origin, 'invalid_request_error');
+      try {
+        const out = await env.AI.run(IMAGE_MODEL, { prompt, steps: 6 });
+        const img = out && out.image;
+        if (!img) return jsonError(500, 'لم يتم توليد صورة', origin);
+        return new Response(JSON.stringify({ image: img, mime: 'image/jpeg' }), { headers: { 'Content-Type': 'application/json', ...corsHeaders(origin) } });
+      } catch (e) {
+        const m = (e && e.message) || 'unknown';
+        if (/limit|quota|exceed|usage/i.test(m)) return jsonError(429, 'وصلنا لحد الاستخدام اليومي المجاني — حاول تاني بعد منتصف الليل بتوقيت UTC', origin, 'rate_limit_error');
+        if (/NSFW|flag|safety|moderat/i.test(m)) return jsonError(400, 'تعذّر توليد هذا الوصف — جرّب صياغة أخرى', origin, 'invalid_request_error');
+        return jsonError(500, 'تعذّر توليد الصورة الآن', origin);
+      }
+    }
+
     // basic per-IP rate limit (per isolate, best effort)
     const ip = request.headers.get('CF-Connecting-IP') || 'unknown';
     const now = Date.now();
@@ -450,7 +474,7 @@ export default {
       if (sys) sys.content += extra;
       else msgs.unshift({ role: 'system', content: extra.trim() });
     }
-    const model = body.model || aiModel;
+    const model = body.model || 'modrek-ai';
 
     let result;
     try {
@@ -460,7 +484,7 @@ export default {
       if (/limit|quota|exceed|usage/i.test(m)) {
         return jsonError(429, 'وصلنا لحد الاستخدام اليومي المجاني — حاول تاني بعد منتصف الليل بتوقيت UTC', origin, 'rate_limit_error');
       }
-      return jsonError(500, 'AI backend error: ' + m, origin);
+      return jsonError(500, 'Modrek AI error: ' + m, origin);
     }
 
     if (wantsStream) {

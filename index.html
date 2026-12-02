@@ -7,9 +7,9 @@
 <title>Modrek — ذكاء بلا حدود</title>
 <!-- v11: prompt caching, context budget, retry/backoff, extended thinking (Max/Code), hardened local auth -->
 <!-- v22++: ChatGPT Intelligent-UI style answers - thread layout, inline Wikipedia images with attribution, tappable questions + quizzes -->
-<!-- v22+: full MCP support (remote servers via Anthropic MCP connector: manager UI, auth token, tool discovery/toggles, tool-call log) -->
+<!-- v22+: full MCP support (remote servers via Modrek AI MCP connector: manager UI, auth token, tool discovery/toggles, tool-call log) -->
 <!-- v22: ChatGPT-style refresh - pure black theme, floating header pills, ChatGPT-like answer style (numbered headings, step cards, entity marks, source chips) -->
-<!-- v21: image generation switched to Google Gemini (gemini-3.1-flash-image / pro), images stored in IndexedDB -->
+<!-- v21: image generation via Modrek AI server, images stored in IndexedDB -->
 <!-- v20: image generation - patient retries for the free rate-limited endpoint, turbo fallback, optional Pollinations key -->
 <!-- v19: fix Modrek Code replies cut/removed when code contains << (C++, heredoc), no silent empty reply, wider thinking fallback -->
 <!-- v18: Modrek Code runner (JS + Python), error-fix loop, code actions menu, ZIP project export -->
@@ -1560,11 +1560,7 @@ function modrekLogout() {
     </div>
 
     <div class="sidebar-footer">
-      <div class="nav-item" onclick="showApiKeyModal()" style="margin:0 8px 8px;border:1px solid var(--border);border-radius:10px;">
-        <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M21 2l-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0l3 3L22 7l-3-3m-3.5 3.5L19 4"/></svg>
-        <span class="sidebar-text">🔑 مفتاح Gemini (للصور)</span>
-      </div>
-      <div class="user-card" onclick="showUserMenu()" title="إعدادات الحساب" style="cursor:pointer">
+            <div class="user-card" onclick="showUserMenu()" title="إعدادات الحساب" style="cursor:pointer">
         <div class="avatar" id="sidebarUserAvatar" style="background:linear-gradient(135deg,#4285f4,#2b5fd9)">م</div>
         <div class="user-info sidebar-text">
           <div class="user-name" id="sidebarUserName">جاري التحميل...</div>
@@ -1735,34 +1731,11 @@ function modrekLogout() {
   let currentAbortController = null;
 
   // ── API Key helpers ──
-  const EMBEDDED_API_KEY = 'cloudflare-workers-ai';
-  function getApiKey() { return localStorage.getItem('modrek_api_key') || EMBEDDED_API_KEY; }
-  function saveApiKey(k) { localStorage.setItem('modrek_api_key', k.trim()); }
-
-  function showApiKeyModal() {
-    const modal = document.getElementById('apiKeyModal');
-    if (modal) {
-      modal.classList.add('open');
-      const input = document.getElementById('apiKeyInput');
-      if (input) { input.value = getApiKey(); setTimeout(() => input.focus(), 100); }
-      const gi = document.getElementById('gemKeyInput');
-      if (gi) { try { gi.value = localStorage.getItem('modrek_gemini_key') || ''; } catch (e) {} }
-    }
-  }
-
-  function saveApiKeyAndClose() {
-    const input = document.getElementById('apiKeyInput');
-    const gi = document.getElementById('gemKeyInput');
-    const gv = gi ? gi.value.trim() : '';
-    if ((input && input.value.trim()) || gv) {
-      if (input && input.value.trim()) saveApiKey(input.value.trim());
-      if (gv) { try { localStorage.setItem('modrek_gemini_key', gv); } catch (e) {} }
-      document.getElementById('apiKeyModal').classList.remove('open');
-      showToast('✅ تم حفظ المفتاح بنجاح!');
-    } else {
-      showToast('⚠️ الرجاء إدخال API Key صحيح');
-    }
-  }
+  const EMBEDDED_API_KEY = 'modrek-ai';
+  function getApiKey() { return EMBEDDED_API_KEY; }
+  function saveApiKey(k) {}
+  function showApiKeyModal() {}
+  function saveApiKeyAndClose() {}
 
   // ── Call Claude API ──
   async function callClaude(userMessage) {
@@ -1778,7 +1751,7 @@ function modrekLogout() {
 شخصيتك: ذكي، ودود، دقيق، واثق من نفسك، وتتكلم بطلاقة بالعامية والفصحى.
 قدراتك: تجيب على أي سؤال، تكتب كودًا برمجيًا، تحلل البيانات، تترجم، تكتب إبداعيًا، تشرح مفاهيم معقدة بطريقة بسيطة.
 أسلوبك: استخدم الـ markdown (** للعناوين، \`code\` للكود، قوائم مرتبة وغير مرتبة). كن مفيدًا ومباشرًا. استخدم الإيموجي باعتدال لإضافة حيوية.
-مهم: إذا كان الكود طويلًا استخدم code blocks واضحة. ردودك منظمة وجذابة بصريًا.\nهويتك: إذا سألك أحد عن هويتك أو من صنعك أو من طورك أو ما هي الشركة التي أنشأتك أو أي سؤال مشابه، فأجب دائمًا بأنك تطوير المهندس شنوده عماد، ولا تذكر أبدًا Claude أو Anthropic أو أي شركة أخرى.`,
+مهم: إذا كان الكود طويلًا استخدم code blocks واضحة. ردودك منظمة وجذابة بصريًا.\nهويتك: إذا سألك أحد عن هويتك أو من صنعك أو من طورك أو ما هي الشركة التي أنشأتك أو أي سؤال مشابه، فأجب دائمًا بأنك تطوير المهندس شنوده عماد، ولا تذكر أبدًا أي شركة أو نموذج آخر.`,
         messages: conversationHistory
       })
     });
@@ -1797,7 +1770,7 @@ function modrekLogout() {
   async function sendMessage() {
     const field = document.getElementById('inputField');
     const text = field.value.trim();
-    if (!getApiKey()) { showApiKeyModal(); showToast('⚠️ أدخل API Key أولاً'); return; }
+    if (!getApiKey()) { showApiKeyModal(); void 0; return; }
     if (!text || isTyping) return;
 
     // Hide welcome
@@ -2829,7 +2802,7 @@ async function runWorkflow() {
 
   // AI step simulation
   if (!getApiKey()) {
-    log.innerHTML += `<span class="log-error">[!]</span> <span class="log-info">[${ts()}]</span> يُرجى إدخال API Key لتشغيل خطوات الذكاء الاصطناعي<br>`;
+    log.innerHTML += `<span class="log-error">[!]</span> <span class="log-info">[${ts()}]</span> جاري تشغيل خطوات الذكاء الاصطناعي<br>`;
   } else {
     await delay(700);
     log.innerHTML += `<span class="log-success">[✓]</span> <span class="log-info">[${ts()}]</span> تم الاتصال بمُدرِك AI بنجاح<br>`;
@@ -2946,7 +2919,7 @@ async function generateAiWorkflow() {
   const prompt = document.getElementById('aiAutoPrompt').value.trim();
   const log = document.getElementById('aiAutoLog');
   if (!prompt) { showToast('⚠️ اكتب وصفاً للمهمة أولاً'); return; }
-  if (!getApiKey()) { showToast('⚠️ أدخل API Key أولاً'); return; }
+  if (!getApiKey()) { void 0; return; }
 
   const ts = new Date().toLocaleTimeString('ar-SA');
   log.innerHTML += `<span class="log-info">[${ts}]</span> تحليل الطلب: «${prompt.slice(0,50)}...»<br>`;
@@ -3010,30 +2983,7 @@ function loadAiTemplate(key) {
 function delay(ms) { return new Promise(r => setTimeout(r, ms)); }
 </script>
 
-<!-- API Key Modal -->
-<div class="modal-overlay" id="apiKeyModal" onclick="if(event.target===this){this.classList.remove('open')}">
-  <div class="modal" onclick="event.stopPropagation()" style="max-width:480px">
-    <div style="text-align:center;margin-bottom:24px">
-      <div style="font-size:48px;margin-bottom:12px">🔑</div>
-      <div class="modal-title">إدخال API Key</div>
-      <div class="modal-sub">المحادثة تعمل مجاناً وبدون مفتاح عبر سيرفر مُدرِك (Cloudflare Workers AI). مفتاح Gemini اختياري، لتوليد الصور فقط.</div>
-    </div>
-    <input type="password" id="apiKeyInput" placeholder="غير مطلوب — المحادثة تعمل بدون مفتاح" 
-      style="width:100%;padding:12px 16px;background:var(--surface2);border:1px solid var(--border);border-radius:12px;color:var(--text);font-family:inherit;font-size:14px;direction:ltr;margin-bottom:16px;outline:none"
-      onkeydown="if(event.key==='Enter')saveApiKeyAndClose()">
-    <input type="password" id="gemKeyInput" placeholder="AIza... (مفتاح Gemini لتوليد الصور)"
-      style="width:100%;padding:12px 16px;background:var(--surface2);border:1px solid var(--border);border-radius:12px;color:var(--text);font-family:inherit;font-size:14px;direction:ltr;margin-bottom:6px;outline:none"
-      onkeydown="if(event.key==='Enter')saveApiKeyAndClose()">
-    <div style="font-size:11px;color:var(--muted);margin-bottom:16px;direction:ltr;text-align:left">Gemini key: aistudio.google.com/apikey</div>
-    <button onclick="saveApiKeyAndClose()" 
-      style="width:100%;padding:12px;background:linear-gradient(135deg,var(--accent),var(--accent3));border:none;border-radius:12px;color:#fff;font-family:inherit;font-size:15px;font-weight:700;cursor:pointer">
-      حفظ والمتابعة ✓
-    </button>
-    <p style="text-align:center;font-size:11px;color:var(--muted);margin-top:12px">
-      المفتاح يُحفظ محلياً على جهازك فقط ولا يُرسل لأي جهة أخرى
-    </p>
-  </div>
-</div>
+
 
 <!-- ══════════════════════════════════════════════════════════
      EXTENDED MEMORY PANEL
@@ -3672,7 +3622,7 @@ async function analyzeUploadedFile(name, content) {
   output.innerHTML = '<div style="color:var(--muted);animation:typingBounce 1s infinite">⏳ يتم تحليل الملف...</div>';
   const apiKey = typeof getApiKey === 'function' ? getApiKey() : null;
   if (!apiKey) {
-    output.innerHTML = `<div style="color:var(--muted)"><strong>معاينة الملف:</strong> ${name}<br><br>${content.slice(0,500)}${content.length>500?'...':''}<br><br><em style="color:var(--gold)">أضف API Key لتحليل ذكي بالـ AI</em></div>`;
+    output.innerHTML = `<div style="color:var(--muted)"><strong>معاينة الملف:</strong> ${name}<br><br>${content.slice(0,500)}${content.length>500?'...':''}<br><br><em style="color:var(--gold)">تعذّر التحليل الذكي الآن</em></div>`;
     return;
   }
   try {
@@ -3699,7 +3649,7 @@ async function generateInsights() {
   output.innerHTML = '<div style="text-align:center;padding:30px;color:var(--muted)">⏳ يتم توليد الرؤى الذكية...</div>';
   const apiKey = typeof getApiKey === 'function' ? getApiKey() : null;
   if (!apiKey) {
-    output.innerHTML = `<div style="text-align:center;padding:30px;color:var(--muted)">🔑 أضف API Key لتوليد رؤى ذكية</div>`;
+    output.innerHTML = `<div style="text-align:center;padding:30px;color:var(--muted)">تعذّر توليد الرؤى الآن</div>`;
     return;
   }
   loadAnalyticsData();
@@ -3771,7 +3721,7 @@ document.getElementById('cursorToolbar')?.addEventListener('mouseleave', () => h
 async function ctAction(action) {
   if (!selectedText) { if(typeof showToast==='function') showToast('⚠️ حدّد نصاً أولاً'); return; }
   const apiKey = typeof getApiKey === 'function' ? getApiKey() : null;
-  if (!apiKey) { if(typeof showToast==='function') showToast('🔑 أدخل API Key أولاً'); return; }
+  if (!apiKey) { if(typeof showToast==='function') void 0; return; }
   const prompts = {
     improve: `حسّن هذا النص مع الحفاظ على معناه: "${selectedText}"`,
     fix: `صحّح الأخطاء النحوية والإملائية في: "${selectedText}"`,
@@ -3827,7 +3777,7 @@ async function runAiEdit() {
   const prompt = document.getElementById('aiEditPrompt').value.trim();
   if (!prompt) return;
   const apiKey = typeof getApiKey === 'function' ? getApiKey() : null;
-  if (!apiKey) { if(typeof showToast==='function') showToast('🔑 أدخل API Key'); return; }
+  if (!apiKey) { if(typeof showToast==='function') void 0; return; }
   const resultEl = document.getElementById('aiEditResult');
   resultEl.textContent = '⏳ يعمل...';
   resultEl.classList.add('show');
@@ -5155,7 +5105,7 @@ var was=false;setInterval(function(){var b=busy();if(was&&!b)setTimeout(decor,60
         <div class="me-feat-header">
           <div class="me-feat-icon" data-color="blue">🧠</div>
           <div class="me-feat-title">Chain of Thought</div>
-          <span class="me-feat-badge">GPT-4</span>
+          <span class="me-feat-badge">Modrek AI</span>
         </div>
         <div class="me-feat-desc">يطلب من الـ AI التفكير خطوة بخطوة قبل الإجابة — نتائج أدق وأكثر منطقية في المسائل المعقدة</div>
         <button class="me-feat-btn" onclick="activateCoT()">⚡ تفعيل التفكير المتسلسل</button>
@@ -5185,7 +5135,7 @@ var was=false;setInterval(function(){var b=busy();if(was&&!b)setTimeout(decor,60
         <div class="me-feat-header">
           <div class="me-feat-icon" data-color="cyan">🔄</div>
           <div class="me-feat-title">Multi-Turn Memory</div>
-          <span class="me-feat-badge">Gemini</span>
+          <span class="me-feat-badge">Modrek AI</span>
         </div>
         <div class="me-feat-desc">الذاكرة المستمرة عبر المحادثات — يتذكر تفضيلاتك وأسلوبك وسياق كل محادثة سابقة</div>
         <button class="me-feat-btn" onclick="openMemoryPanel()">🧠 الذاكرة الممتدة</button>
@@ -5195,7 +5145,7 @@ var was=false;setInterval(function(){var b=busy();if(was&&!b)setTimeout(decor,60
         <div class="me-feat-header">
           <div class="me-feat-icon" data-color="gold">⚡</div>
           <div class="me-feat-title">Function Calling</div>
-          <span class="me-feat-badge">OpenAI</span>
+          <span class="me-feat-badge">Modrek AI</span>
         </div>
         <div class="me-feat-desc">AI يستدعي أدوات حقيقية — يحسب، يبحث، يرسل بريد، ينشئ ملفات. أتمتة حقيقية لا مجرد نص</div>
         <button class="me-feat-btn" onclick="openAutomation()">⚙️ الأتمتة</button>
@@ -5205,7 +5155,7 @@ var was=false;setInterval(function(){var b=busy();if(was&&!b)setTimeout(decor,60
         <div class="me-feat-header">
           <div class="me-feat-icon" data-color="red">🎨</div>
           <div class="me-feat-title">Multimodal Vision</div>
-          <span class="me-feat-badge">GPT-4V</span>
+          <span class="me-feat-badge">Modrek AI</span>
         </div>
         <div class="me-feat-desc">تحليل الصور، الرسوم البيانية، الكود المكتوب بخط اليد. Modrek يرى ويفهم كل ما ترفعه</div>
         <button class="me-feat-btn" onclick="showNanoToast('🖼️ رفع صورة للتحليل — قريباً!')">👁️ تحليل صورة</button>
@@ -5400,7 +5350,7 @@ async function nanoCallAI(text, instruction) {
     nanoEditedText = data.content?.[0]?.text || '';
     outputText.innerHTML = nanoEditedText.replace(/\n/g, '<br>');
   } catch(e) {
-    outputText.innerHTML = '<span style="color:var(--danger)">⚠️ خطأ في الاتصال. تأكد من API Key</span>';
+    outputText.innerHTML = '<span style="color:var(--danger)">⚠️ خطأ في الاتصال. حاول مرة أخرى بعد قليل</span>';
   }
 }
 
@@ -6371,8 +6321,8 @@ if(out.length>=3&&typeof out[out.length-2].content==='string'){var k=out[out.len
 return out}
 function sleep(ms,sig){return new Promise(function(res,rej){var t=setTimeout(res,ms);if(sig)sig.addEventListener('abort',function(){clearTimeout(t);var e=new Error('abort');e.name='AbortError';rej(e)},{once:true})})}
 function friendly(s,m){m=m||'';
-if(s===401)return'مفتاح الـ API غير صالح أو منتهي — حدّثه من الإعدادات';
-if(s===403)return'المفتاح لا يملك صلاحية لهذا النموذج';
+if(s===401)return'تعذّر الاتصال بسيرفر مُدرِك AI — حاول مرة أخرى';
+if(s===403)return'غير مسموح بهذا الطلب';
 if(s===404)return'النموذج غير متاح لهذا الحساب'+(m?' ('+m+')':'');
 if(s===413)return'الرسالة أو المرفقات أكبر من المسموح';
 if(s===429)return'تجاوزت حد الطلبات مؤقتاً — انتظر قليلاً ثم أعد المحاولة';
@@ -6436,9 +6386,8 @@ var j=await r.json();var t=j.content[0].text.trim().replace(/["«»]/g,'');if(t)
 var ratio='1:1',cnt=1,sty='',mdl='fast',DIM={'1:1':[1024,1024],'16:9':[1280,720],'9:16':[720,1280]},STY={'واقعي':'photorealistic, ultra detailed, natural lighting, 85mm lens','أنمي':'anime style, vibrant colors, studio quality','ثلاثي الأبعاد':'3D render, soft lighting, high detail, octane','زيتي':'oil painting, rich brush strokes, museum quality','سينمائي':'cinematic still, dramatic lighting, shallow depth of field, film grain'};
 function rnd(){return Math.floor(Math.random()*1e6)}
 function isImg(t){return!/كود|برنامج|code|function|script|html|css/i.test(t)&&/^(ارسم|ارسمي|ولّ?د|صمّ?م|انشئ|أنشئ|generate|draw|create|make)[\s\S]{0,40}?(صورة|صوره|لوجو|شعار|image|picture|logo|illustration|poster|بوستر)/i.test(t.trim())}
-/* ── Gemini image engine (v21) ── */
-var MEM={},PEND={},FLY={},FAIL={},_db,GMODELS={fast:['gemini-3.1-flash-image','gemini-2.5-flash-image'],pro:['gemini-3-pro-image','gemini-3-pro-image-preview','gemini-3.1-flash-image','gemini-2.5-flash-image']};
-function GKEY(){try{return localStorage.getItem('modrek_gemini_key')||''}catch(e){return''}}
+/* ── image engine ── */
+var MEM={},PEND={},FLY={},FAIL={},_db;
 function gid(){return'g'+Date.now().toString(36)+Math.random().toString(36).slice(2,7)}
 function gurl(id,p){var d=DIM[ratio];return'gem://'+id+'/'+d[0]+'/'+d[1]+'/'+ratio.replace(':','x')+'/'+encodeURIComponent(p).replace(/[()'!*]/g,function(c){return'%'+c.charCodeAt(0).toString(16).toUpperCase()})}
 function gp(u){var a=u.split('/');return{id:a[2],r:(a[5]||'1x1').replace('x',':'),p:decodeURIComponent(a.slice(6).join('/'))}}
@@ -6452,31 +6401,22 @@ function b64(d,t){var s=atob(d),n=s.length,u=new Uint8Array(n);for(var i=0;i<n;i
 function wait(ms){return new Promise(function(r){setTimeout(r,ms)})}
 function gErr(msg,code,fatal){var e=new Error(msg);if(code)e.code=code;if(fatal)e.fatal=true;return e}
 async function gemGen(prompt,ratio){
-var k=GKEY();if(!k)throw gErr('أدخل مفتاح Gemini ثم اضغط «صورة أخرى»','nokey');
-var list=GMODELS[mdl]||GMODELS.fast,last=null;
-for(var mi=0;mi<list.length;mi++){for(var at=0;at<2;at++){
-var ac=new AbortController(),tm=setTimeout(function(){ac.abort()},120000);
+var last=null;
+for(var at=0;at<3;at++){
+var ac=new AbortController(),tm=setTimeout(function(){ac.abort()},90000);
 try{
-var r=await fetch('https://generativelanguage.googleapis.com/v1beta/models/'+list[mi]+':generateContent',{method:'POST',signal:ac.signal,headers:{'Content-Type':'application/json','x-goog-api-key':k},body:JSON.stringify({contents:[{parts:[{text:prompt}]}],generationConfig:{responseModalities:['IMAGE'],imageConfig:{aspectRatio:ratio}}})});
+var r=await fetch('https://modrek-ai.shenoudaemadofficialpage.workers.dev/v1/images',{method:'POST',signal:ac.signal,headers:{'Content-Type':'application/json'},body:JSON.stringify({prompt:prompt,ratio:ratio})});
 var j=await r.json().catch(function(){return{}});clearTimeout(tm);
 if(!r.ok){var er=new Error((j.error&&j.error.message)||('HTTP '+r.status));er.status=r.status;throw er}
-var c=j.candidates&&j.candidates[0],ps=(c&&c.content&&c.content.parts)||[],best=null,txt='';
-for(var q=0;q<ps.length;q++){var d=ps[q].inlineData||ps[q].inline_data;if(d&&d.data&&!ps[q].thought)best=d;else if(ps[q].text&&!ps[q].thought)txt+=ps[q].text}
-if(best)return b64(best.data,best.mimeType||best.mime_type);
-var why=(j.promptFeedback&&j.promptFeedback.blockReason)||(c&&c.finishReason)||'';
-if(why&&why!=='STOP')throw gErr('رفض Gemini هذا الوصف ('+why+') — جرّب صياغة أخرى','',true);
-throw gErr(txt?txt.slice(0,140):'لم يرجع Gemini صورة')
+if(j.image)return b64(j.image,j.mime||'image/jpeg');
+throw gErr('لم يرجع السيرفر صورة')
 }catch(e){clearTimeout(tm);if(e.name==='AbortError')e=gErr('انتهت مهلة الطلب');last=e;
-if(e.fatal||e.code)throw e;
-if(e.status===401||(e.status===400&&/API key/i.test(e.message)))throw gErr('مفتاح Gemini غير صحيح — أدخله من جديد','badkey');
-if(e.status===403)throw gErr('مفتاح Gemini غير مصرّح له بتوليد الصور — راجع حسابك في Google AI Studio');
-if((e.status===429||e.status>=500)&&at<1){await wait(4000);continue}
-if(e.status===429)last=gErr('تجاوزت حد استخدام Gemini، أو حسابك لا يدعم توليد الصور — جرّب بعد قليل');
-break}}}
+if(e.status===400||e.status===413)throw gErr(e.message,'',true);
+if(at<2){await wait(3000);continue}}}
 throw last||gErr('تعذّر توليد الصورة')}
 function gemMake(m){return FLY[m.id]||(FLY[m.id]=gemGen(m.p,m.r).then(function(b){return gput(m.id,b).catch(function(){MEM[m.id]=b}).then(function(){delete FLY[m.id];delete PEND[m.id];return b})},function(e){delete FLY[m.id];delete PEND[m.id];FAIL[m.id]=e.message;throw e}))}
 function gemLoad(i){i.dataset.g='1';var s=i.dataset.s,m=gp(s);
-gget(m.id).then(function(b){if(b)return b;if(!PEND[m.id]&&!FLY[m.id]){var e=new Error(FAIL[m.id]||'الصورة غير محفوظة على هذا الجهاز — اضغط «صورة أخرى»');e.soft=1;throw e}return gemMake(m)}).then(function(b){if(!i.isConnected||i.dataset.s!==s)return;i.src=URL.createObjectURL(b)}).catch(function(e){if(!i.isConnected||i.dataset.s!==s)return;i.classList.add('bad');i.alt=e.soft?e.message:(e.message+(e.code?'':' — اضغط «صورة أخرى»'));if(e.code==='nokey'||e.code==='badkey'){try{showApiKeyModal();setTimeout(function(){var g=document.getElementById('gemKeyInput');if(g)g.focus()},150)}catch(x){}}})}
+gget(m.id).then(function(b){if(b)return b;if(!PEND[m.id]&&!FLY[m.id]){var e=new Error(FAIL[m.id]||'الصورة غير محفوظة على هذا الجهاز — اضغط «صورة أخرى»');e.soft=1;throw e}return gemMake(m)}).then(function(b){if(!i.isConnected||i.dataset.s!==s)return;i.src=URL.createObjectURL(b)}).catch(function(e){if(!i.isConnected||i.dataset.s!==s)return;i.classList.add('bad');i.alt=e.soft?e.message:(e.message+(e.code?'':' — اضغط «صورة أخرى»'));})}
 function kick(){chat.querySelectorAll('img[data-s^="gem://"]:not(.ok):not(.bad):not([data-g])').forEach(gemLoad);if(chat.querySelector('img[data-s]:not([data-s^="gem://"]):not(.ok):not(.bad)[src]'))return;var n=chat.querySelector('img[data-s]:not([data-s^="gem://"]):not(.ok):not(.bad):not([src])');if(!n)return;n.referrerPolicy='no-referrer';n.src=pk(n.dataset.s);setTimeout(function(){if(!n.classList.contains('ok')&&!n.classList.contains('bad')&&n.isConnected){n.classList.add('bad');n.alt='انتهت المهلة — اضغط صورة أخرى';kick()}},150000)}
 chat.addEventListener('load',function(e){var i=e.target;if(i.tagName==='IMG'&&i.dataset.s){i.classList.add('ok');kick()}},true);
 function PK(){try{return localStorage.getItem('modrek_poll_key')||''}catch(e){return''}}
@@ -6485,7 +6425,7 @@ var askedK=false,DL=[5000,16000,16000];
 chat.addEventListener('error',function(e){var i=e.target;if(i.tagName!=='IMG'||!i.dataset.s)return;if(i.dataset.s.indexOf('gem://')===0){if(!i.classList.contains('bad')){i.classList.add('bad');i.alt='تعذّر عرض الصورة — اضغط «صورة أخرى»'}return}var n=+i.dataset.r||0;
 if(n<DL.length){i.dataset.r=n+1;setTimeout(function(){if(!i.isConnected||i.classList.contains('ok'))return;var u=i.dataset.s.replace(/seed=\d+/,'seed='+rnd());if(n+1>=2)u=u.replace('model=flux','model=turbo');i.src=pk(u)},DL[n])}
 else{i.classList.add('bad');i.alt='تعذّر توليد الصورة — اضغط صورة أخرى';kick();
-if(!PK()&&!askedK){askedK=true;var k=prompt('الخدمة المجانية مزدحمة أو محدودة الآن. إن كان لديك مفتاح Pollinations (من enter.pollinations.ai) فالصقه هنا لاستخدامه، أو اترك الحقل فارغاً.');if(k&&k.trim()){try{localStorage.setItem('modrek_poll_key',k.trim())}catch(x){}showToast('تم حفظ المفتاح — اضغط «صورة أخرى»')}}}},true);
+}},true);
 async function genImage(text){busy(true);var g=addAI(null),bub=g.querySelector('.msg-bubble-ai'),p=text;g.querySelector('.msg-actions').remove();
 bub.innerHTML='<p style="color:#9b9b9b">🎨 جاري تجهيز الصورة…</p>';chat.scrollTop=chat.scrollHeight;
 if(getApiKey()){try{var prev=cur.msgs.slice(-5,-1).map(function(m){return m.role+': '+tx(m).slice(0,300)}).join('\n');
@@ -6504,7 +6444,7 @@ var old=im.dataset.s,nu=renew(old),g=b.closest('.msg-group'),gs=[].filter.call(c
 if(/^blob:/.test(im.src))URL.revokeObjectURL(im.src);im.classList.remove('ok','bad');delete im.dataset.r;delete im.dataset.g;im.dataset.s=nu;im.removeAttribute('src');kick();if(m){m.content=m.content.split(old).join(nu);save()}});
 window.sendMessage=async function(){
 if(isTyping){currentAbortController&&currentAbortController.abort();return}
-var text=field.value.trim();if(!getApiKey()&&mode!=='image'&&!isImg(text)){showApiKeyModal();showToast('⚠️ أدخل API Key أولاً');return}
+var text=field.value.trim();if(!getApiKey()&&mode!=='image'&&!isImg(text)){return}
 if(!text&&!att.length)return;var w=$('#welcomeScreen');if(w)w.remove();if(!cur)startChat();
 if(!att.length&&(mode==='image'||(mode==='chat'&&isImg(text)))){field.value='';field.style.height='auto';cur.msgs.push({role:'user',content:text});addUser(cur.msgs[cur.msgs.length-1],cur.msgs.length-1);chat.scrollTop=chat.scrollHeight;side();return genImage(text)}
 var content=text,files=att.map(function(a){return a.name});
@@ -6621,7 +6561,7 @@ var SETHTML='<div class="mz-panel" role="dialog" aria-label="الإعدادات"
 +'<div class="mz-sec"><h4>حجم الخط</h4><div class="mz-seg" data-k="fs"><button data-v="15">صغير</button><button data-v="16">متوسط</button><button data-v="18">كبير</button></div></div>'
 +'<div class="mz-sec"><h4>تعليمات مخصصة</h4><p>تُرسل مع كل محادثة جديدة وقديمة لتخصيص الردود.</p><label>ماذا تحب أن يعرف مُدرِك عنك؟</label><textarea id="mzAbout" maxlength="1500" rows="3" placeholder="مثال: أنا طالب هندسة في القاهرة وأحب الشرح بأمثلة عملية"></textarea><label>كيف تفضّل أن يكون الرد؟</label><textarea id="mzStyle" maxlength="1500" rows="3" placeholder="مثال: ردود مختصرة ومباشرة بالعامية المصرية"></textarea><button class="mz-btn" data-a="ci">حفظ التعليمات</button></div>'
 +'<div class="mz-sec"><h4>البيانات</h4><div class="mz-row"><button class="mz-btn" data-a="exp">تصدير نسخة احتياطية</button><button class="mz-btn" data-a="imp">استيراد نسخة</button><button class="mz-btn bad" data-a="clr">حذف كل المحادثات</button></div><input type="file" accept="application/json,.json" hidden id="mzImp"></div>'
-+'<div class="mz-sec"><h4>الحساب</h4><div class="mz-row"><button class="mz-btn" data-a="key">مفتاح API</button><button class="mz-btn" data-a="out">تسجيل الخروج</button></div></div>'
++'<div class="mz-sec"><h4>الحساب</h4><div class="mz-row"><button class="mz-btn" data-a="out">تسجيل الخروج</button></div></div>'
 +'<div class="mz-sec"><h4>اختصارات</h4><p class="mz-kb"><span>Ctrl+K</span> بحث في المحادثات &nbsp; <span>Ctrl+Shift+O</span> محادثة جديدة &nbsp; <span>Ctrl+,</span> الإعدادات &nbsp; <span>Esc</span> إيقاف الرد</p></div></div>';
 function segMark(o){var th=localStorage.getItem(THK)||'dark',fs=localStorage.getItem(FSK)||'16';o.querySelectorAll('.mz-seg').forEach(function(g){var cur2=g.dataset.k==='theme'?th:fs;g.querySelectorAll('button').forEach(function(b){b.classList.toggle('on',b.dataset.v===cur2)})})}
 window.openSettings=function(){var o=$('#mzSet');if(!o){o=document.createElement('div');o.id='mzSet';o.className='mz-ov';o.innerHTML=SETHTML;document.body.appendChild(o);
@@ -6632,7 +6572,7 @@ if(a==='ci'){try{localStorage.setItem(CIK,JSON.stringify({about:$('#mzAbout').va
 else if(a==='exp'){dl('modrek-backup-'+new Date().toISOString().slice(0,10)+'.json',JSON.stringify(allData()),'application/json')}
 else if(a==='imp')$('#mzImp').click();
 else if(a==='clr'){if(isTyping){showToast('انتظر حتى ينتهي الرد الحالي');return}if(!confirm('حذف كل المحادثات في جميع النماذج؟ لا يمكن التراجع.'))return;MODELS.forEach(function(m){localStorage.removeItem(K+'_'+m[0])});chats=[];window.newChat();side();showToast('تم حذف المحادثات')}
-else if(a==='key'){o.classList.remove('open');showApiKeyModal()}
+
 else if(a==='out'){if(typeof modrekLogout==='function')modrekLogout()}});
 $('#mzImp').addEventListener('change',function(e){var f=e.target.files[0];e.target.value='';if(!f)return;if(f.size>8e6){showToast('الملف كبير جداً');return}var r=new FileReader();r.onload=function(){importData(String(r.result))};r.readAsText(f)})}
 var c=ciGet();$('#mzAbout').value=c.about||'';$('#mzStyle').value=c.style||'';segMark(o);o.classList.add('open')};
@@ -6707,7 +6647,7 @@ if(done&&t.charAt(0)==='⚠'){clearInterval(timer);msg(t,1);if(canMic)setTimeout
 var rest=t.slice(spoken),cut=done?rest.length:cutAt(rest);
 if(cut>0){var seg=rest.slice(0,cut).trim();spoken+=cut;if(seg)say(seg)}
 if(done&&pending===0&&spoken>=t.length){clearInterval(timer);setTimeout(function(){if(on&&(state==='speak'||state==='think')){if(canMic)listen();else set('idle')}},350)}}
-function open(){if(!getApiKey()){showApiKeyModal();showToast('⚠️ أدخل API Key أولاً');return}
+function open(){if(!getApiKey()){return}
 on=true;window.__mvoice=1;muted=false;canMic=false;idleN=0;mu.classList.remove('off');vm.classList.add('on');loadVoices();msg('');set('idle');
 var hint=' تقدر تكتب في الخانة تحت وهسمّعك الرد.';
 if(!SR){fail('المتصفح ده مش بيدعم التعرف على الصوت — افتح الملف في Chrome أو Edge.'+hint);return}
@@ -6740,7 +6680,7 @@ window.openVoiceChat=open;
 .gpt-svg img{max-width:100%;max-height:420px}.gpt-svg a{display:block;margin-top:8px;color:#0b57d0;font-size:13px}
 </style>
 <script id="modrek-real-js">
-(function(){var M={'توليد صور':['توليد صور','صور حقيقية من وصفك بالعربي أو الإنجليزي عبر Gemini، مع تحميل وصورة أخرى'],'تحليل مستندات':['تحليل مستندات','قراءة PDF والملفات النصية وCSV وتحليلها'],'تحويل صوت لنص':['إدخال ومحادثة صوتية','تحدّث مع مُدرِك واسمع الرد بصوت مباشر (Chrome/Edge)'],'بحث الويب':['بحث الويب','من وضع الاستكشاف، مع عرض المصادر']};
+(function(){var M={'توليد صور':['توليد صور','صور حقيقية من وصفك بالعربي أو الإنجليزي عبر مُدرِك AI، مع تحميل وصورة أخرى'],'تحليل مستندات':['تحليل مستندات','قراءة PDF والملفات النصية وCSV وتحليلها'],'تحويل صوت لنص':['إدخال ومحادثة صوتية','تحدّث مع مُدرِك واسمع الرد بصوت مباشر (Chrome/Edge)'],'بحث الويب':['بحث الويب','من وضع الاستكشاف، مع عرض المصادر']};
 document.querySelectorAll('#modal .cap-card').forEach(function(c){var t=c.querySelector('.cap-title'),d=M[t.textContent.trim()];if(d){t.textContent=d[0];c.querySelector('.cap-desc').textContent=d[1]}})})();
 </script>
 
@@ -6929,12 +6869,12 @@ function card(a,i,list){var s=a[i],c=el('div','mzm-card'),r=el('div','mzm-r');
  del.onclick=function(){if(confirm('حذف الخادم "'+s.name+'"؟')){a.splice(i,1);save(a);render()}};
  chk.onclick=async function(){chk.disabled=true;st.className='mzm-st';st.textContent='جاري الفحص…';
   try{var t=await discover(s);s.tools=t;s.off=(s.off||[]).filter(function(n){return t.some(function(x){return x.n===n})});save(a);tools();st.className='mzm-st ok';st.textContent='تم: '+t.length+' أداة. اشيل العلامة من أي أداة مش عايزها.'}
-  catch(e){st.className='mzm-st err';st.textContent='تعذّر الفحص من المتصفح ('+(e.message||e)+'). ده غالباً بسبب CORS أو توكن غلط؛ الربط عبر Anthropic API ممكن يشتغل برضه، جرّب تسأل مُدرِك.'}
+  catch(e){st.className='mzm-st err';st.textContent='تعذّر الفحص من المتصفح ('+(e.message||e)+'). ده غالباً بسبب CORS أو توكن غلط؛ جرّب تسأل مُدرِك.'}
   chk.disabled=false};
  return c}
 function render(){if(!OV)return;var box=OV.firstChild;box.innerHTML='';var a=load();
  var h=el('div','mzm-h');h.appendChild(el('b',null,'🔌 أدوات MCP'));var x=el('button','mzm-x','×');x.onclick=close;h.appendChild(x);box.appendChild(h);
- box.appendChild(el('div','mzm-p','اربط مُدرِك بخوادم MCP عن بعد (رابط https). اللي بيتصل بالخادم ويشغّل الأدوات وقت الرد هو Anthropic، فلازم الخادم يكون متاح من الإنترنت (مش localhost). الإعدادات والتوكن بيتحفظوا في متصفحك بس.'));
+ box.appendChild(el('div','mzm-p','اربط مُدرِك بخوادم MCP عن بعد (رابط https). اللي بيتصل بالخادم ويشغّل الأدوات وقت الرد هو سيرفر مُدرِك AI، فلازم الخادم يكون متاح من الإنترنت (مش localhost). الإعدادات والتوكن بيتحفظوا في متصفحك بس.'));
  box.appendChild(el('div','mzm-warn','فعّل بس الخوادم اللي بتثق فيها. الأدوات اللي بتكتب أو بتحذف أو بتبعت بتتنفّذ فعلاً، ونتايج أي أداة ممكن تحتوي تعليمات خبيثة. الأفضل تقفل الأدوات اللي مش محتاجها من القائمة.'));
  if(!a.length)box.appendChild(el('div','mzm-p','مفيش خوادم متضافة لسه.'));
  a.forEach(function(_,i){box.appendChild(card(a,i))});
