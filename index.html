@@ -3049,6 +3049,7 @@ async function modrekDeleteAccount() {
   }
 
   async function sendMessage() {
+    if (window.mzLimit && mzLimit.locked()) return;
     const field = document.getElementById('inputField');
     const text = field.value.trim();
     if (!getApiKey()) { showApiKeyModal(); void 0; return; }
@@ -5397,6 +5398,36 @@ var was=false;setInterval(function(){var b=busy();if(was&&!b)setTimeout(decor,60
 <script>
 if(location.hostname==='shenoudaemad.github.io'){var n=document.createElement('div');n.style.cssText='position:fixed;bottom:10px;left:50%;transform:translateX(-50%);z-index:99999;background:#1f2937;color:#fff;padding:8px 14px;border-radius:10px;font:13px sans-serif;box-shadow:0 2px 10px #0006;direction:ltr';n.innerHTML='Modrek has a new home: <a href="https://modrek.pages.dev/" style="color:#7dd3fc">modrek.pages.dev</a> <span style="cursor:pointer;margin-left:10px" onclick="this.parentNode.remove()">\u2715</span>';document.body.appendChild(n);}
 </script>
+<style>
+#mzLimitBar{display:none;margin:0 auto 10px;max-width:760px;padding:12px 16px;border-radius:14px;background:rgba(220,70,60,.14);border:1px solid rgba(220,70,60,.45);color:#ffb4ac;font-size:14px;line-height:1.7;text-align:center;direction:rtl}
+#mzLimitBar b{color:#fff}#mzLimitBar .cd{display:inline-block;direction:ltr;font-variant-numeric:tabular-nums;font-weight:700;color:#fff;margin:0 4px}
+body.mz-locked #mzLimitBar{display:block}
+.input-box.mz-locked{opacity:.5;pointer-events:none}
+body.mz-locked .gpt-voice{display:none!important}
+</style>
+<script>
+window.mzLimit=(function(){
+var K='mz_limit_until',timer=0,bar=null;
+function until(){try{return +localStorage.getItem(K)||0}catch(e){return 0}}
+function nextReset(){var d=new Date();return Date.UTC(d.getUTCFullYear(),d.getUTCMonth(),d.getUTCDate()+1,0,0,5)}
+function locked(){return until()>Date.now()}
+function is(s,j){var m=j&&j.error&&(j.error.message||'')||'';return s===429&&!!(j&&j.error&&(j.error.type==='daily_limit_error'||/الحد اليومي|الاستخدام اليومي/.test(m)))}
+function t(u){try{return new Date(u).toLocaleTimeString('ar-EG',{hour:'numeric',minute:'2-digit'})}catch(e){return '02:00'}}
+function msg(){return 'خلص الحد اليومي المجاني، ومعاد تجديده '+t(until()||nextReset())+' بتوقيتك'}
+function pad(n){return(n<10?'0':'')+n}
+function tick(){var u=until(),left=u-Date.now();if(left<=0){unlock();return}var s=Math.floor(left/1000);var c=bar&&bar.querySelector('.cd');if(c)c.textContent=pad(Math.floor(s/3600))+':'+pad(Math.floor(s%3600/60))+':'+pad(s%60)}
+function lock(){var box=document.querySelector('.input-box'),f=document.getElementById('inputField');if(!box||!f)return;
+if(!bar){bar=document.createElement('div');bar.id='mzLimitBar';box.parentNode.insertBefore(bar,box)}
+bar.innerHTML='⛔ <b>خلص الحد اليومي المجاني</b> للشات والصور والصوت.<br>معاد تجديده الساعة <b>'+t(until())+'</b> بتوقيتك، فاضل <span class="cd">--:--:--</span> وهيشتغل تلقائي.';
+document.body.classList.add('mz-locked');box.classList.add('mz-locked');f.disabled=true;f.dataset.ph=f.dataset.ph||f.placeholder;f.placeholder='الشات مقفول لحد تجديد الحد اليومي';
+var e=document.querySelector('#vm.on .end');if(e)e.click();
+clearInterval(timer);tick();timer=setInterval(tick,1000)}
+function unlock(){clearInterval(timer);try{localStorage.removeItem(K)}catch(e){}var box=document.querySelector('.input-box'),f=document.getElementById('inputField');
+document.body.classList.remove('mz-locked');if(box)box.classList.remove('mz-locked');if(f){f.disabled=false;if(f.dataset.ph)f.placeholder=f.dataset.ph}if(bar){bar.remove();bar=null}}
+function hit(){try{localStorage.setItem(K,String(nextReset()))}catch(e){}lock()}
+if(locked()){if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',lock);else lock()}else if(until())unlock();
+return{is:is,hit:hit,locked:locked,msg:msg}})();
+</script>
 </body>
 </html>
 
@@ -6427,6 +6458,7 @@ try{r=await fetch(API,{method:'POST',signal:sig,headers:(function(h){if(mc)h['an
 catch(e){if(e.name==='AbortError')throw e;if(tries<3){tries++;onWait('انقطع الاتصال — إعادة المحاولة ('+tries+'/3)…');await sleep(1200*tries,sig);continue}throw new Error('تعذّر الاتصال بالخادم — تحقق من الإنترنت')}
 if(r.ok)return r;
 var er=await r.json().catch(function(){return{}}),msg=er.error&&er.error.message||'';
+if(window.mzLimit&&mzLimit.is(r.status,er)){mzLimit.hit();var lx=new Error(mzLimit.msg());lx.status=429;lx.limit=1;throw lx}
 if(r.status===400&&useT&&/thinking|budget|max_tokens|adaptive|effort/i.test(msg)){useT=false;NOTHINK[model]=1;try{sessionStorage.setItem('modrek_nothink',JSON.stringify(NOTHINK))}catch(e){}continue}
 if([429,500,502,503,529].indexOf(r.status)>-1&&tries<3){tries++;var ra=parseFloat(r.headers.get('retry-after')),ms=ra>0?Math.min(ra*1000,15000):Math.min(1500*Math.pow(2,tries-1),8000)+Math.random()*400;
 onWait('الخدمة مشغولة — إعادة المحاولة ('+tries+'/3)…');await sleep(ms,sig);continue}
@@ -6496,6 +6528,7 @@ var ac=new AbortController(),tm=setTimeout(function(){ac.abort()},110000);
 try{
 var r=await fetch('https://modrek-ai.shenoudaemadofficialpage.workers.dev/v1/images',{method:'POST',signal:ac.signal,headers:{'Content-Type':'application/json'},body:JSON.stringify({prompt:prompt,ratio:ratio,quality:mdl})});
 var j=await r.json().catch(function(){return{}});clearTimeout(tm);
+if(!r.ok&&window.mzLimit&&mzLimit.is(r.status,j)){mzLimit.hit();var le=new Error(mzLimit.msg());le.status=429;throw le}
 if(!r.ok){var er=new Error((j.error&&j.error.message)||('HTTP '+r.status));er.status=r.status;throw er}
 if(j.image)return b64(j.image,j.mime||'image/jpeg');
 throw gErr('لم يرجع السيرفر صورة')
@@ -6709,7 +6742,7 @@ try{mr=new MediaRecorder(ms,mt?{mimeType:mt}:undefined)}catch(e){canRec=false;st
 var r=mr;r.ondataavailable=function(e){if(e.data&&e.data.size)chunks.push(e.data)};
 r.onstop=function(){clearInterval(chk);if(my!==gen||!on)return;mr=null;if(!started||voiced<4){if(++idleN>=5){set('wait');msg('');return}return listen()}
 idleN=0;set('hear');var blob=new Blob(chunks,{type:r.mimeType||mt||'audio/webm'});
-b64of(blob).then(function(b){return fetch(STT,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({audio:b,lang:'ar'})})}).then(function(x){return x.json().then(function(j){if(!x.ok)throw new Error((j.error&&j.error.message)||'stt');return j})}).then(function(j){if(my!==gen||!on)return;sttFail=0;var t=(j.text||'').trim();if(t.length<2){msg('');return listen()}msg(t);send(t)}).catch(function(e){if(my!==gen||!on)return;sttFail+=(/الاستخدام اليومي/.test(e&&e.message||'')?9:1);if(sttFail>=2&&SR){showToast('⚠️ التعرف المتقدم مش متاح دلوقتي، هستخدم تعرف المتصفح');return listen()}msg('ما فهمتش، قول تاني',1);setTimeout(listen,900)})};
+b64of(blob).then(function(b){return fetch(STT,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({audio:b,lang:'ar'})})}).then(function(x){return x.json().then(function(j){if(!x.ok&&window.mzLimit&&mzLimit.is(x.status,j)){mzLimit.hit();throw new Error('limit')}if(!x.ok)throw new Error((j.error&&j.error.message)||'stt');return j})}).then(function(j){if(my!==gen||!on)return;sttFail=0;var t=(j.text||'').trim();if(t.length<2){msg('');return listen()}msg(t);send(t)}).catch(function(e){if(my!==gen||!on)return;sttFail+=(/الاستخدام اليومي/.test(e&&e.message||'')?9:1);if(sttFail>=2&&SR){showToast('⚠️ التعرف المتقدم مش متاح دلوقتي، هستخدم تعرف المتصفح');return listen()}msg('ما فهمتش، قول تاني',1);setTimeout(listen,900)})};
 var chk=setInterval(function(){if(my!==gen||!on||!mr){clearInterval(chk);return}var l=rms(),now=Date.now(),age=now-t0;
 if(age<450){fl.push(l);if(fl.length>=8){fl.sort();floor=Math.max(.006,fl[Math.floor(fl.length/2)]);thr=Math.max(.028,floor*3.2)}return}
 if(l>thr){voiced++;lastV=now;if(!started){started=now}}

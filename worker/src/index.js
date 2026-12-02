@@ -665,7 +665,7 @@ async function handleImage(env, prompt, ib, origin) {
   }
   if (!img) {
     const m = (lastErr && lastErr.message) || '';
-    if (/limit|quota|exceed|usage|allocation|neurons/i.test(m)) return jsonError(429, 'وصلنا لحد الاستخدام اليومي المجاني — حاول تاني بعد منتصف الليل بتوقيت UTC', origin, 'rate_limit_error');
+    if (/limit|quota|exceed|usage|allocation|neurons/i.test(m)) return jsonError(429, 'خلص الحد اليومي المجاني — بيتجدد الساعة 00:00 UTC (٢ الفجر بتوقيت القاهرة)', origin, 'daily_limit_error');
     return jsonError(500, 'تعذّر توليد الصورة الآن — حاول تاني', origin);
   }
   const isPng = img.startsWith('iVBOR');
@@ -697,7 +697,7 @@ async function handleTranscribe(request, env, origin) {
     if (/اشترك|ترجمة|نانسي|subtitles|thanks for watching|amara\.org/i.test(text) && text.length < 60) text = '';
     return jsonOk({ text }, origin);
   } catch (e) {
-    if (/limit|quota|exceed|usage|allocation|neurons/i.test((e && e.message) || '')) return jsonError(429, 'وصلنا لحد الاستخدام اليومي المجاني — حاول تاني بعد منتصف الليل بتوقيت UTC', origin, 'rate_limit_error');
+    if (/limit|quota|exceed|usage|allocation|neurons/i.test((e && e.message) || '')) return jsonError(429, 'خلص الحد اليومي المجاني — بيتجدد الساعة 00:00 UTC (٢ الفجر بتوقيت القاهرة)', origin, 'daily_limit_error');
     return jsonError(500, 'تعذّر التعرف على الصوت', origin);
   }
 }
@@ -820,7 +820,7 @@ export default {
     } catch (e) {
       const m = (e && e.message) || 'unknown';
       if (/limit|quota|exceed|usage|allocation|neurons/i.test(m)) {
-        return jsonError(429, 'وصلنا لحد الاستخدام اليومي المجاني — حاول تاني بعد منتصف الليل بتوقيت UTC', origin, 'rate_limit_error');
+        return jsonError(429, 'خلص الحد اليومي المجاني — بيتجدد الساعة 00:00 UTC (٢ الفجر بتوقيت القاهرة)', origin, 'daily_limit_error');
       }
       return jsonError(500, 'Modrek AI error: ' + m, origin);
     }
