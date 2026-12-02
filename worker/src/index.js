@@ -609,6 +609,99 @@ async function handleAccountDelete(request, env, origin) {
   return jsonOk({ ok: true }, origin);
 }
 
+// ── Image generation ──────────────────────────────────────────────
+const IMG_SIZES = {
+  '1:1': [1024, 1024], '16:9': [1344, 768], '9:16': [768, 1344], '4:3': [1152, 864], '3:4': [864, 1152],
+};
+const IMG_PRO = '@cf/black-forest-labs/flux-2-klein-9b';
+const IMG_MID = '@cf/black-forest-labs/flux-2-klein-4b';
+const IMG_QUALITY = ', professional photography quality, sharp focus, rich detail, natural color grading, balanced composition';
+const ENHANCE_SYS = 'You write prompts for an image generator. Turn the user request (any language, often Egyptian Arabic) into ONE detailed English prompt, max 70 words: subject, setting, style/medium, lighting, composition, camera or art details, mood. Keep every concrete detail the user gave. If the request mentions Egyptian places, people or culture, describe them accurately. Never add text or captions inside the image unless asked. Output only the prompt, no quotes, no explanation.';
+
+async function enhancePrompt(env, prompt) {
+  try {
+    const r = await Promise.race([
+      env.AI.run(LIGHT_MODEL, { messages: [{ role: 'system', content: ENHANCE_SYS }, { role: 'user', content: prompt }], max_tokens: 160 }),
+      new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), 7000)),
+    ]);
+    const t = String((r && r.response) || '').replace(/<think>[\s\S]*?<\/think>/g, '').replace(/^["'\s]+|["'\s]+$/g, '').replace(/\n+/g, ' ');
+    if (t.length > 20 && !/[\u0600-\u06FF]/.test(t)) return t.slice(0, 700);
+  } catch (e) { /* fall back to the raw prompt */ }
+  return prompt;
+}
+
+async function runFlux2(env, model, prompt, w, h) {
+  const form = new FormData();
+  form.append('prompt', prompt);
+  form.append('width', String(w));
+  form.append('height', String(h));
+  const req = new Request('http://localhost/', { method: 'POST', body: form });
+  const out = await env.AI.run(model, { multipart: { body: req.body, contentType: req.headers.get('content-type') } });
+  return out && out.image;
+}
+
+async function handleImage(env, prompt, ib, origin) {
+  const ratio = IMG_SIZES[ib.ratio] ? ib.ratio : '1:1';
+  const [w, h] = IMG_SIZES[ratio];
+  const pro = ib.quality !== 'fast';
+  let finalPrompt = prompt;
+  if (/[\u0600-\u06FF]/.test(prompt) || ib.enhance === true) finalPrompt = await enhancePrompt(env, prompt);
+  const chain = pro ? [IMG_PRO, IMG_MID, IMAGE_MODEL] : [IMG_MID, IMAGE_MODEL];
+  let lastErr = null, img = null, used = '';
+  for (const m of chain) {
+    try {
+      if (m === IMAGE_MODEL) {
+        const o = await env.AI.run(m, { prompt: finalPrompt.slice(0, 1000), steps: 8 });
+        img = o && o.image;
+      } else {
+        img = await runFlux2(env, m, pro ? finalPrompt + IMG_QUALITY : finalPrompt, w, h);
+      }
+      if (img) { used = m; break; }
+    } catch (e) {
+      lastErr = e;
+      const msg = (e && e.message) || '';
+      if (/NSFW|flag|safety|moderat|filtered/i.test(msg)) return jsonError(400, 'تعذّر توليد هذا الوصف — جرّب صياغة أخرى', origin, 'invalid_request_error');
+    }
+  }
+  if (!img) {
+    const m = (lastErr && lastErr.message) || '';
+    if (/limit|quota|exceed|usage|allocation|neurons/i.test(m)) return jsonError(429, 'وصلنا لحد الاستخدام اليومي المجاني — حاول تاني بعد منتصف الليل بتوقيت UTC', origin, 'rate_limit_error');
+    return jsonError(500, 'تعذّر توليد الصورة الآن — حاول تاني', origin);
+  }
+  const isPng = img.startsWith('iVBOR');
+  return new Response(JSON.stringify({ image: img, mime: isPng ? 'image/png' : 'image/jpeg', model: used.split('/').pop(), width: w, height: h, prompt: finalPrompt }), {
+    headers: { 'Content-Type': 'application/json', ...corsHeaders(origin) },
+  });
+}
+
+// ── Speech to text (Whisper) ──────────────────────────────────────
+async function handleTranscribe(request, env, origin) {
+  const ip = request.headers.get('CF-Connecting-IP') || 'unknown';
+  if (rateHit('stt:' + ip, 40)) return jsonError(429, 'تم تجاوز حد الطلبات — انتظر دقيقة ثم أعد المحاولة', origin, 'rate_limit_error');
+  const len = Number(request.headers.get('Content-Length') || 0);
+  if (len > 6 * 1024 * 1024) return jsonError(413, 'التسجيل كبير جداً', origin, 'request_too_large');
+  let b;
+  try { b = await request.json(); } catch { return jsonError(400, 'Invalid JSON body', origin, 'invalid_request_error'); }
+  const audio = String((b && b.audio) || '');
+  if (audio.length < 200) return jsonError(400, 'audio is required', origin, 'invalid_request_error');
+  const lang = b.lang === 'en' ? 'en' : 'ar';
+  try {
+    const r = await env.AI.run('@cf/openai/whisper-large-v3-turbo', {
+      audio,
+      language: lang,
+      initial_prompt: lang === 'ar' ? 'محادثة صوتية بالعامية المصرية مع مساعد ذكي اسمه مُدرِك.' : 'A casual voice conversation with an AI assistant.',
+      vad_filter: true,
+    });
+    let text = String((r && r.text) || '').trim();
+    // Whisper sometimes hallucinates subtitle credits on near-silence
+    if (/اشترك|ترجمة|نانسي|subtitles|thanks for watching|amara\.org/i.test(text) && text.length < 60) text = '';
+    return jsonOk({ text }, origin);
+  } catch (e) {
+    if (/limit|quota|exceed|usage|allocation|neurons/i.test((e && e.message) || '')) return jsonError(429, 'وصلنا لحد الاستخدام اليومي المجاني — حاول تاني بعد منتصف الليل بتوقيت UTC', origin, 'rate_limit_error');
+    return jsonError(500, 'تعذّر التعرف على الصوت', origin);
+  }
+}
+
 export default {
   async scheduled(event, env, ctx) {
     ctx.waitUntil(refreshDigest(env));
@@ -673,18 +766,9 @@ export default {
       try { ib = await request.json(); } catch { return jsonError(400, 'Invalid JSON body', origin, 'invalid_request_error'); }
       const prompt = String((ib && ib.prompt) || '').slice(0, 1000).trim();
       if (!prompt) return jsonError(400, 'prompt is required', origin, 'invalid_request_error');
-      try {
-        const out = await env.AI.run(IMAGE_MODEL, { prompt, steps: 6 });
-        const img = out && out.image;
-        if (!img) return jsonError(500, 'لم يتم توليد صورة', origin);
-        return new Response(JSON.stringify({ image: img, mime: 'image/jpeg' }), { headers: { 'Content-Type': 'application/json', ...corsHeaders(origin) } });
-      } catch (e) {
-        const m = (e && e.message) || 'unknown';
-        if (/limit|quota|exceed|usage/i.test(m)) return jsonError(429, 'وصلنا لحد الاستخدام اليومي المجاني — حاول تاني بعد منتصف الليل بتوقيت UTC', origin, 'rate_limit_error');
-        if (/NSFW|flag|safety|moderat/i.test(m)) return jsonError(400, 'تعذّر توليد هذا الوصف — جرّب صياغة أخرى', origin, 'invalid_request_error');
-        return jsonError(500, 'تعذّر توليد الصورة الآن', origin);
-      }
+      return handleImage(env, prompt, ib, origin);
     }
+    if (reqUrl.pathname === '/v1/transcribe') return handleTranscribe(request, env, origin);
 
     // basic per-IP rate limit (per isolate, best effort)
     const ip = request.headers.get('CF-Connecting-IP') || 'unknown';
@@ -735,7 +819,7 @@ export default {
       result = await env.AI.run(aiModel, { messages: msgs, max_tokens: maxTokens, stream: wantsStream });
     } catch (e) {
       const m = (e && e.message) || 'unknown';
-      if (/limit|quota|exceed|usage/i.test(m)) {
+      if (/limit|quota|exceed|usage|allocation|neurons/i.test(m)) {
         return jsonError(429, 'وصلنا لحد الاستخدام اليومي المجاني — حاول تاني بعد منتصف الليل بتوقيت UTC', origin, 'rate_limit_error');
       }
       return jsonError(500, 'Modrek AI error: ' + m, origin);

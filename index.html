@@ -2362,7 +2362,9 @@ body{min-height:100vh;min-height:100dvh}
 </style>
 <style id="modrek-voice-css2">
 #vm[data-s=listen] .vm-orb{animation:vmL 2.2s ease-in-out infinite}@keyframes vmL{50%{transform:scale(1.1)}}
-.vm-tx.err{color:#f6aea9}.vm-st{text-align:center}
+.vm-tx.err{color:#f6aea9}
+#vm[data-s=listen] .vm-orb{animation:none;box-shadow:0 0 90px rgba(138,180,255,.35)}#vm[data-s=hear] .vm-orb{animation:vmB 1.1s ease-in-out infinite}
+#vm[data-s=speak] .vm-orb{box-shadow:0 0 90px rgba(255,255,255,.3)}.vm-st{text-align:center}
 .vm-row{display:flex;gap:8px;width:min(560px,92vw)}
 .vm-in{flex:1;background:#2f2f2f;border:none;border-radius:999px;padding:12px 18px;color:#ececec;font:inherit;font-size:16px;outline:none}
 .vm-go{width:44px;height:44px;border:none;border-radius:50%;background:#fff;color:#0d0d0d;font-size:20px;cursor:pointer}
@@ -2375,6 +2377,7 @@ body{min-height:100vh;min-height:100dvh}
 .gpt-img .fr:has(img:not(.ok)){animation:gptSk 1.4s ease-in-out infinite;cursor:default}
 .gpt-img img{display:block;width:100%;max-width:none;border-radius:0;animation:none;min-height:0}
 .gpt-img img.bad{min-height:100px;padding:14px;color:#f6aea9;font-size:13px}
+#gpt-lb{flex-direction:column;gap:14px}.gpt-lbdl{border:none;background:#fff;color:#0d0d0d;font:inherit;font-size:14px;font-weight:600;padding:10px 20px;border-radius:999px;cursor:pointer}
 #gpt-lb{display:none;position:fixed;inset:0;z-index:400;background:rgba(0,0,0,.9);align-items:center;justify-content:center}
 </style>
 <style id="modrek-v22-css">
@@ -6368,7 +6371,7 @@ function baseSys(){if(_base!==null)return _base;var b='';try{var m=callClaude.to
 if(!b)b='أنت مُدرِك — مساعد ذكاء اصطناعي ذكي يتحدث العربية والإنجليزية.';_base=b;return b}
 var HONEST='\n[الصدق عن القدرات] لا تملك تصفحاً حراً للإنترنت إلا في وضع الاستكشاف، لكن الخادم قد يرفق بالنظام قسماً بعنوان [بيانات حية] فيه عناوين أخبار وترندات حديثة: استخدمه كمصدر حقيقي وحديث ولا تنفِ وجوده؛ فلا تدّعِ أنك فتحت رابطاً أو تصفحت موقعاً أو شغّلت كوداً أو راجعت مصدراً لم يُعرض عليك في المحادثة. معرفتك لها تاريخ انتهاء، فللأخبار والأسعار والإصدارات الحديثة نبّه المستخدم أن المعلومة قد تكون تغيّرت واقترح وضع الاستكشاف. لا تدّعِ ذاكرة خارج هذه المحادثة والذكريات المعروضة لك. في الحسابات اعرض الخطوات وراجع الناتج. إن لم تعرف فقل «لا أعرف» بوضوح.';
 var RULES='\n[قواعد الذكاء] جاوب بلغة ولهجة المستخدم نفسها. ابدأ بالإجابة المباشرة ثم التفاصيل. لو السؤال غامض اسأل سؤال توضيحي واحد فقط. للأكواد استخدم code blocks مع اسم اللغة، وللمقارنات استخدم جداول markdown. في آخر كل رد اكتب سطراً أخيراً بالشكل <<سؤال 1 | سؤال 2 | سؤال 3>> فيه 3 أسئلة متابعة قصيرة (أقل من 8 كلمات) قد يسألها المستخدم، ولا تشرح هذا السطر.';
-var VOICE='\n[محادثة صوتية] ردّ بجمل قصيرة طبيعية ومحادثية كأنك تتكلم، بدون عناوين أو قوائم أو جداول أو رموز، وبدون سطر أسئلة المتابعة.';
+var VOICE='\n[محادثة صوتية] أنت بتتكلم مع المستخدم بصوتك دلوقتي. ردّ بالعامية المصرية البسيطة بجمل قصيرة طبيعية كأنك صاحبه، في 2 لـ 4 جمل بالكتير، وابدأ بالإجابة على طول من غير مقدمات. اكتب الأرقام والرموز كلمات تتنطق (مثلاً: خمسين جنيه، تلاتين درجة). بدون عناوين أو قوائم أو جداول أو رموز أو إيموجي أو روابط، وبدون سطر أسئلة المتابعة. لو سؤاله محتاج تفصيل كتير، لخّص وقوله تحب أكمل. لو الكلام اللي وصلك مش واضح أو ناقص، اسأله يعيد بجملة قصيرة.';
 var STYLE22=['\n[أسلوب العرض v22] هذا الأسلوب يتقدم على الطبع السابق في اللهجة وشكل العرض فقط، ويُطبَّق في الأسئلة الشرحية والتحليلية وأسئلة الفضول والمقارنات، أما التحية والأسئلة القصيرة فأجب عنها في سطر أو اثنين بدون عناوين.',
 'اللهجة: اتكلم بنفس لهجة المستخدم. لو كتب بالمصري فرد بعامية مصرية سلسة ودافئة كأنك صديق فاهم، مش تقرير جاف ولا فصحى متكلفة.',
 'الشكل: ابدأ بفقرة قصيرة فيها الخلاصة مباشرة. بعدها قسّم الرد لأقسام بعناوين مرقمة على شكل سؤال أو عنوان واضح، بصيغة ## 1. مين هو ...؟ ثم ## 2. ... وهكذا. تحت كل عنوان فقرات قصيرة من جملتين لأربع جمل، وبرّز الجمل المفتاحية بـ **bold** (مش كل حاجة).',
@@ -6415,7 +6418,7 @@ if(s===529||s>=500)return'الخدمة مشغولة حالياً — أعد ال
 return m||('HTTP '+s)}
 var NOTHINK={};try{NOTHINK=JSON.parse(sessionStorage.getItem('modrek_nothink')||'{}')}catch(e){}
 async function request(onWait){var sig=currentAbortController.signal,useT=!!(prof().think&&mode!=='explore'&&!NOTHINK[model]),tries=0;
-for(;;){var body={model:prof().api||model,max_tokens:prof().tok,stream:true,system:sysBlocks(),messages:ctxMsgs().concat(window.__mzCont?[{role:'user',content:'كمّل إجابتك من آخر كلمة توقفت عندها بالضبط، بدون تكرار وبدون مقدمة.'}]:[])};
+for(;;){var body={model:prof().api||model,max_tokens:window.__mvoice?300:prof().tok,stream:true,system:sysBlocks(),messages:ctxMsgs().concat(window.__mzCont?[{role:'user',content:'كمّل إجابتك من آخر كلمة توقفت عندها بالضبط، بدون تكرار وبدون مقدمة.'}]:[])};
 if(mode==='explore')body.tools=[{type:'web_search_20250305',name:'web_search',max_uses:5}];
 var mc=null;try{mc=window.__mzMcp&&window.__mzMcp.build()}catch(e){}if(mc){body.mcp_servers=mc.servers;body.tools=(body.tools||[]).concat(mc.tools)}
 if(useT)body.thinking={type:'enabled',budget_tokens:prof().think};
@@ -6469,7 +6472,7 @@ busy(false);save();side();if(!cont&&cur.msgs.length===2)naming(cur)}
 async function naming(c){c.title=tx(c.msgs[0]).slice(0,36)||c.title;side();
 try{var r=await fetch(API,{method:'POST',headers:H(),body:JSON.stringify({model:'claude-haiku-5-5',max_tokens:30,messages:[{role:'user',content:'اكتب عنواناً من 2 إلى 5 كلمات بلغة المحادثة، بدون علامات اقتباس أو نقطة، لهذه المحادثة:\n'+tx(c.msgs[0]).slice(0,300)+'\n'+tx(c.msgs[1]).slice(0,300)}]})});
 var j=await r.json();var t=j.content[0].text.trim().replace(/["«»]/g,'');if(t){c.title=t.slice(0,50);save();side()}}catch(e){save()}}
-var ratio='1:1',cnt=1,sty='',mdl='fast',DIM={'1:1':[1024,1024],'16:9':[1280,720],'9:16':[720,1280]},STY={'واقعي':'photorealistic, ultra detailed, natural lighting, 85mm lens','أنمي':'anime style, vibrant colors, studio quality','ثلاثي الأبعاد':'3D render, soft lighting, high detail, octane','زيتي':'oil painting, rich brush strokes, museum quality','سينمائي':'cinematic still, dramatic lighting, shallow depth of field, film grain'};
+var ratio='1:1',cnt=1,sty='',mdl='pro',DIM={'1:1':[1024,1024],'16:9':[1344,768],'9:16':[768,1344],'4:3':[1152,864],'3:4':[864,1152]},STY={'واقعي':'photorealistic, ultra detailed, natural lighting, 85mm lens','أنمي':'anime style, vibrant colors, studio quality','ثلاثي الأبعاد':'3D render, soft lighting, high detail, octane','زيتي':'oil painting, rich brush strokes, museum quality','سينمائي':'cinematic still, dramatic lighting, shallow depth of field, film grain','رسم رقمي':'digital illustration, detailed concept art, polished, vivid color','ألوان مائية':'delicate watercolor painting, soft washes, paper texture','لوجو':'minimal vector logo design, clean shapes, flat colors, white background'};
 function rnd(){return Math.floor(Math.random()*1e6)}
 function isImg(t){return!/كود|برنامج|code|function|script|html|css/i.test(t)&&/^(ارسم|ارسمي|ولّ?د|صمّ?م|انشئ|أنشئ|generate|draw|create|make)[\s\S]{0,40}?(صورة|صوره|لوجو|شعار|image|picture|logo|illustration|poster|بوستر)/i.test(t.trim())}
 /* ── image engine ── */
@@ -6489,15 +6492,15 @@ function gErr(msg,code,fatal){var e=new Error(msg);if(code)e.code=code;if(fatal)
 async function gemGen(prompt,ratio){
 var last=null;
 for(var at=0;at<3;at++){
-var ac=new AbortController(),tm=setTimeout(function(){ac.abort()},90000);
+var ac=new AbortController(),tm=setTimeout(function(){ac.abort()},110000);
 try{
-var r=await fetch('https://modrek-ai.shenoudaemadofficialpage.workers.dev/v1/images',{method:'POST',signal:ac.signal,headers:{'Content-Type':'application/json'},body:JSON.stringify({prompt:prompt,ratio:ratio})});
+var r=await fetch('https://modrek-ai.shenoudaemadofficialpage.workers.dev/v1/images',{method:'POST',signal:ac.signal,headers:{'Content-Type':'application/json'},body:JSON.stringify({prompt:prompt,ratio:ratio,quality:mdl})});
 var j=await r.json().catch(function(){return{}});clearTimeout(tm);
 if(!r.ok){var er=new Error((j.error&&j.error.message)||('HTTP '+r.status));er.status=r.status;throw er}
 if(j.image)return b64(j.image,j.mime||'image/jpeg');
 throw gErr('لم يرجع السيرفر صورة')
 }catch(e){clearTimeout(tm);if(e.name==='AbortError')e=gErr('انتهت مهلة الطلب');last=e;
-if(e.status===400||e.status===413)throw gErr(e.message,'',true);
+if(e.status===400||e.status===413||e.status===429)throw gErr(e.message,'',true);
 if(at<2){await wait(3000);continue}}}
 throw last||gErr('تعذّر توليد الصورة')}
 function gemMake(m){return FLY[m.id]||(FLY[m.id]=gemGen(m.p,m.r).then(function(b){return gput(m.id,b).catch(function(){MEM[m.id]=b}).then(function(){delete FLY[m.id];delete PEND[m.id];return b})},function(e){delete FLY[m.id];delete PEND[m.id];FAIL[m.id]=e.message;throw e}))}
@@ -6513,7 +6516,7 @@ if(n<DL.length){i.dataset.r=n+1;setTimeout(function(){if(!i.isConnected||i.class
 else{i.classList.add('bad');i.alt='تعذّر توليد الصورة — اضغط صورة أخرى';kick();
 }},true);
 async function genImage(text){busy(true);var g=addAI(null),bub=g.querySelector('.msg-bubble-ai'),p=text;g.querySelector('.msg-actions').remove();
-bub.innerHTML='<p style="color:#9b9b9b">🎨 جاري تجهيز الصورة…</p>';chat.scrollTop=chat.scrollHeight;
+bub.innerHTML='<p style="color:#9b9b9b">🎨 بحسّن وصف الصورة وبرسمها بجودة '+(mdl==='pro'?'احترافية':'سريعة')+'… (ممكن تاخد 10–20 ثانية)</p>';chat.scrollTop=chat.scrollHeight;
 if(getApiKey()){try{var prev=cur.msgs.slice(-5,-1).map(function(m){return m.role+': '+tx(m).slice(0,300)}).join('\n');
 var r=await fetch(API,{method:'POST',headers:H(),body:JSON.stringify({model:'claude-haiku-5-5',max_tokens:300,system:'حوّل طلب المستخدم إلى وصف إنجليزي مفصّل لتوليد صورة (الموضوع، الأسلوب، الإضاءة، التكوين، الجودة) في سطر واحد فقط وبدون أي كلام آخر. إذا كان الطلب تعديلاً على صورة سابقة فادمج التعديل مع وصفها السابق الموجود في المحادثة.',messages:[{role:'user',content:(prev?'المحادثة السابقة:\n'+prev+'\n\n':'')+'الطلب: '+text}]})});
 var j=await r.json();if(j.content&&j.content[0].text)p=j.content[0].text.trim().replace(/^["']|["']$/g,'')}catch(e){}}
@@ -6522,7 +6525,7 @@ var m={role:'assistant',content:'🎨 '+p+'\n\n'+im.join(' ')};cur.msgs.push(m);
 bub.innerHTML=md(m.content);kick();trim();busy(false);save();side();if(cur.msgs.length===2)naming(cur)}
 function dlImg(im){var u=im.src,k=/c=1/.test(u)?.92:1;fetch(u).then(function(r){return r.blob()}).then(function(b){return createImageBitmap(b)}).then(function(bm){var c=document.createElement('canvas');c.width=bm.width;c.height=Math.round(bm.height*k);c.getContext('2d').drawImage(bm,0,0);c.toBlob(function(bl){var a=document.createElement('a');a.href=URL.createObjectURL(bl);a.download='modrek-'+Date.now()+'.png';a.click()},'image/png')}).catch(function(){window.open(u,'_blank')})}
 var LB=document.createElement('div');LB.id='gpt-lb';document.body.appendChild(LB);LB.onclick=function(){LB.style.display='none';LB.innerHTML=''};
-function lb(f){var r=f.style.aspectRatio.split('/'),c=f.cloneNode(true);c.style.cssText='width:min(92vw,'+(88*parseFloat(r[0])/parseFloat(r[1]))+'vh);aspect-ratio:'+f.style.aspectRatio+';cursor:zoom-out';LB.innerHTML='';LB.appendChild(c);LB.style.display='flex'}
+function lb(f){var r=f.style.aspectRatio.split('/'),c=f.cloneNode(true);c.style.cssText='width:min(92vw,'+(80*parseFloat(r[0])/parseFloat(r[1]))+'vh);aspect-ratio:'+f.style.aspectRatio+';cursor:zoom-out';LB.innerHTML='';LB.appendChild(c);var d=document.createElement('button');d.className='gpt-lbdl';d.textContent='⬇ تحميل الصورة';d.onclick=function(ev){ev.stopPropagation();var im=f.querySelector('img');if(im)dlImg(im)};LB.appendChild(d);LB.style.display='flex'}
 chat.addEventListener('click',function(e){var b=e.target.closest('.gpt-ia button');
 if(!b){var f=e.target.closest('.gpt-img .fr');if(f&&f.querySelector('img.ok'))lb(f);return}
 var im=b.closest('.gpt-img').querySelector('img');if(b.dataset.a==='dl'){dlImg(im);return}
@@ -6545,7 +6548,7 @@ chat.addEventListener('click',function(e){var b=e.target.closest('.gpt-edit');if
 var NAMES={chat:'محادثة',explore:'استكشاف بالويب',image:'توليد صور',code:'مساعد الكود',docs:'تحليل المستندات',translate:'ترجمة',data:'تحليل البيانات',write:'كتابة إبداعية'};
 var pill=document.createElement('div');pill.className='gpt-mode';pill.style.display='none';box.insertAdjacentElement('beforebegin',pill);
 function chips(items,get,setf){var d=document.createElement('div');d.className='gpt-g';items.forEach(function(it){var b=document.createElement('button');b.className='gpt-r'+(String(get())===String(it[0])?' on':'');b.textContent=it[1];b.onclick=function(){setf(it[0]);[].forEach.call(d.children,function(x){x.classList.toggle('on',x===b)})};d.appendChild(b)});pill.appendChild(d)}
-function imgOpts(){chips([['1:1','1:1'],['16:9','16:9'],['9:16','9:16']],function(){return ratio},function(v){ratio=v});chips([[1,'×1'],[2,'×2'],[4,'×4']],function(){return cnt},function(v){cnt=+v});chips([['','بدون أسلوب'],['واقعي','واقعي'],['أنمي','أنمي'],['ثلاثي الأبعاد','3D'],['زيتي','زيتي'],['سينمائي','سينمائي']],function(){return sty},function(v){sty=v});chips([['fast','سريع'],['pro','جودة أعلى']],function(){return mdl},function(v){mdl=v})}
+function imgOpts(){chips([['1:1','1:1'],['4:3','4:3'],['3:4','3:4'],['16:9','16:9'],['9:16','9:16']],function(){return ratio},function(v){ratio=v});chips([[1,'×1'],[2,'×2'],[4,'×4']],function(){return cnt},function(v){cnt=+v});chips([['','بدون أسلوب'],['واقعي','واقعي'],['أنمي','أنمي'],['ثلاثي الأبعاد','3D'],['زيتي','زيتي'],['سينمائي','سينمائي'],['رسم رقمي','رسم رقمي'],['ألوان مائية','مائي'],['لوجو','لوجو']],function(){return sty},function(v){sty=v});chips([['fast','سريع'],['pro','احترافي']],function(){return mdl},function(v){mdl=v})}
 function setMode(m){if(m==='voice'||m==='audio'){document.querySelector('.gpt-voice').click();return}mode=NAMES[m]?m:'chat';pill.style.display=mode==='chat'?'none':'flex';pill.innerHTML='<span>'+NAMES[mode]+'</span><button title="إلغاء">×</button>';pill.querySelector('button').onclick=function(){setMode('chat')};
 if(mode==='image')imgOpts();
 document.querySelectorAll('.nav-item').forEach(function(n){var o=n.getAttribute('onclick')||'';n.classList.toggle('active',o.indexOf("setNav(this,'"+mode+"')")>-1)});
@@ -6679,19 +6682,41 @@ var vm=document.createElement('div');vm.id='vm';
 vm.innerHTML='<div class="vm-orb"></div><div class="vm-st"></div><div class="vm-tx"></div><div class="vm-row"><input class="vm-in" placeholder="أو اكتب رسالتك هنا" autocomplete="off"><button class="vm-go" title="إرسال">↑</button></div><div class="vm-bar"><button class="mu" title="كتم الميكروفون">'+I('<path d="M12 1a3 3 0 00-3 3v8a3 3 0 006 0V4a3 3 0 00-3-3z"/><path d="M19 10v2a7 7 0 01-14 0v-2M12 19v4"/>')+'</button><button class="end" title="إنهاء">'+I('<path d="M18 6L6 18M6 6l12 12"/>')+'</button></div>';
 document.body.appendChild(vm);
 var orb=vm.querySelector('.vm-orb'),st=vm.querySelector('.vm-st'),tx=vm.querySelector('.vm-tx'),mu=vm.querySelector('.mu'),inp=vm.querySelector('.vm-in');
+var STT='https://modrek-ai.shenoudaemadofficialpage.workers.dev/v1/transcribe',ms=null,ac=null,an=null,mr=null,lvT=0,canRec=false,aecOn=false,loud=0,floor=0.012,sttFail=0,wl=null,gen=0;
 var on=false,state='',rec=null,muted=false,canMic=false,last='',spoken=0,pending=0,n0=0,timer=0,warned=0,L='ar-EG',idleN=0,voices=[];
-var LB={listen:'بسمعك…',think:'بفكّر…',speak:'بتكلّم… (اضغط الكرة للمقاطعة)',mute:'الميكروفون مكتوم',idle:'اكتب رسالتك وهسمّعك الرد',err:'تعذّر تشغيل الميكروفون',wait:'اضغط الكرة عشان أسمعك تاني'};
+var LB={listen:'بسمعك…',hear:'بفهم كلامك…',think:'بفكّر…',speak:'بتكلّم… (اضغط الكرة للمقاطعة)',mute:'الميكروفون مكتوم',idle:'اكتب رسالتك وهسمّعك الرد',err:'تعذّر تشغيل الميكروفون',wait:'اضغط الكرة عشان أسمعك تاني'};
 function set(s){state=s;vm.dataset.s=s;st.textContent=LB[s]||''}
 function msg(s,e){tx.textContent=s;tx.classList.toggle('err',!!e)}
 function fail(s){canMic=false;set('err');msg(s,1)}
 function frame(){try{return window.top!==window.self}catch(e){return true}}
 function why(){var p=location.protocol;return(p==='content:'||p==='file:')?' — الملف مفتوح مباشرة من الجهاز ('+p+') والمتصفح بيمنع الميكروفون كده. ارفعه على موقع https (زي Netlify Drop أو GitHub Pages) وافتحه من الرابط':frame()?' (الصفحة داخل إطار محمي — افتح الملف في Chrome مباشرة)':' — اسمح بالميكروفون من أيقونة القفل بجانب العنوان'}
-function stopRec(){if(rec){rec.onend=null;rec.onresult=null;try{rec.abort()}catch(e){}rec=null}}
+function stopRec(){gen++;if(mr){try{mr.onstop=null;if(mr.state!=='inactive')mr.stop()}catch(e){}mr=null}if(rec){rec.onend=null;rec.onresult=null;try{rec.abort()}catch(e){}rec=null}}
 function stopTTS(){pending=0;if(TS){try{TS.cancel()}catch(e){}}}
 function loadVoices(){if(TS)voices=TS.getVoices()||[]}
 if(TS){loadVoices();if(TS.addEventListener)TS.addEventListener('voiceschanged',loadVoices);else TS.onvoiceschanged=loadVoices}
-function pick(ar){var p=ar?['ar-EG','ar-SA','ar']:['en-US','en'],m=voices.filter(function(v){return v.lang.slice(0,2)===(ar?'ar':'en')});if(!m.length)return null;for(var i=0;i<p.length;i++){var h=m.filter(function(v){return v.lang.replace('_','-').indexOf(p[i])===0})[0];if(h)return h}return m[0]}
+function pick(ar){if(ar){var sc=function(v){var l=v.lang.replace('_','-'),n=v.name||'',x=0;if(/^ar-EG/i.test(l))x+=50;else if(/^ar/i.test(l))x+=20;if(/natural|neural|online/i.test(n))x+=30;if(/shakir|salma|hoda|google/i.test(n))x+=10;if(v.localService===false)x+=5;return x},m=voices.filter(function(v){return v.lang.slice(0,2)==='ar'});if(m.length){m.sort(function(a,b){return sc(b)-sc(a)});return m[0]}return null}var p=ar?['ar-EG','ar-SA','ar']:['en-US','en'],m=voices.filter(function(v){return v.lang.slice(0,2)===(ar?'ar':'en')});if(!m.length)return null;for(var i=0;i<p.length;i++){var h=m.filter(function(v){return v.lang.replace('_','-').indexOf(p[i])===0})[0];if(h)return h}return m[0]}
 function listen(){if(!on||!canMic)return;if(isTyping){setTimeout(listen,400);return}clearInterval(timer);stopTTS();stopRec();if(muted){set('mute');return}set('listen');msg('');last='';
+if(canRec&&sttFail<2)return listenW();if(SR)return listenSR();fail('التعرف على الصوت مش متاح هنا. تقدر تكتب في الخانة تحت وهسمّعك الرد.')}
+function rms(){if(!an)return 0;var b=new Uint8Array(an.fftSize);an.getByteTimeDomainData(b);var s=0;for(var i=0;i<b.length;i++){var v=(b[i]-128)/128;s+=v*v}return Math.sqrt(s/b.length)}
+function lvLoop(){clearInterval(lvT);lvT=setInterval(function(){if(!on||!an)return;var l=rms();
+if(state==='listen'||state==='hear'||state==='mute')vm.style.setProperty('--lv',(1+Math.min(l*5,.45)).toFixed(3));else vm.style.setProperty('--lv',1);
+if(state==='speak'&&aecOn&&!muted){if(l>Math.max(floor*4,.07)){if(++loud>=8){loud=0;bargeIn()}}else loud=Math.max(0,loud-1)}else loud=0},50)}
+function bargeIn(){if(isTyping&&currentAbortController)currentAbortController.abort();clearInterval(timer);stopTTS();setTimeout(listen,60)}
+function b64of(blob){return new Promise(function(res,rej){var f=new FileReader();f.onload=function(){res(String(f.result).split(',')[1]||'')};f.onerror=rej;f.readAsDataURL(blob)})}
+function listenW(){var my=++gen,mt='',mimes=['audio/webm;codecs=opus','audio/mp4','audio/webm'];for(var i=0;i<mimes.length;i++){if(window.MediaRecorder&&MediaRecorder.isTypeSupported(mimes[i])){mt=mimes[i];break}}
+var chunks=[],t0=Date.now(),voiced=0,started=0,lastV=0,fl=[],thr=0.03,done=false;
+try{mr=new MediaRecorder(ms,mt?{mimeType:mt}:undefined)}catch(e){canRec=false;sttFail=9;return listen()}
+var r=mr;r.ondataavailable=function(e){if(e.data&&e.data.size)chunks.push(e.data)};
+r.onstop=function(){clearInterval(chk);if(my!==gen||!on)return;mr=null;if(!started||voiced<4){if(++idleN>=5){set('wait');msg('');return}return listen()}
+idleN=0;set('hear');var blob=new Blob(chunks,{type:r.mimeType||mt||'audio/webm'});
+b64of(blob).then(function(b){return fetch(STT,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({audio:b,lang:'ar'})})}).then(function(x){return x.json().then(function(j){if(!x.ok)throw new Error((j.error&&j.error.message)||'stt');return j})}).then(function(j){if(my!==gen||!on)return;sttFail=0;var t=(j.text||'').trim();if(t.length<2){msg('');return listen()}msg(t);send(t)}).catch(function(e){if(my!==gen||!on)return;sttFail+=(/الاستخدام اليومي/.test(e&&e.message||'')?9:1);if(sttFail>=2&&SR){showToast('⚠️ التعرف المتقدم مش متاح دلوقتي، هستخدم تعرف المتصفح');return listen()}msg('ما فهمتش، قول تاني',1);setTimeout(listen,900)})};
+var chk=setInterval(function(){if(my!==gen||!on||!mr){clearInterval(chk);return}var l=rms(),now=Date.now(),age=now-t0;
+if(age<450){fl.push(l);if(fl.length>=8){fl.sort();floor=Math.max(.006,fl[Math.floor(fl.length/2)]);thr=Math.max(.028,floor*3.2)}return}
+if(l>thr){voiced++;lastV=now;if(!started){started=now}}
+var silent=started&&now-lastV>1100,tooLong=started&&now-started>28000,nothing=!started&&age>14000;
+if((silent||tooLong||nothing)&&!done){done=true;clearInterval(chk);try{r.stop()}catch(e){}}},50);
+try{r.start(250)}catch(e){clearInterval(chk);canRec=false;listen()}}
+function listenSR(){if(!SR)return;
 var t0=Date.now(),r=rec=new SR();r.lang=L;r.interimResults=true;r.continuous=false;
 r.onresult=function(e){last=[].map.call(e.results,function(x){return x[0].transcript}).join(' ');msg(last)};
 r.onerror=function(e){if(e.error==='language-not-supported'&&L==='ar-EG'){L='ar-SA';return}
@@ -6722,12 +6747,17 @@ if(done&&pending===0&&spoken>=t.length){clearInterval(timer);setTimeout(function
 function open(){if(!getApiKey()){return}
 on=true;window.__mvoice=1;muted=false;canMic=false;idleN=0;mu.classList.remove('off');vm.classList.add('on');loadVoices();msg('');set('idle');
 var hint=' تقدر تكتب في الخانة تحت وهسمّعك الرد.';
-if(!SR){fail('المتصفح ده مش بيدعم التعرف على الصوت — افتح الملف في Chrome أو Edge.'+hint);return}
+try{if(navigator.wakeLock)navigator.wakeLock.request('screen').then(function(l){wl=l}).catch(function(){})}catch(e){}
+if(window.MediaRecorder&&navigator.mediaDevices&&navigator.mediaDevices.getUserMedia){navigator.mediaDevices.getUserMedia({audio:{echoCancellation:true,noiseSuppression:true,autoGainControl:true,channelCount:1}}).then(function(s){if(!on){s.getTracks().forEach(function(x){x.stop()});return}ms=s;try{var st0=s.getAudioTracks()[0].getSettings();aecOn=st0.echoCancellation===true}catch(e){aecOn=false}
+try{var AC=window.AudioContext||window.webkitAudioContext;ac=new AC();an=ac.createAnalyser();an.fftSize=1024;ac.createMediaStreamSource(s).connect(an);if(ac.state==='suspended')ac.resume()}catch(e){an=null}
+if(an){canRec=true;sttFail=0;lvLoop()}canMic=true;listen()}).catch(function(e){openFallback(hint)});return}
+openFallback(hint);return
+function openFallback(hint){if(!SR){fail('المتصفح ده مش بيدعم التعرف على الصوت — افتح الموقع في Chrome أو Edge.'+hint);return}
 if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){canMic=true;listen();return}
 navigator.mediaDevices.getUserMedia({audio:true}).then(function(s){s.getTracks().forEach(function(x){x.stop()});if(!on)return;canMic=true;listen()}).catch(function(e){
 if(e.name==='NotAllowedError'||e.name==='SecurityError'){if(!on)return;canMic=true;listen();return}
-var m={NotAllowedError:'الميكروفون ممنوع'+why(),NotFoundError:'ما لقيتش ميكروفون في الجهاز',NotReadableError:'الميكروفون مستخدم من تطبيق تاني'}[e.name]||('تعذّر فتح الميكروفون ('+e.name+')');fail(m+'.'+hint)})}
-function close(){on=false;window.__mvoice=0;canMic=false;clearInterval(timer);stopRec();stopTTS();if(isTyping&&currentAbortController)currentAbortController.abort();vm.classList.remove('on');state=''}
+var m={NotAllowedError:'الميكروفون ممنوع'+why(),NotFoundError:'ما لقيتش ميكروفون في الجهاز',NotReadableError:'الميكروفون مستخدم من تطبيق تاني'}[e.name]||('تعذّر فتح الميكروفون ('+e.name+')');fail(m+'.'+hint)})}}
+function close(){on=false;window.__mvoice=0;canMic=false;clearInterval(timer);clearInterval(lvT);stopRec();stopTTS();if(ms){ms.getTracks().forEach(function(x){x.stop()});ms=null}if(ac){try{ac.close()}catch(e){}ac=null;an=null}canRec=false;if(wl){try{wl.release()}catch(e){}wl=null}vm.style.setProperty('--lv',1);if(isTyping&&currentAbortController)currentAbortController.abort();vm.classList.remove('on');state=''}
 function typed(){var v=inp.value.trim();if(!v||isTyping)return;inp.value='';stopRec();stopTTS();send(v)}
 inp.onkeydown=function(e){if(e.key==='Enter'&&!e.isComposing){e.preventDefault();typed()}};vm.querySelector('.vm-go').onclick=typed;
 orb.onclick=function(){if(state==='wait'){idleN=0;listen();return}
