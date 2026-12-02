@@ -5,7 +5,7 @@ const MODEL = '@cf/meta/llama-3.3-70b-instruct-fp8-fast';
 const LIGHT_MODEL = '@cf/mistralai/mistral-small-3.1-24b-instruct';
 const IMAGE_MODEL = '@cf/black-forest-labs/flux-1-schnell';
 const LIGHT_MAX_TOKENS = 300; // requests at or below this use the light model
-const ALLOWED_ORIGINS = new Set(['https://shenoudaemad.github.io']);
+const ALLOWED_ORIGINS = new Set(['https://shenoudaemad.github.io', 'https://modrek.pages.dev']);
 const MAX_BODY = 512 * 1024;
 const MAX_OUTPUT_TOKENS = 560; // hard cap: keeps a full answer near ~10s
 const CTX_CHAR_BUDGET = 24000; // smaller prompt = faster prefill (and fits 24k-token window)

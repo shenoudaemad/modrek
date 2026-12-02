@@ -1,8 +1,8 @@
 # Modrek (مدرك)
 
-**Try it online: https://shenoudaemad.github.io/modrek/**
+**Try it online: https://modrek.pages.dev/**
 
-[![Open Modrek](https://img.shields.io/badge/Open-Modrek%20Live-blue)](https://shenoudaemad.github.io/modrek/)
+[![Open Modrek](https://img.shields.io/badge/Open-Modrek%20Live-blue)](https://modrek.pages.dev/)
 
 Arabic-first AI assistant powered by the Modrek AI server. One HTML file for the app, plus the `worker/` folder for the Modrek AI server.
 
@@ -18,7 +18,7 @@ Arabic-first AI assistant powered by the Modrek AI server. One HTML file for the
 
 ## Run
 
-1. Open https://shenoudaemad.github.io/modrek/ (or download the repo and open `index.html` in a modern browser).
+1. Open https://modrek.pages.dev/ (also available at https://shenoudaemad.github.io/modrek/) (or download the repo and open `index.html` in a modern browser).
 2. Start chatting. No API key or sign-up needed.
 
 ## Privacy
@@ -28,3 +28,8 @@ Chats are stored locally in your browser. Requests go to the Modrek AI server on
 ## License
 
 MIT
+
+## Deploy
+
+- https://modrek.pages.dev is Cloudflare Pages (direct upload). Redeploy after changes with `./deploy.sh` (needs `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`).
+- https://shenoudaemad.github.io/modrek/ (GitHub Pages) keeps working and updates on every push to main.

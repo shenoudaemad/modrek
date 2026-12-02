@@ -1,4 +1,4 @@
 User-agent: *
 Allow: /
 
-Sitemap: https://shenoudaemad.github.io/modrek/sitemap.xml
+Sitemap: https://modrek.pages.dev/sitemap.xml
