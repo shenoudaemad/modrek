@@ -523,6 +523,18 @@ async function handleSyncPut(request, env, origin) {
   return jsonOk({ ok: true }, origin);
 }
 
+async function handleAccountDelete(request, env, origin) {
+  const ip = request.headers.get('CF-Connecting-IP') || 'unknown';
+  if (rateHit('del:' + ip, 10)) return jsonError(429, 'تم تجاوز حد الطلبات — انتظر دقيقة ثم أعد المحاولة', origin, 'rate_limit_error');
+  const a = await requireAuth(request, env, origin);
+  if (a.error) return a.error;
+  await env.DB.batch([
+    env.DB.prepare('DELETE FROM user_data WHERE user_id = ?').bind(a.user.id),
+    env.DB.prepare('DELETE FROM users WHERE id = ?').bind(a.user.id),
+  ]);
+  return jsonOk({ ok: true }, origin);
+}
+
 export default {
   async scheduled(event, env, ctx) {
     ctx.waitUntil(refreshDigest(env));
@@ -571,6 +583,7 @@ export default {
 
     const reqUrl = new URL(request.url);
     if (reqUrl.pathname === '/auth/google') return handleAuthGoogle(request, env, origin);
+    if (reqUrl.pathname === '/account/delete') return handleAccountDelete(request, env, origin);
     if (reqUrl.pathname === '/v1/images') {
       const ipi = request.headers.get('CF-Connecting-IP') || 'unknown';
       const nowi = Date.now();

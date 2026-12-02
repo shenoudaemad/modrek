@@ -1179,7 +1179,7 @@
         سجّل دخولك بحساب Google لحفظ محادثاتك وإعداداتك والوصول إليها من أي جهاز
       </p>
       <p class="login-terms">
-        بتسجيل دخولك توافق على <a href="#">شروط الاستخدام</a> و<a href="#">سياسة الخصوصية</a>
+        بتسجيل دخولك توافق على <a href="terms.html" target="_blank" rel="noopener">شروط الاستخدام</a> و<a href="privacy.html" target="_blank" rel="noopener">سياسة الخصوصية</a>
       </p>
     </div>
 
@@ -1390,6 +1390,18 @@ function modrekLogout() {
   localStorage.removeItem('modrek_session');
   location.reload();
 }
+async function modrekDeleteAccount() {
+  if (!confirm('سيتم حذف حسابك وكل محادثاتك وإعداداتك نهائياً من الخادم ومن هذا المتصفح. لا يمكن التراجع. هل تريد المتابعة؟')) return;
+  try {
+    const s = JSON.parse(localStorage.getItem('modrek_session') || '{}');
+    const r = await fetch(MODREK_API_BASE + '/account/delete', { method: 'POST', headers: { 'Authorization': 'Bearer ' + s.token } });
+    if (!r.ok) { alert('تعذّر حذف الحساب الآن، حاول مرة أخرى'); return; }
+    Object.keys(localStorage).filter(function (k) { return /^modrek/i.test(k); }).forEach(function (k) { localStorage.removeItem(k); });
+    try { sessionStorage.clear(); } catch (e) {}
+    alert('تم حذف حسابك وبياناتك');
+    location.reload();
+  } catch (e) { alert('تعذّر حذف الحساب الآن، حاول مرة أخرى'); }
+}
 </script>
 
 <div class="bg-canvas">
@@ -1481,6 +1493,7 @@ function modrekLogout() {
     </div>
 
     <div class="sidebar-footer">
+      <div class="sidebar-text" style="display:flex;gap:12px;justify-content:center;font-size:12px;padding:2px 0 6px"><a href="terms.html" target="_blank" rel="noopener" style="color:var(--muted);text-decoration:none">شروط الاستخدام</a><a href="privacy.html" target="_blank" rel="noopener" style="color:var(--muted);text-decoration:none">سياسة الخصوصية</a></div>
             <div class="user-card" onclick="showUserMenu()" title="إعدادات الحساب" style="cursor:pointer">
         <div class="avatar" id="sidebarUserAvatar" style="background:linear-gradient(135deg,#4285f4,#2b5fd9)">م</div>
         <div class="user-info sidebar-text">
@@ -1490,6 +1503,7 @@ function modrekLogout() {
       </div>
       <div id="userMenu" style="display:none;position:absolute;bottom:72px;right:12px;left:12px;background:var(--surface2);border:1px solid var(--border);border-radius:14px;padding:8px;z-index:60;box-shadow:0 8px 32px rgba(0,0,0,0.5);animation:msgIn 0.2s ease">
         <div style="padding:10px 12px;font-size:12px;color:var(--muted);border-bottom:1px solid var(--border2);margin-bottom:6px" id="userMenuEmail">-</div>
+        <button onclick="modrekDeleteAccount()" style="width:100%;padding:9px 12px;border-radius:9px;border:none;background:transparent;color:var(--muted);font-family:inherit;font-size:13px;cursor:pointer;text-align:right;margin-bottom:4px">🗑 حذف حسابي وبياناتي</button>
         <button onclick="modrekLogout()" style="width:100%;padding:9px 12px;border-radius:9px;border:none;background:rgba(234,67,53,0.1);color:#f6aea9;font-family:inherit;font-size:13px;font-weight:700;cursor:pointer;text-align:right;display:flex;align-items:center;gap:8px;transition:background 0.15s" onmouseover="this.style.background='rgba(234,67,53,0.2)'" onmouseout="this.style.background='rgba(234,67,53,0.1)'">
           <svg width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M9 21H5a2 2 0 01-2-2V5a2 2 0 012-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
           تسجيل الخروج
@@ -6251,7 +6265,7 @@ if(s===529||s>=500)return'الخدمة مشغولة حالياً — أعد ال
 return m||('HTTP '+s)}
 var NOTHINK={};try{NOTHINK=JSON.parse(sessionStorage.getItem('modrek_nothink')||'{}')}catch(e){}
 async function request(onWait){var sig=currentAbortController.signal,useT=!!(prof().think&&mode!=='explore'&&!NOTHINK[model]),tries=0;
-for(;;){var body={model:prof().api||model,max_tokens:prof().tok,stream:true,system:sysBlocks(),messages:ctxMsgs()};
+for(;;){var body={model:prof().api||model,max_tokens:prof().tok,stream:true,system:sysBlocks(),messages:ctxMsgs().concat(window.__mzCont?[{role:'user',content:'كمّل إجابتك من آخر كلمة توقفت عندها بالضبط، بدون تكرار وبدون مقدمة.'}]:[])};
 if(mode==='explore')body.tools=[{type:'web_search_20250305',name:'web_search',max_uses:5}];
 var mc=null;try{mc=window.__mzMcp&&window.__mzMcp.build()}catch(e){}if(mc){body.mcp_servers=mc.servers;body.tools=(body.tools||[]).concat(mc.tools)}
 if(useT)body.thinking={type:'enabled',budget_tokens:prof().think};
@@ -6265,8 +6279,8 @@ if([429,500,502,503,529].indexOf(r.status)>-1&&tries<3){tries++;var ra=parseFloa
 onWait('الخدمة مشغولة — إعادة المحاولة ('+tries+'/3)…');await sleep(ms,sig);continue}
 if(mc&&/mcp/i.test(msg))msg='خطأ في أدوات MCP: '+msg;var ex=new Error(friendly(r.status,msg));ex.status=r.status;throw ex}}
 function fq(t){var m=t.match(/(?:^|\n)[ \t]*<<([^\n]*?)(>>)?[ \t]*$/);if(!m||(t.slice(0,m.index).match(/```/g)||[]).length%2)return{c:t,f:[]};return{c:t.slice(0,m.index),f:m[2]?m[1].split('|').map(function(x){return x.trim()}).filter(Boolean).slice(0,3):[]}}
-async function run(){
-busy(true);var g=addAI(null),bub=g.querySelector('.msg-bubble-ai'),full='',tmr=0,lr=0,src=[],t0=Date.now(),phase=prof().wait,cut=false,mcpU=[];
+async function run(cont){
+busy(true);window.__mzCont=!!cont;var g,prevMsg=null;if(cont){g=chat.querySelectorAll('.msg-group');g=g[g.length-1];prevMsg=cur.msgs[cur.msgs.length-1];var ob=g.querySelector('.mz-cont');if(ob)ob.remove();var ofu=g.querySelector('.gpt-fu');if(ofu)ofu.remove()}else g=addAI(null);var bub=g.querySelector('.msg-bubble-ai'),full=cont?prevMsg.content:'',contBase=cont?full:null,tmr=0,lr=0,src=[],t0=Date.now(),phase=prof().wait,cut=false,mcpU=[];
 g.querySelector('.msg-actions').style.opacity=0;
 function lab(x){return'<span style="color:#9b9b9b;font-size:13px">'+phase+(x?' '+x:'')+'</span> <span class="gpt-cursor"></span>'}
 var tk=setInterval(function(){if(!full){var s=Math.floor((Date.now()-t0)/1000);bub.innerHTML=lab(s>=3?s+'ث':'')}},1000);
@@ -6285,22 +6299,23 @@ if(cb.type==='thinking'){phase='جاري التفكير العميق…';if(!ful
 else if(cb.type==='mcp_tool_use'){mcpU.push({s:cb.server_name,n:cb.name,id:cb.id});phase='جاري تشغيل أداة '+cb.name+'…';if(!full)bub.innerHTML=lab()}
 else if(cb.type==='mcp_tool_result'){var mu=mcpU.filter(function(x){return x.id===cb.tool_use_id})[0];if(mu){mu.err=!!cb.is_error;mu.out=(Array.isArray(cb.content)?cb.content.map(function(c){return c.text||''}).join(' '):String(cb.content||'')).slice(0,400)}}
 else if(cb.type==='server_tool_use')bub.innerHTML='<p style="color:#9b9b9b">🔍 جاري البحث في الويب…</p>'+md(full);
-else if(cb.type==='text'&&full)full+='\n\n';
+else if(cb.type==='text'&&full&&full!==contBase)full+='\n\n';
 else if(cb.type==='web_search_tool_result'&&Array.isArray(cb.content))cb.content.forEach(function(x){if(x.url&&!src.some(function(s){return s.url===x.url}))src.push({url:x.url,title:x.title})})}
 if(j.type==='content_block_delta'&&j.delta&&j.delta.text){full+=j.delta.text;sched()}
 else if(j.type==='message_delta'&&j.delta&&j.delta.stop_reason==='max_tokens')cut=true;
 else if(j.type==='error')throw new Error(friendly(0,j.error&&j.error.message)||'خطأ في البث')}}
 }catch(err){
 clearInterval(tk);if(tmr)clearTimeout(tmr);
+if(cont&&err.name!=='AbortError'){window.__mzCont=false;busy(false);showToast(err.message);var rb=document.createElement('button');rb.className='mz-cont';rb.textContent='كمّل';rb.onclick=function(){rb.remove();run(true)};g.querySelector('.msg-ai').appendChild(rb);g.querySelector('.msg-actions').style.opacity='';return}
 if(err.name!=='AbortError'){var u=cur.msgs.pop();g.remove();var eg=addAI(null);eg.querySelector('.msg-bubble-ai').innerHTML='<p style="color:#f6aea9">⚠️ '+esc(err.message)+'</p>';eg.querySelector('.msg-actions').remove();if(u&&u.role==='user')field.value=tx(u);busy(false);if(err.status===401){try{showApiKeyModal()}catch(e){}}return}
 }
-clearInterval(tk);if(tmr)clearTimeout(tmr);
+clearInterval(tk);if(tmr)clearTimeout(tmr);window.__mzCont=false;
 var q=fq(full),clean=q.c.trim(),f=q.f;
 if(!clean){var u0=cur.msgs.pop();g.remove();var e0=addAI(null);e0.querySelector('.msg-bubble-ai').innerHTML='<p style="color:#f6aea9">⚠️ لم يصل رد من النموذج — أعد المحاولة</p>';e0.querySelector('.msg-actions').remove();if(u0&&u0.role==='user')field.value=tx(u0);busy(false);return}
-cur.msgs.push({role:'assistant',content:clean,fu:f,src:src.slice(0,6)});cur.ts=Date.now();var ix=chats.indexOf(cur);if(ix>0){chats.splice(ix,1);chats.unshift(cur)}view(true);g.querySelector('.msg-actions').style.opacity='';srcUI(g,src.slice(0,6));try{window.__mzMcp&&window.__mzMcp.show(g,mcpU)}catch(e){}
-if(cut){var w=document.createElement('button');w.className='mz-cont';w.textContent='متابعة التوليد';w.onclick=function(){w.remove();field.value='أكمل من حيث توقفت';sendMessage()};g.querySelector('.msg-ai').appendChild(w)}
+if(cont){prevMsg.content=clean;prevMsg.fu=f;if(src.length)prevMsg.src=(prevMsg.src||[]).concat(src).slice(0,6)}else cur.msgs.push({role:'assistant',content:clean,fu:f,src:src.slice(0,6)});cur.ts=Date.now();var ix=chats.indexOf(cur);if(ix>0){chats.splice(ix,1);chats.unshift(cur)}view(true);g.querySelector('.msg-actions').style.opacity='';srcUI(g,src.slice(0,6));try{window.__mzMcp&&window.__mzMcp.show(g,mcpU)}catch(e){}
+if(cut){var w=document.createElement('button');w.className='mz-cont';w.textContent='كمّل';w.onclick=function(){if(isTyping)return;w.remove();run(true)};g.querySelector('.msg-ai').appendChild(w)}
 fu(g,f);trim();
-busy(false);save();side();if(cur.msgs.length===2)naming(cur)}
+busy(false);save();side();if(!cont&&cur.msgs.length===2)naming(cur)}
 async function naming(c){c.title=tx(c.msgs[0]).slice(0,36)||c.title;side();
 try{var r=await fetch(API,{method:'POST',headers:H(),body:JSON.stringify({model:'claude-haiku-5-5',max_tokens:30,messages:[{role:'user',content:'اكتب عنواناً من 2 إلى 5 كلمات بلغة المحادثة، بدون علامات اقتباس أو نقطة، لهذه المحادثة:\n'+tx(c.msgs[0]).slice(0,300)+'\n'+tx(c.msgs[1]).slice(0,300)}]})});
 var j=await r.json();var t=j.content[0].text.trim().replace(/["«»]/g,'');if(t){c.title=t.slice(0,50);save();side()}}catch(e){save()}}
