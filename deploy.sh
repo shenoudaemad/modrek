@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+# One-step redeploy of https://modrek.pages.dev (Cloudflare Pages direct upload).
+# Needs CLOUDFLARE_API_TOKEN (Pages edit permission) and CLOUDFLARE_ACCOUNT_ID in the environment.
+set -euo pipefail
+d=$(mktemp -d)
+cp index.html privacy.html terms.html robots.txt sitemap.xml googleab0f49d5eb715839.html "$d"/
+npx wrangler@4 pages deploy "$d" --project-name modrek --branch main --commit-dirty=true
