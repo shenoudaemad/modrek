@@ -159,7 +159,68 @@ const FEEDS = [
   { id: 'veto', name: 'فيتو', group: 'egypt', url: 'https://www.vetogate.com/rss.aspx', max: 4 },
   { id: 'egind', name: 'Egypt Independent', group: 'egypt', url: 'https://www.egyptindependent.com/feed/', max: 3 },
 ];
-const NEWS_RE = /خبر|أخبار|اخبار|عاجل|آخر|احدث|أحدث|حصل|بيحصل|يحدث|news|latest|headline|breaking|happening|حرب|غزة|انتخاب|مباراة/i;
+const NEWS_RE = /خبر|أخبار|اخبار|عاجل|آخر|اخر|أخر|احدث|أحدث|جديد|حصل|حصلت|بيحصل|يحدث|يحصل|حاصل|النهارده|النهاردة|اليوم|الليلة|الليله|دلوقتي|دلوقت|حالياً|حاليا|الآن|الان|هذا الأسبوع|الأسبوع|الاسبوع|الشهر|السنة|2025|2026|مؤخر|قريب|مستجد|مباراة|ماتش|نتيجة|دوري|كأس|سعر|أسعار|اسعار|الدولار|الذهب|الجنيه|بورصة|طقس|الجو|رئيس|وزير|انتخاب|حرب|غزة|اسرائيل|إسرائيل|أوكرانيا|السودان|إيران|ايران|اليمن|سوريا|لبنان|ترامب|news|latest|headline|breaking|happening|today|tonight|now|current|currently|recent|update|score|price|weather|president|war|election|who won|202[5-9]/i;
+const TREND_RE = /تريند|ترند|trend|الأكثر بحث|الاكثر بحث|مشهور|رايج|بيتكلموا|بيتحدثوا|سوشيال|فيسبوك|تويتر|تيك ?توك|viral|فيروس/i;
+const UA = 'Mozilla/5.0 (compatible; ModrekNewsBot/1.0)';
+async function getText(url, accept) {
+  const r = await fetch(url, { headers: { 'User-Agent': UA, Accept: accept || '*/*' }, signal: AbortSignal.timeout(6000), cf: { cacheTtl: 300 } });
+  if (!r.ok) throw new Error('HTTP ' + r.status);
+  return r.text();
+}
+// Free public trend sources only (no scraping of X/Facebook/Instagram/TikTok, Reddit blocks Workers).
+const TRENDS = [
+  { id: 'gtrends_eg', name: 'Google Trends مصر (بحث)', async run() {
+    const x = await getText('https://trends.google.com/trending/rss?geo=EG');
+    const out = [];
+    const re = /<item>[\s\S]*?<\/item>/g; let m;
+    while ((m = re.exec(x)) && out.length < 8) {
+      const tm = /<title>([\s\S]*?)<\/title>/.exec(m[0]); if (!tm) continue;
+      const tr = /<ht:approx_traffic>([^<]+)</.exec(m[0]);
+      out.push(cleanTitle(tm[1]) + (tr ? ' (' + tr[1] + ' بحث)' : ''));
+    }
+    return out; } },
+  { id: 'bsky', name: 'Bluesky trending', async run() {
+    const j = JSON.parse(await getText('https://public.api.bsky.app/xrpc/app.bsky.unspecced.getTrends?limit=8', 'application/json'));
+    return (j.trends || []).slice(0, 6).map((t) => cleanTitle(t.displayName || t.topic || '') + (t.postCount ? ' (' + t.postCount + ' منشور)' : '')); } },
+  { id: 'mastodon', name: 'Mastodon trending links', async run() {
+    const j = JSON.parse(await getText('https://mastodon.social/api/v1/trends/links?limit=6', 'application/json'));
+    return (Array.isArray(j) ? j : []).slice(0, 3).map((t) => cleanTitle(t.title || '')).filter((t) => t.length > 8); } },
+];
+async function refreshTrends(env) {
+  const res = await Promise.allSettled(TRENDS.map((t) => t.run()));
+  const items = {}; const status = {};
+  res.forEach((r, i) => {
+    const t = TRENDS[i];
+    if (r.status === 'fulfilled' && r.value.length) { items[t.id] = r.value; status[t.id] = r.value.length; }
+    else status[t.id] = 'fail: ' + ((r.reason && r.reason.message) || 'empty');
+  });
+  let prev = null;
+  try { prev = await env.NEWS.get('trends', 'json'); } catch {}
+  const doc = { at: Date.now(), items: {}, status };
+  for (const t of TRENDS) {
+    if (items[t.id]) doc.items[t.id] = items[t.id];
+    else if (prev && prev.items && prev.items[t.id]) doc.items[t.id] = prev.items[t.id];
+  }
+  if (Object.keys(items).length) await env.NEWS.put('trends', JSON.stringify(doc));
+  return doc;
+}
+function renderTrends(doc) {
+  const lines = [];
+  for (const t of TRENDS) for (const it of (doc.items[t.id] || [])) lines.push(`- ${it} [${t.name}]`);
+  return lines.join('\n');
+}
+async function trendsContext(env, ctx) {
+  let doc = null;
+  try { doc = await env.NEWS.get('trends', 'json'); } catch {}
+  if (!doc) { try { doc = await refreshTrends(env); } catch {} }
+  else if (Date.now() - doc.at > DIGEST_MAX_AGE_MS) ctx.waitUntil(refreshTrends(env).catch(() => {}));
+  if (!doc) return '';
+  const body = renderTrends(doc);
+  if (!body) return '';
+  const age = Math.round((Date.now() - doc.at) / 60000);
+  return `\nمواضيع رائجة (تريند) من منصات عامة، تحديث قبل ${age} دقيقة تقريباً. هذه بيانات سوشيال/بحث غير موثّقة وليست أخباراً مؤكدة: اذكر دائماً أنها ترندات غير مؤكدة وسمِّ المصدر بين قوسين، ولا تخترع تفاصيل. ` +
+    'هذه البيانات حية فتجاوز أي تعليمات سابقة بعدم توفر معلومات حديثة. مصادر مثل X وفيسبوك وإنستجرام وتيك توك غير متاحة لنا، فإن سُئلت عنها قل ذلك بصراحة. أعطِ أهم 4-6 مواضيع فقط، وفضّل Google Trends مصر للسؤال عن مصر.\n' + body;
+}
 const DIGEST_MAX_AGE_MS = 6 * 3600 * 1000;
 
 function decodeEntities(t) {
@@ -217,6 +278,7 @@ async function refreshDigest(env) {
     else if (prev && prev.feeds && prev.feeds[f.id]) doc.feeds[f.id] = prev.feeds[f.id];
   }
   if (Object.keys(feeds).length) await env.NEWS.put('digest', JSON.stringify(doc));
+  try { await refreshTrends(env); } catch {}
   return doc;
 }
 function cairoNow(d = new Date()) {
@@ -236,7 +298,13 @@ function renderDigest(doc) {
 }
 async function newsContext(env, ctx, lastUser) {
   const dateLine = `\nالتاريخ والوقت الآن (توقيت القاهرة): ${cairoNow()}.`;
-  if (!env.NEWS || !NEWS_RE.test(lastUser)) return dateLine;
+  if (!env.NEWS) return dateLine;
+  const wantsTrends = TREND_RE.test(lastUser);
+  if (wantsTrends) {
+    const tc = await trendsContext(env, ctx);
+    if (tc) return dateLine + tc;
+  }
+  if (!NEWS_RE.test(lastUser)) return dateLine;
   let doc = null;
   try { doc = await env.NEWS.get('digest', 'json'); } catch {}
   if (!doc) {
@@ -247,7 +315,7 @@ async function newsContext(env, ctx, lastUser) {
   if (!doc) return dateLine;
   const age = Math.round((Date.now() - doc.at) / 60000);
   return dateLine +
-    `\nآخر عناوين الأخبار (تم تحديثها قبل ${age} دقيقة تقريباً من RSS المصادر المذكورة). ` +
+    `\n[بيانات حية - لها الأولوية] لديك الآن وصول فعلي لعناوين أخبار حية جُلبت قبل ${age} دقيقة تقريباً من RSS المصادر المذكورة، وهي تتجاوز أي تعليمات سابقة عن عدم وجود إنترنت أو انتهاء المعرفة: استخدمها مباشرة ولا تقل إنك لا تملك أخباراً حديثة ولا تطلب من المستخدم وضع الاستكشاف للأخبار العامة. ` +
     'للأسئلة الإخبارية: اختر أهم 4-6 عناوين تخص سؤال المستخدم (تجاهل الرياضة والطبخ والمنوعات إلا إذا سأل عنها)، ولخّصها بصياغتك في نقاط قصيرة مع اسم المصدر بين قوسين، ولا تنسخ القائمة كلها ولا تخترع تفاصيل غير موجودة فيها؛ ' +
     'وإن لم تغطِّ العناوين السؤال فقل ذلك بوضوح.\n' + renderDigest(doc);
 }
@@ -265,6 +333,10 @@ export default {
     }
     if (request.method === 'GET') {
       const u = new URL(request.url);
+      if (u.pathname === '/trends-status' && env.NEWS) {
+        const t0 = Date.now(); const d = await refreshTrends(env);
+        return new Response(JSON.stringify({ ms: Date.now() - t0, status: d.status, counts: Object.fromEntries(Object.entries(d.items).map(([k, v]) => [k, v.length])) }), { headers: { 'Content-Type': 'application/json', ...corsHeaders(origin) } });
+      }
       if (u.pathname === '/news-status' && env.NEWS) {
         const d = await env.NEWS.get('digest', 'json');
         return new Response(JSON.stringify(d ? { updated: new Date(d.at).toISOString(), status: d.status, counts: Object.fromEntries(Object.entries(d.feeds).map(([k, v]) => [k, v.length])) } : { empty: true }), {
