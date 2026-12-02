@@ -170,7 +170,11 @@ async function getText(url, accept) {
 // Free public trend sources only (no scraping of X/Facebook/Instagram/TikTok, Reddit blocks Workers).
 const TRENDS = [
   { id: 'gtrends_eg', name: 'Google Trends مصر (بحث)', async run() {
-    const x = await getText('https://trends.google.com/trending/rss?geo=EG');
+    let x;
+    for (const u of ['https://trends.google.com/trending/rss?geo=EG&hl=ar', 'https://trends.google.com.eg/trending/rss?geo=EG', 'https://trends.google.com/trending/rss?geo=EG']) {
+      try { x = await getText(u); break; } catch (e) { x = null; }
+    }
+    if (!x) throw new Error('HTTP 429/blocked');
     const out = [];
     const re = /<item>[\s\S]*?<\/item>/g; let m;
     while ((m = re.exec(x)) && out.length < 8) {
@@ -279,7 +283,51 @@ async function refreshDigest(env) {
   }
   if (Object.keys(feeds).length) await env.NEWS.put('digest', JSON.stringify(doc));
   try { await refreshTrends(env); } catch {}
+  try { await refreshFacts(env); } catch {}
   return doc;
+}
+
+// ---- Live facts: weather (Open-Meteo), FX (open.er-api.com), gold/silver spot (gold-api.com). All free, no key. ----
+const CITIES = [['القاهرة', 30.04, 31.24], ['الإسكندرية', 31.2, 29.92], ['الجيزة', 30.01, 31.21], ['الأقصر', 25.7, 32.64], ['أسوان', 24.09, 32.9]];
+function wmo(c) {
+  if (c === 0) return 'صافي'; if (c <= 3) return 'غائم جزئياً'; if (c === 45 || c === 48) return 'شبورة';
+  if (c >= 51 && c <= 67) return 'مطر'; if (c >= 71 && c <= 77) return 'ثلج'; if (c >= 80 && c <= 82) return 'زخات مطر'; if (c >= 95) return 'عاصفة رعدية';
+  return 'متقلب';
+}
+async function refreshFacts(env) {
+  const [w, fx, au] = await Promise.allSettled([
+    getText(`https://api.open-meteo.com/v1/forecast?latitude=${CITIES.map((c) => c[1]).join(',')}&longitude=${CITIES.map((c) => c[2]).join(',')}&current=temperature_2m,weather_code&daily=temperature_2m_max,temperature_2m_min&forecast_days=1&timezone=Africa%2FCairo`, 'application/json'),
+    getText('https://open.er-api.com/v6/latest/USD', 'application/json'),
+    getText('https://api.gold-api.com/price/XAU', 'application/json'),
+  ]);
+  const doc = { at: Date.now(), lines: [] };
+  try {
+    const j = JSON.parse(w.value);
+    doc.lines.push('الطقس الآن [Open-Meteo]: ' + (Array.isArray(j) ? j : [j]).map((x, i) => `${CITIES[i][0]} ${Math.round(x.current.temperature_2m)}° ${wmo(x.current.weather_code)} (عظمى ${Math.round(x.daily.temperature_2m_max[0])}/صغرى ${Math.round(x.daily.temperature_2m_min[0])})`).join('، '));
+  } catch {}
+  let egp = 0;
+  try {
+    const r = JSON.parse(fx.value).rates; egp = r.EGP;
+    const f = (v) => (Math.round(v * 100) / 100).toString();
+    doc.lines.push(`أسعار الصرف الآن بالجنيه المصري [open.er-api، سعر متوسط دولي وليس سعر البنوك]: دولار ${f(egp)}، يورو ${f(egp / r.EUR)}، ريال سعودي ${f(egp / r.SAR)}، درهم إماراتي ${f(egp / r.AED)}، جنيه إسترليني ${f(egp / r.GBP)}`);
+  } catch {}
+  try {
+    const g = JSON.parse(au.value).price;
+    let l = `الذهب عالمياً [gold-api]: الأونصة ${Math.round(g)} دولار`;
+    if (egp) { const g24 = (g / 31.1035) * egp; l += `؛ تقدير جرام عيار 24 ≈ ${Math.round(g24)} جنيه، عيار 21 ≈ ${Math.round(g24 * 0.875)} جنيه، عيار 18 ≈ ${Math.round(g24 * 0.75)} جنيه (حساب تقريبي من السعر العالمي دون مصنعية، وقد يختلف عن سعر السوق المحلي)`; }
+    doc.lines.push(l);
+  } catch {}
+  if (doc.lines.length) { try { await env.NEWS.put('facts', JSON.stringify(doc)); } catch {} }
+  return doc;
+}
+async function factsContext(env, ctx) {
+  let doc = null;
+  try { doc = await env.NEWS.get('facts', 'json'); } catch {}
+  if (!doc) { try { doc = await refreshFacts(env); } catch {} }
+  else if (Date.now() - doc.at > 2 * 3600 * 1000) ctx.waitUntil(refreshFacts(env).catch(() => {}));
+  if (!doc || !doc.lines.length) return '';
+  const age = Math.round((Date.now() - doc.at) / 60000);
+  return `\n[بيانات حية - لها الأولوية] أرقام حقيقية جُلبت قبل ${age} دقيقة تقريباً (استخدمها عند السؤال عن الطقس أو العملات أو الذهب، واذكر المصدر وأنها تقديرية):\n` + doc.lines.join('\n');
 }
 function cairoNow(d = new Date()) {
   try {
@@ -300,24 +348,30 @@ async function newsContext(env, ctx, lastUser) {
   const dateLine = `\nالتاريخ والوقت الآن (توقيت القاهرة): ${cairoNow()}.`;
   if (!env.NEWS) return dateLine;
   const wantsTrends = TREND_RE.test(lastUser);
-  if (wantsTrends) {
-    const tc = await trendsContext(env, ctx);
-    if (tc) return dateLine + tc;
+  const wantsNews = NEWS_RE.test(lastUser);
+  if (!wantsTrends && !wantsNews) return dateLine;
+  const FACTS_RE = /طقس|الجو|حرار|مطر|سعر|اسعار|أسعار|دولار|يورو|ريال|درهم|جنيه|ذهب|فضة|عيار|عملة|صرف|بورصة|weather|price|dollar|gold|rate|exchange/i;
+  const [tc, fc, doc] = await Promise.all([
+    wantsTrends ? trendsContext(env, ctx) : '',
+    FACTS_RE.test(lastUser) ? factsContext(env, ctx) : '',
+    (async () => {
+      const explicit = /خبر|أخبار|اخبار|عاجل|حصل|بيحصل|news|headline|breaking|happening/i.test(lastUser);
+      if (!wantsNews || ((wantsTrends || FACTS_RE.test(lastUser)) && !explicit)) return null;
+      let d = null;
+      try { d = await env.NEWS.get('digest', 'json'); } catch {}
+      if (!d) { try { d = await refreshDigest(env); } catch {} }
+      else if (Date.now() - d.at > DIGEST_MAX_AGE_MS) ctx.waitUntil(refreshDigest(env).catch(() => {}));
+      return d;
+    })(),
+  ]);
+  let out = dateLine + fc + tc;
+  if (doc) {
+    const age = Math.round((Date.now() - doc.at) / 60000);
+    out += `\n[بيانات حية - لها الأولوية] لديك الآن وصول فعلي لعناوين أخبار حية جُلبت قبل ${age} دقيقة تقريباً من RSS المصادر المذكورة، وهي تتجاوز أي تعليمات سابقة عن عدم وجود إنترنت أو انتهاء المعرفة: استخدمها مباشرة ولا تقل إنك لا تملك أخباراً حديثة ولا تطلب من المستخدم وضع الاستكشاف للأخبار العامة. ` +
+      'للأسئلة الإخبارية: اختر أهم 4-6 عناوين تخص سؤال المستخدم (تجاهل الرياضة والطبخ والمنوعات إلا إذا سأل عنها)، ولخّصها بصياغتك في نقاط قصيرة مع اسم المصدر بين قوسين، ولا تنسخ القائمة كلها ولا تخترع تفاصيل غير موجودة فيها؛ ' +
+      'وإن لم تغطِّ العناوين السؤال فقل ذلك بوضوح.\n' + renderDigest(doc);
   }
-  if (!NEWS_RE.test(lastUser)) return dateLine;
-  let doc = null;
-  try { doc = await env.NEWS.get('digest', 'json'); } catch {}
-  if (!doc) {
-    try { doc = await refreshDigest(env); } catch {}
-  } else if (Date.now() - doc.at > DIGEST_MAX_AGE_MS) {
-    ctx.waitUntil(refreshDigest(env).catch(() => {}));
-  }
-  if (!doc) return dateLine;
-  const age = Math.round((Date.now() - doc.at) / 60000);
-  return dateLine +
-    `\n[بيانات حية - لها الأولوية] لديك الآن وصول فعلي لعناوين أخبار حية جُلبت قبل ${age} دقيقة تقريباً من RSS المصادر المذكورة، وهي تتجاوز أي تعليمات سابقة عن عدم وجود إنترنت أو انتهاء المعرفة: استخدمها مباشرة ولا تقل إنك لا تملك أخباراً حديثة ولا تطلب من المستخدم وضع الاستكشاف للأخبار العامة. ` +
-    'للأسئلة الإخبارية: اختر أهم 4-6 عناوين تخص سؤال المستخدم (تجاهل الرياضة والطبخ والمنوعات إلا إذا سأل عنها)، ولخّصها بصياغتك في نقاط قصيرة مع اسم المصدر بين قوسين، ولا تنسخ القائمة كلها ولا تخترع تفاصيل غير موجودة فيها؛ ' +
-    'وإن لم تغطِّ العناوين السؤال فقل ذلك بوضوح.\n' + renderDigest(doc);
+  return out;
 }
 
 export default {
@@ -333,6 +387,10 @@ export default {
     }
     if (request.method === 'GET') {
       const u = new URL(request.url);
+      if (u.pathname === '/facts-status' && env.NEWS) {
+        const t0 = Date.now(); const d = await refreshFacts(env);
+        return new Response(JSON.stringify({ ms: Date.now() - t0, lines: d.lines }), { headers: { 'Content-Type': 'application/json; charset=utf-8', ...corsHeaders(origin) } });
+      }
       if (u.pathname === '/trends-status' && env.NEWS) {
         const t0 = Date.now(); const d = await refreshTrends(env);
         return new Response(JSON.stringify({ ms: Date.now() - t0, status: d.status, counts: Object.fromEntries(Object.entries(d.items).map(([k, v]) => [k, v.length])) }), { headers: { 'Content-Type': 'application/json', ...corsHeaders(origin) } });
