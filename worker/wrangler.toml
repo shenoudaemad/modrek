@@ -3,5 +3,12 @@ main = "src/index.js"
 compatibility_date = "2026-12-02"
 workers_dev = true
 
+[triggers]
+crons = ["0 * * * *"]
+
 [ai]
 binding = "AI"
+
+[[kv_namespaces]]
+binding = "NEWS"
+id = "f191d37f210840e181a72fb96969ab7d"

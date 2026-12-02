@@ -145,14 +145,132 @@ function liveSSE(aiStream, model) {
   });
 }
 
+
+// ---- News digest (refreshed by cron, stored in KV key "digest") ----
+const FEEDS = [
+  // world
+  { id: 'bbc_ar', name: 'BBC عربي', group: 'world', url: 'https://feeds.bbci.co.uk/arabic/rss.xml', max: 5 },
+  { id: 'aj', name: 'الجزيرة', group: 'world', url: 'https://www.aljazeera.net/rss', max: 5 },
+  { id: 'f24', name: 'فرانس 24', group: 'world', url: 'https://www.france24.com/ar/rss', max: 3 },
+  { id: 'bbc_en', name: 'BBC News', group: 'world', url: 'https://feeds.bbci.co.uk/news/world/rss.xml', max: 3 },
+  // egypt
+  { id: 'youm7', name: 'اليوم السابع', group: 'egypt', url: 'https://m.youm7.com/rss/SectionRss?SectionID=319', max: 5 },
+  { id: 'masry', name: 'المصري اليوم', group: 'egypt', url: 'https://www.almasryalyoum.com/rss/rssfeeds', max: 3 },
+  { id: 'veto', name: 'فيتو', group: 'egypt', url: 'https://www.vetogate.com/rss.aspx', max: 4 },
+  { id: 'egind', name: 'Egypt Independent', group: 'egypt', url: 'https://www.egyptindependent.com/feed/', max: 3 },
+];
+const NEWS_RE = /خبر|أخبار|اخبار|عاجل|آخر|احدث|أحدث|حصل|بيحصل|يحدث|news|latest|headline|breaking|happening|حرب|غزة|انتخاب|مباراة/i;
+const DIGEST_MAX_AGE_MS = 6 * 3600 * 1000;
+
+function decodeEntities(t) {
+  return t
+    .replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(+n))
+    .replace(/&#x([0-9a-f]+);/gi, (_, n) => String.fromCodePoint(parseInt(n, 16)))
+    .replace(/&quot;/g, '"').replace(/&apos;|&#39;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
+}
+function cleanTitle(t) {
+  t = t.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1');
+  t = decodeEntities(t).replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim();
+  return t.length > 110 ? t.slice(0, 107) + '...' : t;
+}
+function parseItems(xml, max) {
+  const out = [];
+  const re = /<item[\s>][\s\S]*?<\/item>/g;
+  let m;
+  while ((m = re.exec(xml)) && out.length < max) {
+    const tm = /<title[^>]*>([\s\S]*?)<\/title>/.exec(m[0]);
+    if (!tm) continue;
+    const title = cleanTitle(tm[1]);
+    if (title.length < 8) continue;
+    const dm = /<pubDate>([^<]+)<\/pubDate>/.exec(m[0]);
+    const ts = dm ? Date.parse(dm[1]) : NaN;
+    out.push({ t: title, ts: isNaN(ts) ? 0 : ts });
+  }
+  return out;
+}
+async function fetchFeed(f) {
+  const r = await fetch(f.url, {
+    headers: { 'User-Agent': 'Mozilla/5.0 (compatible; ModrekNewsBot/1.0)', Accept: 'application/rss+xml, application/xml, text/xml, */*' },
+    signal: AbortSignal.timeout(8000),
+    cf: { cacheTtl: 300 },
+  });
+  if (!r.ok) throw new Error('HTTP ' + r.status);
+  return parseItems(await r.text(), f.max);
+}
+async function refreshDigest(env) {
+  const res = await Promise.allSettled(FEEDS.map(fetchFeed));
+  const feeds = {};
+  const status = {};
+  res.forEach((r, i) => {
+    const f = FEEDS[i];
+    if (r.status === 'fulfilled' && r.value.length) {
+      feeds[f.id] = r.value;
+      status[f.id] = r.value.length;
+    } else status[f.id] = 'fail: ' + ((r.reason && r.reason.message) || 'empty');
+  });
+  // keep previous items for feeds that failed this round
+  let prev = null;
+  try { prev = await env.NEWS.get('digest', 'json'); } catch {}
+  const doc = { at: Date.now(), feeds: {}, status };
+  for (const f of FEEDS) {
+    if (feeds[f.id]) doc.feeds[f.id] = feeds[f.id];
+    else if (prev && prev.feeds && prev.feeds[f.id]) doc.feeds[f.id] = prev.feeds[f.id];
+  }
+  if (Object.keys(feeds).length) await env.NEWS.put('digest', JSON.stringify(doc));
+  return doc;
+}
+function cairoNow(d = new Date()) {
+  try {
+    return new Intl.DateTimeFormat('ar-EG', { timeZone: 'Africa/Cairo', dateStyle: 'full', timeStyle: 'short' }).format(d);
+  } catch { return d.toISOString(); }
+}
+function renderDigest(doc) {
+  const sec = (g, title) => {
+    const lines = [];
+    for (const f of FEEDS.filter((x) => x.group === g)) {
+      for (const it of (doc.feeds[f.id] || [])) lines.push(`- ${it.t} [${f.name}]`);
+    }
+    return lines.length ? `${title}:\n${lines.join('\n')}` : '';
+  };
+  return [sec('egypt', 'أخبار مصر'), sec('world', 'أخبار العالم')].filter(Boolean).join('\n');
+}
+async function newsContext(env, ctx, lastUser) {
+  const dateLine = `\nالتاريخ والوقت الآن (توقيت القاهرة): ${cairoNow()}.`;
+  if (!env.NEWS || !NEWS_RE.test(lastUser)) return dateLine;
+  let doc = null;
+  try { doc = await env.NEWS.get('digest', 'json'); } catch {}
+  if (!doc) {
+    try { doc = await refreshDigest(env); } catch {}
+  } else if (Date.now() - doc.at > DIGEST_MAX_AGE_MS) {
+    ctx.waitUntil(refreshDigest(env).catch(() => {}));
+  }
+  if (!doc) return dateLine;
+  const age = Math.round((Date.now() - doc.at) / 60000);
+  return dateLine +
+    `\nآخر عناوين الأخبار (تم تحديثها قبل ${age} دقيقة تقريباً من RSS المصادر المذكورة). ` +
+    'للأسئلة الإخبارية: اختر أهم 4-6 عناوين تخص سؤال المستخدم (تجاهل الرياضة والطبخ والمنوعات إلا إذا سأل عنها)، ولخّصها بصياغتك في نقاط قصيرة مع اسم المصدر بين قوسين، ولا تنسخ القائمة كلها ولا تخترع تفاصيل غير موجودة فيها؛ ' +
+    'وإن لم تغطِّ العناوين السؤال فقل ذلك بوضوح.\n' + renderDigest(doc);
+}
+
 export default {
-  async fetch(request, env) {
+  async scheduled(event, env, ctx) {
+    ctx.waitUntil(refreshDigest(env));
+  },
+
+  async fetch(request, env, ctx) {
     const origin = request.headers.get('Origin') || '';
 
     if (request.method === 'OPTIONS') {
       return new Response(null, { status: 204, headers: corsHeaders(origin) });
     }
     if (request.method === 'GET') {
+      const u = new URL(request.url);
+      if (u.pathname === '/news-status' && env.NEWS) {
+        const d = await env.NEWS.get('digest', 'json');
+        return new Response(JSON.stringify(d ? { updated: new Date(d.at).toISOString(), status: d.status, counts: Object.fromEntries(Object.entries(d.feeds).map(([k, v]) => [k, v.length])) } : { empty: true }), {
+          headers: { 'Content-Type': 'application/json', ...corsHeaders(origin) },
+        });
+      }
       return new Response(JSON.stringify({ ok: true, service: 'modrek-ai' }), {
         headers: { 'Content-Type': 'application/json', ...corsHeaders(origin) },
       });
@@ -196,9 +314,11 @@ export default {
     const wantsStream = body.stream === true;
     const aiModel = light ? LIGHT_MODEL : MODEL;
     if (!light) {
+      const lastUser = msgs[msgs.length - 1].content;
+      const extra = CONCISE_HINT + (await newsContext(env, ctx, lastUser.slice(0, 600)));
       const sys = msgs.find((m) => m.role === 'system');
-      if (sys) sys.content += CONCISE_HINT;
-      else msgs.unshift({ role: 'system', content: CONCISE_HINT.trim() });
+      if (sys) sys.content += extra;
+      else msgs.unshift({ role: 'system', content: extra.trim() });
     }
     const model = body.model || aiModel;
 
