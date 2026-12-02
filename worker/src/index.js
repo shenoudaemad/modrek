@@ -9,7 +9,9 @@ const ALLOWED_ORIGINS = new Set(['https://shenoudaemad.github.io']);
 const MAX_BODY = 512 * 1024;
 const MAX_OUTPUT_TOKENS = 560; // hard cap: keeps a full answer near ~10s
 const CTX_CHAR_BUDGET = 24000; // smaller prompt = faster prefill (and fits 24k-token window)
-const CONCISE_HINT = '\nأجب بإيجاز ووضوح (حتى 250 كلمة تقريباً) ما لم يطلب المستخدم تفصيلاً صريحاً. ممنوع منعاً باتاً ذكر أسماء أي مصادر في إجابتك (جرائد، مواقع، قنوات، منصات، أدوات بيانات)، واستخدم المعلومات بشكل طبيعي دون إسناد أو تهميش. الدقة أهم من الإجابة: اذكر فقط الوقائع الموجودة في البيانات الحية المرفقة أو التي أنت متأكد منها تماماً، وإن لم تكن متأكداً فقل صراحة إنك لست متأكداً ولا تخمّن ولا تخترع أرقاماً أو أسماء أو تفاصيل.';
+const CONCISE_HINT = '\n[قواعد الصياغة الإلزامية] 1) اكتب بعربية سليمة وإملاء صحيح، وراجع كل كلمة قبل كتابتها (الهمزات، التاء المربوطة والهاء، الألف المقصورة، الضاد والظاء)، ولا تخلط أي حروف أو كلمات من لغات أخرى (صينية أو روسية أو هندية أو غيرها) داخل النص العربي. لا تضع أي كلمة إنجليزية وسط الجملة العربية، واستخدم المقابل العربي دائماً (مثل: اختبارات وليس Tests)؛ ويُستثنى فقط اسم تقني لا مقابل له. لا تبدأ النقطة بعلامة ترقيم. 2) نظّم كل إجابة في نقاط: سطر تمهيدي قصير واحد، ثم نقاط مختصرة (من 4 إلى 7 نقاط) تغطي الموضوع من زوايا متعددة (التعريف، الأسباب أو الخلفية، المزايا والعيوب، الخطوات العملية، نصائح أو تنبيهات، الخلاصة) بحسب ما يناسب السؤال. كل نقطة تبدأ بـ "- " وتكون جملة أو جملتين على الأكثر. 3) التزم بالإيجاز: لا تتجاوز 200 كلمة، وأنهِ كل نقطة بشكل كامل ولا تترك جملة ناقصة. 4) إن طُلب كود فأعطِ الكود داخل code block مع نقاط شرح قصيرة. 5) ممنوع منعاً باتاً ذكر أسماء أي مصادر في إجابتك (جرائد، مواقع، قنوات، منصات، أدوات بيانات)، واستخدم المعلومات بشكل طبيعي دون إسناد. 6) الدقة أهم من الإجابة: اذكر فقط الوقائع الموجودة في البيانات الحية المرفقة أو التي أنت متأكد منها تماماً، وإن لم تكن متأكداً فقل صراحة ذلك ولا تخمّن ولا تخترع أرقاماً أو أسماء أو تفاصيل.';
+// Stray foreign-script characters (CJK, Cyrillic, Thai, Devanagari, etc.) that small models sometimes leak into Arabic text.
+const STRAY_RE = /[\u00C0-\u024F\u1E00-\u1EFF\u0400-\u052F\u0590-\u05FF\u0900-\u0DFF\u0E00-\u0EFF\u1100-\u11FF\u3040-\u30FF\u3400-\u4DBF\u4E00-\u9FFF\uAC00-\uD7AF\uFF66-\uFF9F]/g;
 const RATE_LIMIT = 30; // requests per minute per IP, best-effort per isolate
 const rateBuckets = new Map();
 
@@ -77,7 +79,7 @@ function sseEvent(obj) {
   return `event: ${obj.type}\ndata: ${JSON.stringify(obj)}\n\n`;
 }
 
-function liveSSE(aiStream, model) {
+function liveSSE(aiStream, model, clean) {
   const enc = new TextEncoder();
   const dec = new TextDecoder();
   const send = (c, o) => c.enqueue(enc.encode(sseEvent(o)));
@@ -85,6 +87,8 @@ function liveSSE(aiStream, model) {
   let usage = null;
   let finish = null;
   let inThink = false;
+  let fence = 0;
+  let lastArabic = false;
   const handle = (c, line) => {
     if (!line.startsWith('data:')) return;
     const d = line.slice(5).trim();
@@ -109,6 +113,18 @@ function liveSSE(aiStream, model) {
     }
     const i = t.indexOf('<think>');
     if (i >= 0) { inThink = true; t = t.slice(0, i); if (!t) return; }
+    if (clean) {
+      t = t.replace(STRAY_RE, '');
+      if (t.includes('```')) fence = (fence + (t.split('```').length - 1)) % 2;
+      if (!fence && !t.includes('```')) {
+        // Latin word glued to Arabic letters with no space is a model glitch (e.g. "يraises")
+        t = t.replace(/([\u0600-\u06FF])[A-Za-z]+/g, '$1');
+        if (lastArabic) t = t.replace(/^[A-Za-z]+/, '');
+        if (!t.includes('`')) t = t.replace(/(^|[\s\u0600-\u06FF])[a-z]{1,6}(?=$|[\s\u0600-\u06FF.,،؟!:])/g, '$1').replace(/ {2,}/g, ' ');
+      }
+      if (!t) return;
+      lastArabic = /[\u0600-\u06FF]$/.test(t);
+    }
     send(c, { type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: t } });
   };
   return new ReadableStream({
@@ -475,6 +491,7 @@ export default {
       else msgs.unshift({ role: 'system', content: extra.trim() });
     }
     const model = body.model || 'modrek-ai';
+    const cleanStray = !new RegExp(STRAY_RE.source).test(String(msgs[msgs.length - 1].content || ''));
 
     let result;
     try {
@@ -488,7 +505,7 @@ export default {
     }
 
     if (wantsStream) {
-      return new Response(liveSSE(result, model), {
+      return new Response(liveSSE(result, model, cleanStray), {
         headers: {
           'Content-Type': 'text/event-stream; charset=utf-8',
           'Cache-Control': 'no-cache, no-transform',
@@ -499,6 +516,7 @@ export default {
     }
     let text = (result && result.response) || '';
     text = text.replace(/<think>[\s\S]*?(<\/think>|$)/g, '').trim();
+    if (cleanStray) text = text.replace(STRAY_RE, '').replace(/([\u0600-\u06FF])[A-Za-z]+/g, (m, a) => a);
     const usage = result && result.usage;
 
     return new Response(
