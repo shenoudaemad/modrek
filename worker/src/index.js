@@ -1,11 +1,15 @@
 // modrek-ai: Anthropic-messages-compatible proxy over Cloudflare Workers AI.
 // No API keys: the model runs on the account's Workers AI binding.
 
-const MODEL = '@cf/meta/llama-4-scout-17b-16e-instruct';
+// Speed-tuned: llama-3.3-70b fp8-fast for chat, mistral-small for light calls (titles, short helpers).
+const MODEL = '@cf/meta/llama-3.3-70b-instruct-fp8-fast';
+const LIGHT_MODEL = '@cf/mistralai/mistral-small-3.1-24b-instruct';
+const LIGHT_MAX_TOKENS = 300; // requests at or below this use the light model
 const ALLOWED_ORIGINS = new Set(['https://shenoudaemad.github.io']);
 const MAX_BODY = 512 * 1024;
-const MAX_OUTPUT_TOKENS = 8192;
-const CTX_CHAR_BUDGET = 60000; // keep prompt inside the model's context window
+const MAX_OUTPUT_TOKENS = 560; // hard cap: keeps a full answer near ~10s
+const CTX_CHAR_BUDGET = 24000; // smaller prompt = faster prefill (and fits 24k-token window)
+const CONCISE_HINT = '\nأجب بإيجاز ووضوح (حتى 250 كلمة تقريباً) ما لم يطلب المستخدم تفصيلاً صريحاً.';
 const RATE_LIMIT = 30; // requests per minute per IP, best-effort per isolate
 const rateBuckets = new Map();
 
@@ -73,36 +77,70 @@ function sseEvent(obj) {
   return `event: ${obj.type}\ndata: ${JSON.stringify(obj)}\n\n`;
 }
 
-function anthropicSSE(text, model, usage) {
+function liveSSE(aiStream, model) {
   const enc = new TextEncoder();
+  const dec = new TextDecoder();
+  const send = (c, o) => c.enqueue(enc.encode(sseEvent(o)));
+  let buf = '';
+  let usage = null;
+  let finish = null;
+  let inThink = false;
+  const handle = (c, line) => {
+    if (!line.startsWith('data:')) return;
+    const d = line.slice(5).trim();
+    if (!d || d === '[DONE]') return;
+    let j;
+    try { j = JSON.parse(d); } catch { return; }
+    if (j.usage) usage = j.usage;
+    let t = '';
+    if (typeof j.response === 'string') t = j.response;
+    else if (j.choices && j.choices[0]) {
+      const ch = j.choices[0];
+      if (ch.delta && typeof ch.delta.content === 'string') t = ch.delta.content;
+      if (ch.finish_reason) finish = ch.finish_reason;
+    }
+    if (!t) return;
+    if (inThink) {
+      const e = t.indexOf('</think>');
+      if (e < 0) return;
+      inThink = false;
+      t = t.slice(e + 8);
+      if (!t) return;
+    }
+    const i = t.indexOf('<think>');
+    if (i >= 0) { inThink = true; t = t.slice(0, i); if (!t) return; }
+    send(c, { type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: t } });
+  };
   return new ReadableStream({
-    start(controller) {
-      const send = (o) => controller.enqueue(enc.encode(sseEvent(o)));
-      send({
+    async start(c) {
+      send(c, {
         type: 'message_start',
-        message: {
-          id: 'msg_modrek', type: 'message', role: 'assistant', model, content: [],
-          stop_reason: null,
-          usage: { input_tokens: (usage && usage.prompt_tokens) || 0, output_tokens: 0 },
-        },
+        message: { id: 'msg_modrek', type: 'message', role: 'assistant', model, content: [], stop_reason: null, usage: { input_tokens: 0, output_tokens: 0 } },
       });
-      send({ type: 'content_block_start', index: 0, content_block: { type: 'text', text: '' } });
-      send({ type: 'ping' });
-      const CHUNK = 400;
-      for (let i = 0; i < text.length; i += CHUNK) {
-        send({
-          type: 'content_block_delta', index: 0,
-          delta: { type: 'text_delta', text: text.slice(i, i + CHUNK) },
-        });
+      send(c, { type: 'content_block_start', index: 0, content_block: { type: 'text', text: '' } });
+      send(c, { type: 'ping' });
+      try {
+        const reader = aiStream.getReader();
+        for (;;) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          buf += dec.decode(value, { stream: true });
+          const lines = buf.split('\n');
+          buf = lines.pop();
+          for (const l of lines) handle(c, l);
+        }
+        if (buf) handle(c, buf);
+      } catch (e) {
+        send(c, { type: 'error', error: { type: 'api_error', message: 'AI stream error: ' + ((e && e.message) || 'unknown') } });
       }
-      send({ type: 'content_block_stop', index: 0 });
-      send({
+      send(c, { type: 'content_block_stop', index: 0 });
+      send(c, {
         type: 'message_delta',
-        delta: { stop_reason: 'end_turn', stop_sequence: null },
+        delta: { stop_reason: finish === 'length' ? 'max_tokens' : 'end_turn', stop_sequence: null },
         usage: { output_tokens: (usage && usage.completion_tokens) || 0 },
       });
-      send({ type: 'message_stop' });
-      controller.close();
+      send(c, { type: 'message_stop' });
+      c.close();
     },
   });
 }
@@ -152,12 +190,21 @@ export default {
     if (!msgs.length || msgs[msgs.length - 1].role !== 'user') {
       return jsonError(400, 'A user message is required', origin, 'invalid_request_error');
     }
-    const maxTokens = Math.min(Math.max(Number(body.max_tokens) || 1024, 1), MAX_OUTPUT_TOKENS);
+    const reqMax = Math.max(Number(body.max_tokens) || 512, 1);
+    const light = reqMax <= LIGHT_MAX_TOKENS;
+    const maxTokens = Math.min(reqMax, MAX_OUTPUT_TOKENS);
     const wantsStream = body.stream === true;
+    const aiModel = light ? LIGHT_MODEL : MODEL;
+    if (!light) {
+      const sys = msgs.find((m) => m.role === 'system');
+      if (sys) sys.content += CONCISE_HINT;
+      else msgs.unshift({ role: 'system', content: CONCISE_HINT.trim() });
+    }
+    const model = body.model || aiModel;
 
     let result;
     try {
-      result = await env.AI.run(MODEL, { messages: msgs, max_tokens: maxTokens });
+      result = await env.AI.run(aiModel, { messages: msgs, max_tokens: maxTokens, stream: wantsStream });
     } catch (e) {
       const m = (e && e.message) || 'unknown';
       if (/limit|quota|exceed|usage/i.test(m)) {
@@ -166,20 +213,20 @@ export default {
       return jsonError(500, 'AI backend error: ' + m, origin);
     }
 
-    let text = (result && result.response) || '';
-    text = text.replace(/<think>[\s\S]*?(<\/think>|$)/g, '').trim();
-    const usage = result && result.usage;
-    const model = body.model || MODEL;
-
     if (wantsStream) {
-      return new Response(anthropicSSE(text, model, usage), {
+      return new Response(liveSSE(result, model), {
         headers: {
           'Content-Type': 'text/event-stream; charset=utf-8',
-          'Cache-Control': 'no-cache',
+          'Cache-Control': 'no-cache, no-transform',
+          'X-Accel-Buffering': 'no',
           ...corsHeaders(origin),
         },
       });
     }
+    let text = (result && result.response) || '';
+    text = text.replace(/<think>[\s\S]*?(<\/think>|$)/g, '').trim();
+    const usage = result && result.usage;
+
     return new Response(
       JSON.stringify({
         id: 'msg_modrek', type: 'message', role: 'assistant', model,
