@@ -17,9 +17,9 @@ const rateBuckets = new Map();
 
 function corsHeaders(origin) {
   const h = {
-    'Access-Control-Allow-Methods': 'POST, OPTIONS',
+    'Access-Control-Allow-Methods': 'POST, PUT, GET, OPTIONS',
     'Access-Control-Allow-Headers':
-      'content-type, x-api-key, anthropic-version, anthropic-beta, anthropic-dangerous-direct-browser-access',
+      'content-type, authorization, x-api-key, anthropic-version, anthropic-beta, anthropic-dangerous-direct-browser-access',
     'Access-Control-Max-Age': '86400',
   };
   if (origin && ALLOWED_ORIGINS.has(origin)) h['Access-Control-Allow-Origin'] = origin;
@@ -390,6 +390,139 @@ async function newsContext(env, ctx, lastUser) {
   return out;
 }
 
+
+// ── Auth & data sync (Google Sign-In + D1) ──
+const SESSION_TTL_SEC = 30 * 24 * 3600;
+const AUTH_RATE_LIMIT = 20; // auth attempts per minute per IP
+const SYNC_MAX_BODY = 4 * 1024 * 1024;
+
+function b64urlEncode(data) {
+  let s;
+  if (typeof data === 'string') s = btoa(unescape(encodeURIComponent(data)));
+  else s = btoa(String.fromCharCode(...new Uint8Array(data)));
+  return s.replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+function b64urlDecode(s) {
+  s = String(s).replace(/-/g, '+').replace(/_/g, '/');
+  while (s.length % 4) s += '=';
+  return Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
+}
+async function hmacKey(secret) {
+  return crypto.subtle.importKey('raw', new TextEncoder().encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign', 'verify']);
+}
+async function signSession(payload, secret) {
+  const head = b64urlEncode(JSON.stringify({ alg: 'HS256', typ: 'JWT' }));
+  const body = b64urlEncode(JSON.stringify(payload));
+  const sig = await crypto.subtle.sign('HMAC', await hmacKey(secret), new TextEncoder().encode(head + '.' + body));
+  return head + '.' + body + '.' + b64urlEncode(sig);
+}
+async function verifySession(token, secret) {
+  const parts = String(token || '').split('.');
+  if (parts.length !== 3) return null;
+  let ok = false;
+  try {
+    ok = await crypto.subtle.verify('HMAC', await hmacKey(secret), b64urlDecode(parts[2]), new TextEncoder().encode(parts[0] + '.' + parts[1]));
+  } catch { return null; }
+  if (!ok) return null;
+  try {
+    const payload = JSON.parse(new TextDecoder().decode(b64urlDecode(parts[1])));
+    if (!payload || !payload.uid || (Number(payload.exp) || 0) * 1000 < Date.now()) return null;
+    return payload;
+  } catch { return null; }
+}
+
+async function verifyGoogleCredential(idToken, clientId) {
+  let r;
+  try {
+    r = await fetch('https://oauth2.googleapis.com/tokeninfo?id_token=' + encodeURIComponent(idToken), { signal: AbortSignal.timeout(8000) });
+  } catch { return null; }
+  if (!r.ok) return null;
+  let p;
+  try { p = await r.json(); } catch { return null; }
+  if (!p || p.aud !== clientId) return null;
+  if (String(p.email_verified) !== 'true') return null;
+  if ((Number(p.exp) || 0) * 1000 < Date.now()) return null;
+  if (!p.sub || !p.email) return null;
+  return { sub: String(p.sub), email: String(p.email), name: String(p.name || ''), picture: String(p.picture || '') };
+}
+
+function rateHit(key, max) {
+  const now = Date.now();
+  let b = rateBuckets.get(key);
+  if (!b || now - b.start > 60000) { b = { start: now, count: 0 }; rateBuckets.set(key, b); }
+  return ++b.count > max;
+}
+
+async function requireAuth(request, env, origin) {
+  if (!env.DB || !env.SESSION_SECRET) return { error: jsonError(503, 'خدمة الحسابات غير متاحة الآن', origin, 'auth_error') };
+  const m = (request.headers.get('Authorization') || '').match(/^Bearer (.+)$/);
+  if (!m) return { error: jsonError(401, 'مطلوب تسجيل الدخول', origin, 'auth_error') };
+  const payload = await verifySession(m[1], env.SESSION_SECRET);
+  if (!payload) return { error: jsonError(401, 'انتهت الجلسة — سجّل الدخول من جديد', origin, 'auth_error') };
+  const user = await env.DB.prepare('SELECT id, email, name, picture FROM users WHERE id = ?').bind(payload.uid).first();
+  if (!user) return { error: jsonError(401, 'الحساب غير موجود', origin, 'auth_error') };
+  return { user };
+}
+
+function jsonOk(obj, origin) {
+  return new Response(JSON.stringify(obj), { headers: { 'Content-Type': 'application/json; charset=utf-8', ...corsHeaders(origin) } });
+}
+
+async function handleAuthGoogle(request, env, origin) {
+  const ip = request.headers.get('CF-Connecting-IP') || 'unknown';
+  if (rateHit('auth:' + ip, AUTH_RATE_LIMIT)) return jsonError(429, 'تم تجاوز حد الطلبات — انتظر دقيقة ثم أعد المحاولة', origin, 'rate_limit_error');
+  if (!env.DB || !env.SESSION_SECRET || !env.GOOGLE_CLIENT_ID) return jsonError(503, 'خدمة الحسابات غير متاحة الآن', origin, 'auth_error');
+  let body;
+  try { body = await request.json(); } catch { return jsonError(400, 'Invalid JSON body', origin, 'invalid_request_error'); }
+  const credential = String((body && body.credential) || '').slice(0, 8192);
+  if (!credential) return jsonError(400, 'credential is required', origin, 'invalid_request_error');
+  const g = await verifyGoogleCredential(credential, env.GOOGLE_CLIENT_ID);
+  if (!g) return jsonError(401, 'تعذّر التحقق من حساب Google — حاول مجدداً', origin, 'auth_error');
+  await env.DB.prepare(
+    `INSERT INTO users (id, google_sub, email, name, picture, created_at, last_login_at)
+     VALUES (?, ?, ?, ?, ?, datetime('now'), datetime('now'))
+     ON CONFLICT(google_sub) DO UPDATE SET email=excluded.email, name=excluded.name, picture=excluded.picture, last_login_at=datetime('now')`
+  ).bind(crypto.randomUUID(), g.sub, g.email, g.name, g.picture).run();
+  const user = await env.DB.prepare('SELECT id, email, name, picture FROM users WHERE google_sub = ?').bind(g.sub).first();
+  if (!user) return jsonError(500, 'تعذّر إنشاء الحساب', origin);
+  const now = Math.floor(Date.now() / 1000);
+  const token = await signSession({ uid: user.id, iat: now, exp: now + SESSION_TTL_SEC }, env.SESSION_SECRET);
+  return jsonOk({ token, user: { name: user.name, email: user.email, picture: user.picture } }, origin);
+}
+
+async function handleSyncGet(request, env, origin) {
+  const a = await requireAuth(request, env, origin);
+  if (a.error) return a.error;
+  const row = await env.DB.prepare('SELECT chats_json, settings_json, updated_at FROM user_data WHERE user_id = ?').bind(a.user.id).first();
+  let chats = {}, settings = {};
+  try { chats = row && row.chats_json ? JSON.parse(row.chats_json) : {}; } catch { chats = {}; }
+  try { settings = row && row.settings_json ? JSON.parse(row.settings_json) : {}; } catch { settings = {}; }
+  return jsonOk({ chats, settings, updated_at: row ? row.updated_at : null }, origin);
+}
+
+async function handleSyncPut(request, env, origin) {
+  const ip = request.headers.get('CF-Connecting-IP') || 'unknown';
+  if (rateHit('sync:' + ip, 60)) return jsonError(429, 'تم تجاوز حد الطلبات — انتظر دقيقة ثم أعد المحاولة', origin, 'rate_limit_error');
+  const a = await requireAuth(request, env, origin);
+  if (a.error) return a.error;
+  const len = Number(request.headers.get('Content-Length') || 0);
+  if (len > SYNC_MAX_BODY) return jsonError(413, 'البيانات كبيرة جداً', origin, 'request_too_large');
+  let body;
+  try { body = await request.json(); } catch { return jsonError(400, 'Invalid JSON body', origin, 'invalid_request_error'); }
+  if (!body || typeof body !== 'object') return jsonError(400, 'Invalid body', origin, 'invalid_request_error');
+  const chats = body.chats && typeof body.chats === 'object' ? body.chats : {};
+  const settings = body.settings && typeof body.settings === 'object' ? body.settings : {};
+  const chatsJson = JSON.stringify(chats);
+  const settingsJson = JSON.stringify(settings);
+  if (chatsJson.length > SYNC_MAX_BODY || settingsJson.length > 256 * 1024) return jsonError(413, 'البيانات كبيرة جداً', origin, 'request_too_large');
+  await env.DB.prepare(
+    `INSERT INTO user_data (user_id, chats_json, settings_json, updated_at)
+     VALUES (?, ?, ?, datetime('now'))
+     ON CONFLICT(user_id) DO UPDATE SET chats_json=excluded.chats_json, settings_json=excluded.settings_json, updated_at=datetime('now')`
+  ).bind(a.user.id, chatsJson, settingsJson).run();
+  return jsonOk({ ok: true }, origin);
+}
+
 export default {
   async scheduled(event, env, ctx) {
     ctx.waitUntil(refreshDigest(env));
@@ -403,6 +536,12 @@ export default {
     }
     if (request.method === 'GET') {
       const u = new URL(request.url);
+      if (u.pathname === '/auth/session') {
+        const a = await requireAuth(request, env, origin);
+        if (a.error) return a.error;
+        return jsonOk({ user: { name: a.user.name, email: a.user.email, picture: a.user.picture } }, origin);
+      }
+      if (u.pathname === '/sync/data') return handleSyncGet(request, env, origin);
       if (u.pathname === '/facts-status' && env.NEWS) {
         const t0 = Date.now(); const d = await refreshFacts(env);
         return new Response(JSON.stringify({ ms: Date.now() - t0, lines: d.lines }), { headers: { 'Content-Type': 'application/json; charset=utf-8', ...corsHeaders(origin) } });
@@ -421,11 +560,17 @@ export default {
         headers: { 'Content-Type': 'application/json', ...corsHeaders(origin) },
       });
     }
+    if (request.method === 'PUT') {
+      const pu = new URL(request.url);
+      if (pu.pathname === '/sync/data') return handleSyncPut(request, env, origin);
+      return jsonError(405, 'Method not allowed', origin, 'invalid_request_error');
+    }
     if (request.method !== 'POST') {
       return jsonError(405, 'Method not allowed', origin, 'invalid_request_error');
     }
 
     const reqUrl = new URL(request.url);
+    if (reqUrl.pathname === '/auth/google') return handleAuthGoogle(request, env, origin);
     if (reqUrl.pathname === '/v1/images') {
       const ipi = request.headers.get('CF-Connecting-IP') || 'unknown';
       const nowi = Date.now();

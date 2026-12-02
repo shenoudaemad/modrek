@@ -3,6 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <script>(function(){try{var r=document.documentElement,t=localStorage.getItem("modrek_theme")||"dark";r.dataset.theme=t==="system"?(matchMedia("(prefers-color-scheme: light)").matches?"light":"dark"):t;var f=localStorage.getItem("modrek_fs");if(f)r.style.setProperty("--mz-fs",f+"px")}catch(e){}})()</script>
+<script src="https://accounts.google.com/gsi/client" async defer></script>
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>Modrek — ذكاء بلا حدود</title>
 <meta name="description" content="مدرك: مساعد ذكاء اصطناعي عربي مجاني للدردشة وكتابة الأكواد وتوليد الصور والإجابة عن أسئلتك بدون حدود.">
@@ -1157,102 +1158,28 @@
       <div class="login-tagline">ذكاء اصطناعي متكامل بلا حدود</div>
     </div>
 
-    <!-- Tabs -->
-    <div class="login-tabs">
-      <button class="login-tab active" id="tab-login" onclick="switchLoginTab('login')">تسجيل الدخول</button>
-      <button class="login-tab" id="tab-register" onclick="switchLoginTab('register')">إنشاء حساب</button>
-    </div>
-
-    <!-- ── LOGIN PANEL ── -->
     <div class="login-form-panel active" id="panel-login">
-      <!-- Google -->
-      <button class="google-btn" onclick="loginWithGoogle()">
-        <svg class="google-icon" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
-          <path d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" fill="#4285F4"/>
-          <path d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" fill="#34A853"/>
-          <path d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l3.66-2.84z" fill="#FBBC05"/>
-          <path d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z" fill="#EA4335"/>
-        </svg>
-        متابعة باستخدام Google
-      </button>
+      <div id="googleBtnHost" style="display:flex;justify-content:center;margin:22px 0 6px;min-height:44px"></div>
 
-      <div class="login-divider"><span>أو</span></div>
+      <div class="login-error" id="loginError"></div>
 
-      <div class="input-group">
-        <label>البريد الإلكتروني</label>
-        <input type="email" id="loginEmail" placeholder="example@email.com" dir="ltr" onkeydown="if(event.key==='Enter')doLogin()">
-      </div>
-      <div class="input-group">
-        <label>كلمة المرور</label>
-        <input type="password" id="loginPassword" placeholder="••••••••" dir="ltr" onkeydown="if(event.key==='Enter')doLogin()">
+      <div id="googleFallback" style="display:none;text-align:center;margin-top:10px">
+        <button class="google-btn" onclick="startGoogleSignIn()">
+          <svg class="google-icon" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
+            <path d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" fill="#4285F4"/>
+            <path d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" fill="#34A853"/>
+            <path d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l3.66-2.84z" fill="#FBBC05"/>
+            <path d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z" fill="#EA4335"/>
+          </svg>
+          متابعة باستخدام Google
+        </button>
       </div>
 
-      <div class="login-error" id="loginError">⚠️ البريد الإلكتروني أو كلمة المرور غير صحيحة</div>
-
-      <button class="login-submit" id="loginBtn" onclick="doLogin()">
-        دخول إلى مُدرِك
-      </button>
-
+      <p class="login-terms" style="margin-top:18px">
+        سجّل دخولك بحساب Google لحفظ محادثاتك وإعداداتك والوصول إليها من أي جهاز
+      </p>
       <p class="login-terms">
         بتسجيل دخولك توافق على <a href="#">شروط الاستخدام</a> و<a href="#">سياسة الخصوصية</a>
-      </p>
-    </div>
-
-    <!-- ── REGISTER PANEL ── -->
-    <div class="login-form-panel" id="panel-register">
-      <!-- Google -->
-      <button class="google-btn" onclick="loginWithGoogle()">
-        <svg class="google-icon" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
-          <path d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" fill="#4285F4"/>
-          <path d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" fill="#34A853"/>
-          <path d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l3.66-2.84z" fill="#FBBC05"/>
-          <path d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z" fill="#EA4335"/>
-        </svg>
-        إنشاء حساب بواسطة Google
-      </button>
-
-      <div class="login-divider"><span>أو بالبريد الإلكتروني</span></div>
-
-      <div class="name-row">
-        <div class="input-group">
-          <label>الاسم الأول</label>
-          <input type="text" id="regFirst" placeholder="محمد">
-        </div>
-        <div class="input-group">
-          <label>الاسم الأخير</label>
-          <input type="text" id="regLast" placeholder="أحمد">
-        </div>
-      </div>
-
-      <div class="input-group">
-        <label>البريد الإلكتروني</label>
-        <input type="email" id="regEmail" placeholder="example@email.com" dir="ltr">
-      </div>
-
-      <div class="input-group">
-        <label>كلمة المرور</label>
-        <input type="password" id="regPassword" placeholder="8 أحرف على الأقل" dir="ltr" oninput="checkPwStrength(this.value)">
-        <div class="pw-strength" id="pwStrength">
-          <div class="pw-dot" id="pw1"></div>
-          <div class="pw-dot" id="pw2"></div>
-          <div class="pw-dot" id="pw3"></div>
-          <div class="pw-dot" id="pw4"></div>
-        </div>
-      </div>
-
-      <div class="input-group">
-        <label>تأكيد كلمة المرور</label>
-        <input type="password" id="regConfirm" placeholder="أعد كتابة كلمة المرور" dir="ltr" onkeydown="if(event.key==='Enter')doRegister()">
-      </div>
-
-      <div class="login-error" id="registerError">⚠️ تأكد من ملء جميع الحقول وتطابق كلمتي المرور</div>
-
-      <button class="login-submit" id="registerBtn" onclick="doRegister()">
-        إنشاء حسابي الآن
-      </button>
-
-      <p class="login-terms">
-        بإنشاء حساب توافق على <a href="#">شروط الاستخدام</a>، <a href="#">سياسة الخصوصية</a>، وسياسة الاستخدام المقبول
       </p>
     </div>
 
@@ -1263,29 +1190,92 @@
 
 <script>
 // ═══════════════════════════════════════════════
-//  LOGIN SYSTEM — مُدرِك
+//  LOGIN SYSTEM — مُدرِك (Google Sign-In + cloud sync)
 // ═══════════════════════════════════════════════
+const MODREK_API_BASE = 'https://modrek-ai.shenoudaemadofficialpage.workers.dev';
+const GOOGLE_CLIENT_ID = '897527312401-atn2281rhbgjhmvnurduo8ps921s3ir8.apps.googleusercontent.com';
+const CHAT_KEY_PREFIX = 'modrek_chats_v9_';
+const SYNC_SETTING_KEYS = ['modrek_theme', 'modrek_fs', 'modrek_persona', 'modrek_persona_name', 'modrek_model_v9', 'modrek_memory'];
+let modrekSyncTimer = null;
+let gisReady = false;
 
-// Check if already logged in
+function gisInit() {
+  if (window.google && google.accounts && google.accounts.id) {
+    if (gisReady) return;
+    gisReady = true;
+    google.accounts.id.initialize({ client_id: GOOGLE_CLIENT_ID, callback: onGoogleCredential, locale: 'ar' });
+    const host = document.getElementById('googleBtnHost');
+    if (host) {
+      try {
+        google.accounts.id.renderButton(host, { type: 'standard', theme: 'filled_black', size: 'large', text: 'continue_with', shape: 'pill', locale: 'ar', width: 300 });
+      } catch(e) { document.getElementById('googleFallback').style.display = 'block'; }
+    }
+  } else {
+    setTimeout(gisInit, 400);
+  }
+}
+
+function startGoogleSignIn() {
+  if (gisReady) google.accounts.id.prompt();
+}
+
+async function onGoogleCredential(resp) {
+  const errEl = document.getElementById('loginError');
+  errEl.classList.remove('show');
+  const bar = document.getElementById('loginProgressBar');
+  if (bar) bar.style.width = '40%';
+  try {
+    const r = await fetch(MODREK_API_BASE + '/auth/google', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ credential: resp.credential })
+    });
+    const j = await r.json();
+    if (!r.ok || !j.token) throw new Error((j.error && j.error.message) || 'auth failed');
+    const session = {
+      name: j.user.name || j.user.email.split('@')[0],
+      email: j.user.email,
+      photo: j.user.picture || '',
+      plan: 'مجاني', loginTime: Date.now(), method: 'google', token: j.token
+    };
+    localStorage.setItem('modrek_session', JSON.stringify(session));
+    if (bar) bar.style.width = '70%';
+    await syncFromServer(j.token);
+    applySession(session, true);
+  } catch(e) {
+    if (bar) bar.style.width = '0';
+    errEl.textContent = '⚠️ تعذّر تسجيل الدخول — تحقق من الاتصال وحاول مجدداً';
+    errEl.classList.add('show');
+  }
+}
+
+// ── Session boot ──
 (function() {
   const session = localStorage.getItem('modrek_session');
   if (session) {
     try {
       const s = JSON.parse(session);
-      if (s && s.name && Date.now() - s.loginTime < 30 * 24 * 60 * 60 * 1000) {
-        // Valid session
+      if (s && s.name && s.token && Date.now() - s.loginTime < 30 * 24 * 60 * 60 * 1000) {
         applySession(s, false);
+        validateSession(s);
+        syncFromServer(s.token);
         return;
       }
     } catch(e) {}
   }
-  // Not logged in: show page
   document.getElementById('loginPage').style.display = 'flex';
+  gisInit();
 })();
+
+async function validateSession(s) {
+  try {
+    const r = await fetch(MODREK_API_BASE + '/auth/session', { headers: { 'Authorization': 'Bearer ' + s.token } });
+    if (r.status === 401) { modrekLogout(); }
+  } catch(e) {}
+}
 
 function applySession(session, animate) {
   if (animate) {
-    // Show success overlay
     document.getElementById('loginSuccess').classList.add('show');
     document.getElementById('loginProgressBar').style.width = '100%';
     setTimeout(() => enterApp(session), 2000);
@@ -1304,7 +1294,6 @@ function enterApp(session) {
 }
 
 function updateAppUser(session) {
-  // Update user card in sidebar
   const nameEl = document.getElementById('sidebarUserName');
   const planEl = document.getElementById('sidebarUserPlan');
   const avatarEl = document.getElementById('sidebarUserAvatar');
@@ -1318,163 +1307,85 @@ function updateAppUser(session) {
   }
 }
 
-// ── Tab switch ──
-function switchLoginTab(tab) {
-  document.querySelectorAll('.login-tab').forEach(t => t.classList.remove('active'));
-  document.querySelectorAll('.login-form-panel').forEach(p => p.classList.remove('active'));
-  document.getElementById('tab-' + tab).classList.add('active');
-  document.getElementById('panel-' + tab).classList.add('active');
-  document.getElementById('loginError').classList.remove('show');
-  document.getElementById('registerError').classList.remove('show');
+// ── Cloud sync (chats + settings) ──
+function authToken() {
+  try { const s = JSON.parse(localStorage.getItem('modrek_session') || '{}'); return s.token || null; } catch(e) { return null; }
 }
 
-// ── Google Login ──
-function loginWithGoogle() {
-  const btn = event.currentTarget;
-  btn.style.opacity = '0.7';
-  btn.style.pointerEvents = 'none';
-  btn.innerHTML = `<svg class="google-icon" viewBox="0 0 24 24"><path d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" fill="#4285F4"/><path d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" fill="#34A853"/><path d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l3.66-2.84z" fill="#FBBC05"/><path d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z" fill="#EA4335"/></svg> جاري الاتصال بـ Google...`;
-
-  // Simulate Google OAuth popup (real implementation needs Firebase/GCP)
-  setTimeout(() => {
-    const googleNames = ['أحمد محمد','سارة علي','خالد إبراهيم','فاطمة حسن','عمر يوسف'];
-    const name = googleNames[Math.floor(Math.random() * googleNames.length)];
-    const session = {
-      name, email: name.replace(' ','.')+Math.floor(Math.random()*900+100)+'@gmail.com',
-      plan: 'Pro', loginTime: Date.now(), method: 'google',
-      photo: `https://ui-avatars.com/api/?name=${encodeURIComponent(name)}&background=3b82f6&color=fff&size=80&font-size=0.4&bold=true`
-    };
-    applySession(session, true);
-  }, 1600);
-}
-
-// ── Email Login ──
-async function pwHash(pw){
-  try {
-    const salt = crypto.getRandomValues(new Uint8Array(16));
-    const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(pw), 'PBKDF2', false, ['deriveBits']);
-    const bits = await crypto.subtle.deriveBits({name:'PBKDF2', hash:'SHA-256', salt, iterations:150000}, key, 256);
-    const hex = a => Array.from(new Uint8Array(a)).map(b => b.toString(16).padStart(2,'0')).join('');
-    return 'p1$' + hex(salt) + '$' + hex(bits);
-  } catch(e) { return 'b64$' + btoa(unescape(encodeURIComponent(pw))); }
-}
-async function pwVerify(stored, pw) {
-  try {
-    if (stored.startsWith('p1$')) {
-      const [, s, h] = stored.split('$');
-      const salt = new Uint8Array(s.match(/../g).map(x => parseInt(x, 16)));
-      const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(pw), 'PBKDF2', false, ['deriveBits']);
-      const bits = await crypto.subtle.deriveBits({name:'PBKDF2', hash:'SHA-256', salt, iterations:150000}, key, 256);
-      return Array.from(new Uint8Array(bits)).map(b => b.toString(16).padStart(2,'0')).join('') === h;
+function collectLocalData() {
+  const chats = {}, settings = {};
+  for (let i = 0; i < localStorage.length; i++) {
+    const key = localStorage.key(i);
+    if (key && key.startsWith(CHAT_KEY_PREFIX)) {
+      try { chats[key.slice(CHAT_KEY_PREFIX.length)] = JSON.parse(localStorage.getItem(key)); } catch(e) {}
     }
-    if (stored.startsWith('b64$')) return stored === 'b64$' + btoa(unescape(encodeURIComponent(pw)));
-    try { return stored === btoa(pw); } catch(e) { return false; }   // legacy format
-  } catch(e) { return false; }
-}
-async function doLogin() {
-  const email = document.getElementById('loginEmail').value.trim();
-  const password = document.getElementById('loginPassword').value;
-  const errEl = document.getElementById('loginError');
-  const btn = document.getElementById('loginBtn');
-
-  errEl.classList.remove('show');
-
-  if (!email || !password) {
-    errEl.textContent = '⚠️ يرجى ملء جميع الحقول';
-    errEl.classList.add('show'); return;
   }
-  if (!email.includes('@')) {
-    errEl.textContent = '⚠️ البريد الإلكتروني غير صحيح';
-    errEl.classList.add('show'); return;
-  }
-
-  // Check saved accounts
-  const accounts = JSON.parse(localStorage.getItem('modrek_accounts') || '{}');
-  const account = accounts[email.toLowerCase()];
-
-  if (btn.classList.contains('loading')) return;
-  if (!account || !(await pwVerify(account.password, password))) {
-    errEl.textContent = '⚠️ البريد الإلكتروني أو كلمة المرور غير صحيحة';
-    errEl.classList.add('show'); return;
-  }
-
-  if (!account.password.startsWith('p1$')) {   // upgrade legacy password storage on successful login
-    account.password = await pwHash(password);
-    accounts[email.toLowerCase()] = account;
-    localStorage.setItem('modrek_accounts', JSON.stringify(accounts));
-  }
-  btn.classList.add('loading');
-  btn.textContent = 'جاري التحقق...';
-
-  setTimeout(() => {
-    const session = { name: account.name, email, plan: 'مجاني', loginTime: Date.now(), method: 'email' };
-    applySession(session, true);
-  }, 1200);
+  SYNC_SETTING_KEYS.forEach(k => { const v = localStorage.getItem(k); if (v !== null) settings[k] = v; });
+  return { chats, settings };
 }
 
-// ── Register ──
-async function doRegister() {
-  const first = document.getElementById('regFirst').value.trim();
-  const last  = document.getElementById('regLast').value.trim();
-  const email = document.getElementById('regEmail').value.trim();
-  const pw    = document.getElementById('regPassword').value;
-  const cpw   = document.getElementById('regConfirm').value;
-  const errEl = document.getElementById('registerError');
-  const btn   = document.getElementById('registerBtn');
-
-  errEl.classList.remove('show');
-
-  if (!first || !last || !email || !pw || !cpw) {
-    errEl.textContent = '⚠️ يرجى ملء جميع الحقول';
-    errEl.classList.add('show'); return;
-  }
-  if (!email.includes('@')) {
-    errEl.textContent = '⚠️ البريد الإلكتروني غير صحيح';
-    errEl.classList.add('show'); return;
-  }
-  if (pw.length < 8) {
-    errEl.textContent = '⚠️ كلمة المرور يجب أن تكون 8 أحرف على الأقل';
-    errEl.classList.add('show'); return;
-  }
-  if (pw !== cpw) {
-    errEl.textContent = '⚠️ كلمتا المرور غير متطابقتان';
-    errEl.classList.add('show'); return;
-  }
-
-  // Save account
-  const accounts = JSON.parse(localStorage.getItem('modrek_accounts') || '{}');
-  if (accounts[email.toLowerCase()]) {
-    errEl.textContent = '⚠️ هذا البريد الإلكتروني مسجل بالفعل — جرب تسجيل الدخول';
-    errEl.classList.add('show'); return;
-  }
-  if (btn.classList.contains('loading')) return;
-  accounts[email.toLowerCase()] = { name: first + ' ' + last, password: await pwHash(pw) };
-  localStorage.setItem('modrek_accounts', JSON.stringify(accounts));
-
-  btn.classList.add('loading');
-  btn.textContent = 'جاري إنشاء الحساب...';
-
-  setTimeout(() => {
-    const session = { name: first + ' ' + last, email, plan: 'مجاني', loginTime: Date.now(), method: 'email' };
-    applySession(session, true);
-  }, 1400);
+function pushSync(chatsOverride, settingsOverride) {
+  const token = authToken();
+  if (!token) return;
+  const data = collectLocalData();
+  fetch(MODREK_API_BASE + '/sync/data', {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + token },
+    body: JSON.stringify({ chats: chatsOverride || data.chats, settings: settingsOverride || data.settings })
+  }).catch(function(){});
 }
 
-// ── Password Strength ──
-function checkPwStrength(pw) {
-  const dots = ['pw1','pw2','pw3','pw4'];
-  dots.forEach(id => { document.getElementById(id).className = 'pw-dot'; });
-  if (pw.length === 0) return;
-  let score = 0;
-  if (pw.length >= 8) score++;
-  if (/[A-Z]/.test(pw)) score++;
-  if (/[0-9]/.test(pw)) score++;
-  if (/[^A-Za-z0-9]/.test(pw)) score++;
-  const cls = score <= 1 ? 'weak' : score <= 2 ? 'medium' : 'strong';
-  for (let i = 0; i < score; i++) {
-    document.getElementById(dots[i]).className = 'pw-dot ' + cls;
-  }
+function scheduleSyncPush() {
+  clearTimeout(modrekSyncTimer);
+  modrekSyncTimer = setTimeout(function(){ pushSync(); }, 2500);
 }
+
+async function syncFromServer(token) {
+  try {
+    const r = await fetch(MODREK_API_BASE + '/sync/data', { headers: { 'Authorization': 'Bearer ' + token } });
+    if (!r.ok) return;
+    const j = await r.json();
+    const serverChats = j.chats || {};
+    const serverSettings = j.settings || {};
+    if (Object.keys(serverChats).length > 0) {
+      Object.keys(serverChats).forEach(k => { try { localStorage.setItem(CHAT_KEY_PREFIX + k, JSON.stringify(serverChats[k])); } catch(e) {} });
+      // upload local-only chat lists (e.g. other models used before sign-in)
+      const extra = {};
+      for (let i = 0; i < localStorage.length; i++) {
+        const key = localStorage.key(i);
+        if (key && key.startsWith(CHAT_KEY_PREFIX)) {
+          const m = key.slice(CHAT_KEY_PREFIX.length);
+          if (!(m in serverChats)) { try { extra[m] = JSON.parse(localStorage.getItem(key)); } catch(e) {} }
+        }
+      }
+      if (Object.keys(extra).length) pushSync(Object.assign({}, serverChats, extra));
+    } else {
+      pushSync(); // first sign-in: migrate existing local chats to the account
+    }
+    Object.keys(serverSettings).forEach(k => {
+      if (SYNC_SETTING_KEYS.indexOf(k) >= 0) { try { localStorage.setItem(k, serverSettings[k]); } catch(e) {} }
+    });
+    if (typeof loadChats === 'function') {
+      loadChats();
+      if (typeof side === 'function') try { side(''); } catch(e) {}
+    }
+  } catch(e) {}
+}
+
+// Hook chat saving + settings changes into cloud sync once the app scripts are ready
+window.addEventListener('load', function() {
+  if (typeof window.save === 'function' && !window.save.__syncHooked) {
+    const orig = window.save;
+    const wrapped = function() { orig.apply(this, arguments); scheduleSyncPush(); };
+    wrapped.__syncHooked = true;
+    window.save = wrapped;
+  }
+  const origSet = localStorage.setItem.bind(localStorage);
+  localStorage.setItem = function(k, v) {
+    origSet(k, v);
+    if (SYNC_SETTING_KEYS.indexOf(k) >= 0) scheduleSyncPush();
+  };
+});
 
 // ── Logout function (available in main app) ──
 function modrekLogout() {
