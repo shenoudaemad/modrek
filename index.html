@@ -1365,25 +1365,19 @@ async function syncFromServer(token) {
     Object.keys(serverSettings).forEach(k => {
       if (SYNC_SETTING_KEYS.indexOf(k) >= 0) { try { localStorage.setItem(k, serverSettings[k]); } catch(e) {} }
     });
-    if (typeof loadChats === 'function') {
-      loadChats();
-      if (typeof side === 'function') try { side(''); } catch(e) {}
+    if (typeof window.__loadChats === 'function') {
+      window.__loadChats();
+      if (typeof window.__side === 'function') try { window.__side(''); } catch(e) {}
     }
   } catch(e) {}
 }
 
 // Hook chat saving + settings changes into cloud sync once the app scripts are ready
 window.addEventListener('load', function() {
-  if (typeof window.save === 'function' && !window.save.__syncHooked) {
-    const orig = window.save;
-    const wrapped = function() { orig.apply(this, arguments); scheduleSyncPush(); };
-    wrapped.__syncHooked = true;
-    window.save = wrapped;
-  }
   const origSet = localStorage.setItem.bind(localStorage);
   localStorage.setItem = function(k, v) {
     origSet(k, v);
-    if (SYNC_SETTING_KEYS.indexOf(k) >= 0) scheduleSyncPush();
+    if (SYNC_SETTING_KEYS.indexOf(k) >= 0 || (k && k.startsWith(CHAT_KEY_PREFIX))) scheduleSyncPush();
   };
 });
 
@@ -6503,6 +6497,7 @@ document.addEventListener('keydown',function(e){if((e.ctrlKey||e.metaKey)&&e.key
 decorate();
 
 side();
+window.__loadChats=loadChats;window.__side=side;
 })();
 </script>
 
