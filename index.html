@@ -7450,28 +7450,5 @@ var fu=g.querySelector('.gpt-fu'),act=g.querySelector('.msg-actions');var host=a
 },900);
 })();
 </script>
-<script>
-(function(){
-var API='https://modrek-ai.shenoudaemadofficialpage.workers.dev/v1/messages';
-function max(){return document.documentElement.hasAttribute('data-max')}
-var busy=false;
-function react(txt,cb){
-var tok='';try{tok=JSON.parse(localStorage.getItem('modrek_session')).token}catch(e){}
-var h={'Content-Type':'application/json'};if(tok)h.Authorization='Bearer '+tok;
-fetch(API,{method:'POST',headers:h,body:JSON.stringify({model:'claude-haiku-5-5',max_tokens:60,messages:[{role:'system',content:'أنت شخصية ودودة وخفيفة. اكتب تفاعلك الفوري على رسالة المستخدم في سطر واحد من 3 إلى 8 كلمات بعامية مصرية، فيه إيموجي واحد، يطابق مزاجه (حماس، استعجال، ضيق، هزار). أمثلة: «ياااه مبروك بجد 🎉 تعبت فيه!» أو «ولا يهمك، هظبطها معاك 💪» أو «هههه ده حلو 😂». لا تستخدم عبارات عزاء أبداً. لا تجاوب على سؤاله ولا تشرح. اكتب السطر فقط.'},{role:'user',content:txt.slice(0,300)}]})}).then(function(r){return r.json()}).then(function(j){var t=((j.content&&j.content[0]&&j.content[0].text)||'').split('\n')[0].trim();if(t&&t.length<80)cb(t)}).catch(function(){});
-}
-setInterval(function(){
-if(!max())return;
-var st=document.querySelector('.msg-group:last-child .mz-status');
-if(!st||st.dataset.live)return;st.dataset.live='1';
-var gs=document.querySelectorAll('.msg-group'),ut='';for(var i=gs.length-2;i>=0;i--){var u=gs[i].querySelector('.msg-bubble-user');if(u){ut=u.textContent;break}}
-if(!ut)return;
-react(ut,function(t){if(!st.isConnected)return;var l=document.createElement('div');l.className='mz-live';l.textContent=t;st.parentNode.insertBefore(l,st)});
-},500);
-})();
-</script>
-<style>
-@keyframes mzLive{from{opacity:0;transform:translateY(8px) scale(.96)}to{opacity:1;transform:none}}
-html[data-max] .mz-live{margin:8px 20px 0;padding:8px 16px;width:max-content;max-width:90%;border-radius:18px 18px 18px 4px;background:linear-gradient(135deg,rgba(124,92,219,.28),rgba(217,184,102,.18));border:1px solid rgba(217,184,102,.35);color:#f4eccf;font-size:15px;animation:mzLive .45s cubic-bezier(.2,.8,.2,1) both}
-@media (prefers-reduced-motion:reduce){html[data-max] .mz-live{animation:none!important}}
-</style>
+
+
