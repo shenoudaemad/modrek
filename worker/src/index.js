@@ -79,6 +79,27 @@ function sseEvent(obj) {
   return `event: ${obj.type}\ndata: ${JSON.stringify(obj)}\n\n`;
 }
 
+const GEMINI_CHAIN = ['gemini-4-hydrogen', 'gemini-3.8-flash', 'gemini-3.6-flash', 'gemini-3.5-flash-lite', 'gemini-3.1-flash-lite'];
+async function geminiChat(env, msgs, maxTokens, stream) {
+  if (!env.GEMINI_API_KEY) return null;
+  for (const model of [...GEMINI_CHAIN, ...GEMINI_CHAIN.slice(-2)]) {
+    try {
+      const r = await fetch('https://generativelanguage.googleapis.com/v1beta/openai/chat/completions', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + env.GEMINI_API_KEY },
+        body: JSON.stringify({ model, messages: msgs, max_tokens: Math.max(maxTokens, 700), stream: !!stream }),
+        signal: AbortSignal.timeout(stream ? 2500 : 12000),
+      });
+      if (!r.ok) continue;
+      if (stream) return r.body;
+      const j = await r.json();
+      const t = j && j.choices && j.choices[0] && j.choices[0].message && j.choices[0].message.content;
+      if (t) return { response: t, usage: j.usage };
+    } catch {}
+  }
+  return null;
+}
+
 function liveSSE(aiStream, model, clean) {
   const enc = new TextEncoder();
   const dec = new TextDecoder();
@@ -812,6 +833,29 @@ async function handleImage(env, prompt, ib, origin) {
 }
 
 // ── Speech to text (Whisper) ──────────────────────────────────────
+async function geminiStt(env, audio, lang) {
+  if (!env.GEMINI_API_KEY) return null;
+  const mime = audio.startsWith('T2dn') ? 'audio/ogg' : audio.startsWith('UklG') ? 'audio/wav' : audio.startsWith('GkXf') ? 'audio/webm' : audio.startsWith('AAAA') ? 'audio/mp4' : 'audio/webm';
+  for (const model of ['gemini-3.5-flash-lite', 'gemini-3.1-flash-lite']) {
+    try {
+      const r = await fetch('https://generativelanguage.googleapis.com/v1beta/models/' + model + ':generateContent', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-goog-api-key': env.GEMINI_API_KEY },
+        body: JSON.stringify({
+          contents: [{ parts: [{ inline_data: { mime_type: mime, data: audio } }, { text: (lang === 'ar' ? 'Transcribe this Egyptian Arabic speech exactly. ' : 'Transcribe this speech exactly. ') + 'Output only the transcript. If there is no clear speech, output nothing.' }] }],
+          generationConfig: { temperature: 0 },
+        }),
+        signal: AbortSignal.timeout(15000),
+      });
+      if (!r.ok) continue;
+      const j = await r.json();
+      const t = j && j.candidates && j.candidates[0] && j.candidates[0].content && j.candidates[0].content.parts && j.candidates[0].content.parts[0] && j.candidates[0].content.parts[0].text;
+      return String(t || '').trim();
+    } catch {}
+  }
+  return null;
+}
+
 async function handleTranscribe(request, env, origin) {
   const ip = request.headers.get('CF-Connecting-IP') || 'unknown';
   if (rateHit('stt:' + ip, 40)) return jsonError(429, 'تم تجاوز حد الطلبات — انتظر دقيقة ثم أعد المحاولة', origin, 'rate_limit_error');
@@ -834,7 +878,11 @@ async function handleTranscribe(request, env, origin) {
     if (/اشترك|ترجمة|نانسي|subtitles|thanks for watching|amara\.org/i.test(text) && text.length < 60) text = '';
     return jsonOk({ text }, origin);
   } catch (e) {
-    if (/limit|quota|exceed|usage|allocation|neurons/i.test((e && e.message) || '')) return jsonError(429, 'خلص الحد اليومي المجاني — بيتجدد الساعة 00:00 UTC (٢ الفجر بتوقيت القاهرة)', origin, 'daily_limit_error');
+    if (/limit|quota|exceed|usage|allocation|neurons/i.test((e && e.message) || '')) {
+      const t = await geminiStt(env, audio, lang);
+      if (t !== null) return jsonOk({ text: t }, origin);
+      return jsonError(429, 'خلص الحد اليومي المجاني — بيتجدد الساعة 00:00 UTC (٢ الفجر بتوقيت القاهرة)', origin, 'daily_limit_error');
+    }
     return jsonError(500, 'تعذّر التعرف على الصوت', origin);
   }
 }
@@ -858,7 +906,10 @@ export default {
           await env.AI.run(LIGHT_MODEL, { messages: [{ role: 'user', content: 'hi' }], max_tokens: 1 });
           return jsonOk({ ok: true, ai: true }, origin);
         } catch (e) {
-          if (/limit|quota|exceed|usage|allocation|neurons/i.test((e && e.message) || '')) return jsonError(429, 'خلص الحد اليومي المجاني', origin, 'daily_limit_error');
+          if (/limit|quota|exceed|usage|allocation|neurons/i.test((e && e.message) || '')) {
+            if (await geminiChat(env, [{ role: 'user', content: 'hi' }], 5, false)) return jsonOk({ ok: true, ai: true, fallback: true }, origin);
+            return jsonError(429, 'خلص الحد اليومي المجاني', origin, 'daily_limit_error');
+          }
           return jsonOk({ ok: true, ai: false }, origin);
         }
       }
@@ -965,7 +1016,7 @@ export default {
       else msgs.unshift({ role: 'system', content: (extra + memExtra).trim() });
     }
     const model = body.model || 'modrek-ai';
-    const cleanStray = !new RegExp(STRAY_RE.source).test(String(msgs[msgs.length - 1].content || ''));
+    let cleanStray = !new RegExp(STRAY_RE.source).test(String(msgs[msgs.length - 1].content || ''));
 
     let result;
     try {
@@ -973,9 +1024,10 @@ export default {
     } catch (e) {
       const m = (e && e.message) || 'unknown';
       if (/limit|quota|exceed|usage|allocation|neurons/i.test(m)) {
-        return jsonError(429, 'خلص الحد اليومي المجاني — بيتجدد الساعة 00:00 UTC (٢ الفجر بتوقيت القاهرة)', origin, 'daily_limit_error');
-      }
-      return jsonError(500, 'Modrek AI error: ' + m, origin);
+        const g = await geminiChat(env, msgs, maxTokens, wantsStream);
+        if (g) { result = g; cleanStray = false; }
+        else return jsonError(429, 'خلص الحد اليومي المجاني — بيتجدد الساعة 00:00 UTC (٢ الفجر بتوقيت القاهرة)', origin, 'daily_limit_error');
+      } else return jsonError(500, 'Modrek AI error: ' + m, origin);
     }
 
     if (memUid && !(body.system_nomem)) {
