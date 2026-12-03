@@ -83,14 +83,18 @@ function sseEvent(obj) {
 // they are skipped for a while after a 429 and the next model starts at once. Starts are staggered (hedged) so a slow
 // or overloaded model never holds the reply: first stream to answer wins, the rest are cancelled.
 const GEMINI_ORDER = [
-  { m: 'gemini-4-hydrogen', at: 0, strong: true },
-  { m: 'gemma-4-26b-a4b-it', at: 700, peek: true }, // 14,400 req/day free; thinks first, so it only "wins" once visible text arrives
-  { m: 'gemini-3.8-flash', at: 2000, strong: true },
+  // Speed first, quota-aware: Gemma (14,400 req/day) starts at t=0; the ~20/day light models join after 700ms so a slow
+  // Gemma start is covered without burning them on every message. Smarter, slower models start only if nothing has
+  // produced text yet. First stream to show real text wins, the rest are cancelled.
+  { m: 'gemma-4-26b-a4b-it', at: 0, peek: true },
+  { m: 'gemini-3.5-flash-lite', at: 700 },
+  { m: 'gemini-3.1-flash-lite', at: 1000 },
+  { m: 'gemini-3.8-flash', at: 1800, strong: true },
   { m: 'gemini-3.6-flash', at: 2600, strong: true },
-  { m: 'gemini-3.5-flash-lite', at: 3200 },
-  { m: 'gemini-3.1-flash-lite', at: 3800 },
+  { m: 'gemini-4-hydrogen', at: 3400, strong: true },
 ];
 const geminiCool = new Map();
+let cfExhaustedUntil = 0; // per-isolate: after a Cloudflare quota error, skip it for 60s so replies start at once
 // Wait until a stream shows real (non-thought) text, then hand back a stream that replays what was read.
 async function peekVisible(body, ac) {
   const reader = body.getReader();
@@ -164,7 +168,7 @@ async function geminiChatOnce(env, msgs, maxTokens, stream, attempt) {
   let order = GEMINI_ORDER.filter((o) => !(geminiCool.get(o.m) > now));
   if (!order.length) order = GEMINI_ORDER.slice(-2);
   // shift start times so cooled-down models do not leave a gap
-  const step = order.map((o, i) => ({ ...o, at: Math.min(o.at, i * 700) }));
+  const step = order.map((o, i) => ({ ...o, at: Math.min(o.at, i * 300) }));
   const acs = step.map(() => new AbortController());
   const timers = [];
   const started = step.map(() => false);
@@ -1117,10 +1121,12 @@ export default {
 
     let result;
     try {
+      if (Date.now() < cfExhaustedUntil && env.GEMINI_API_KEY) throw new Error('quota exceeded (cached)');
       result = await env.AI.run(aiModel, { messages: msgs, max_tokens: maxTokens, stream: wantsStream });
     } catch (e) {
       const m = (e && e.message) || 'unknown';
       if (/limit|quota|exceed|usage|allocation|neurons/i.test(m)) {
+        if (!/cached/.test(m)) cfExhaustedUntil = Date.now() + 60000;
         const g = await geminiChat(env, msgs, maxTokens, wantsStream);
         if (g) { result = g; cleanStray = false; }
         else return jsonError(429, 'خلص الحد اليومي المجاني — بيتجدد الساعة 00:00 UTC (٢ الفجر بتوقيت القاهرة)', origin, 'daily_limit_error');
