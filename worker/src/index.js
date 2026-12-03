@@ -83,19 +83,22 @@ const GEMINI_CHAIN = ['gemini-4-hydrogen', 'gemini-3.8-flash', 'gemini-3.6-flash
 async function geminiChat(env, msgs, maxTokens, stream) {
   if (!env.GEMINI_API_KEY) return null;
   for (const model of [...GEMINI_CHAIN, ...GEMINI_CHAIN.slice(-2)]) {
+    const ac = new AbortController();
+    const timer = setTimeout(() => ac.abort(), stream ? 3000 : 12000);
     try {
       const r = await fetch('https://generativelanguage.googleapis.com/v1beta/openai/chat/completions', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + env.GEMINI_API_KEY },
         body: JSON.stringify({ model, messages: msgs, max_tokens: Math.max(maxTokens, 700), stream: !!stream }),
-        signal: AbortSignal.timeout(stream ? 2500 : 12000),
+        signal: ac.signal,
       });
+      clearTimeout(timer);
       if (!r.ok) continue;
       if (stream) return r.body;
       const j = await r.json();
       const t = j && j.choices && j.choices[0] && j.choices[0].message && j.choices[0].message.content;
       if (t) return { response: t, usage: j.usage };
-    } catch {}
+    } catch { clearTimeout(timer); }
   }
   return null;
 }
