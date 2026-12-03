@@ -7187,3 +7187,29 @@ function pass(){raf=0;try{blocks();thread()}catch(e){}}
 new MutationObserver(sched).observe(chat,{childList:true,subtree:true});pass();
 })();
 </script>
+
+<style id="mzMotion">
+@media (prefers-reduced-motion:no-preference){
+  @keyframes mzIn{from{opacity:0;transform:translate3d(0,10px,0) scale(.985)}to{opacity:1;transform:none}}
+  @keyframes mzInUser{from{opacity:0;transform:translate3d(14px,6px,0) scale(.97)}to{opacity:1;transform:none}}
+  @keyframes mzPop{0%{transform:scale(.6);opacity:0}70%{transform:scale(1.08)}100%{transform:scale(1);opacity:1}}
+  @keyframes mzDot{0%,80%,100%{transform:translate3d(0,0,0) scale(.7);opacity:.45}40%{transform:translate3d(0,-5px,0) scale(1);opacity:1}}
+  @keyframes mzFloat{0%,100%{transform:translate3d(0,0,0)}50%{transform:translate3d(0,-6px,0)}}
+  .msg-ai{animation:mzIn .38s cubic-bezier(.2,.8,.2,1) both}
+  .msg-user{animation:mzInUser .3s cubic-bezier(.2,.8,.2,1) both}
+  .msg-avatar-small{animation:mzPop .4s cubic-bezier(.3,1.4,.5,1) both}
+  .typing-indicator{animation:mzIn .25s ease-out both}
+  .typing-dot{animation:mzDot 1.2s ease-in-out infinite!important}
+  .typing-dot:nth-child(2){animation-delay:.15s!important}.typing-dot:nth-child(3){animation-delay:.3s!important}
+  .welcome{animation:mzIn .6s cubic-bezier(.2,.8,.2,1) both}
+  .gpt-chip{animation:mzIn .5s cubic-bezier(.2,.8,.2,1) both}
+  .gpt-chip:nth-child(2){animation-delay:.06s}.gpt-chip:nth-child(3){animation-delay:.12s}.gpt-chip:nth-child(4){animation-delay:.18s}.gpt-chip:nth-child(5){animation-delay:.24s}
+  .login-orb{animation:mzFloat 4s ease-in-out infinite}
+  .login-tagline,.login-terms{animation:mzIn .7s .15s cubic-bezier(.2,.8,.2,1) both}
+  .send-btn,.gpt-voice,.gpt-chip,.new-chat-btn,.nav-item,.msg-act-btn,.history-item{transition:transform .16s ease,background-color .16s ease,opacity .16s ease}
+  .send-btn:active,.gpt-voice:active,.gpt-chip:active,.new-chat-btn:active,.nav-item:active,.msg-act-btn:active{transform:scale(.94)}
+  @media (hover:hover){.gpt-chip:hover{transform:translate3d(0,-2px,0)}.nav-item:hover,.history-item:hover{transform:translate3d(-2px,0,0)}}
+  .msg-ai,.msg-user,.typing-dot,.gpt-chip{will-change:transform,opacity}
+}
+@media (prefers-reduced-motion:reduce){.msg-ai,.msg-user,.welcome,.gpt-chip,.login-orb,.typing-dot{animation:none!important}}
+</style>

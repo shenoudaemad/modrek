@@ -8,7 +8,7 @@ const LIGHT_MAX_TOKENS = 300; // requests at or below this use the light model
 const ALLOWED_ORIGINS = new Set(['https://shenoudaemad.github.io', 'https://modrek.pages.dev']);
 const MAX_BODY = 512 * 1024;
 const MAX_OUTPUT_TOKENS = 560; // hard cap: keeps a full answer near ~10s
-const CTX_CHAR_BUDGET = 24000; // smaller prompt = faster prefill (and fits 24k-token window)
+const CTX_CHAR_BUDGET = 12000; // smaller prompt = faster prefill (and fits 24k-token window)
 const CONCISE_HINT = '\n[قواعد الصياغة الإلزامية] 1) اكتب بعربية سليمة وإملاء صحيح، وراجع كل كلمة قبل كتابتها (الهمزات، التاء المربوطة والهاء، الألف المقصورة، الضاد والظاء)، ولا تخلط أي حروف أو كلمات من لغات أخرى (صينية أو روسية أو هندية أو غيرها) داخل النص العربي. لا تضع أي كلمة إنجليزية وسط الجملة العربية، واستخدم المقابل العربي دائماً (مثل: اختبارات وليس Tests)؛ ويُستثنى فقط اسم تقني لا مقابل له. لا تبدأ النقطة بعلامة ترقيم. 2) نظّم كل إجابة في نقاط: سطر تمهيدي قصير واحد، ثم نقاط مختصرة (من 4 إلى 7 نقاط) تغطي الموضوع من زوايا متعددة (التعريف، الأسباب أو الخلفية، المزايا والعيوب، الخطوات العملية، نصائح أو تنبيهات، الخلاصة) بحسب ما يناسب السؤال. كل نقطة تبدأ بـ "- " وتكون جملة أو جملتين على الأكثر. 3) التزم بالإيجاز: لا تتجاوز 200 كلمة، وأنهِ كل نقطة بشكل كامل ولا تترك جملة ناقصة. 4) إن طُلب كود فأعطِ الكود داخل code block مع نقاط شرح قصيرة. 5) ممنوع منعاً باتاً ذكر أسماء أي مصادر في إجابتك (جرائد، مواقع، قنوات، منصات، أدوات بيانات)، واستخدم المعلومات بشكل طبيعي دون إسناد. 6) الدقة أهم من الإجابة: اذكر فقط الوقائع الموجودة في البيانات الحية المرفقة أو التي أنت متأكد منها تماماً، وإن لم تكن متأكداً فقل صراحة ذلك ولا تخمّن ولا تخترع أرقاماً أو أسماء أو تفاصيل.';
 // Stray foreign-script characters (CJK, Cyrillic, Thai, Devanagari, etc.) that small models sometimes leak into Arabic text.
 const STRAY_RE = /[\u00C0-\u024F\u1E00-\u1EFF\u0400-\u052F\u0590-\u05FF\u0900-\u0DFF\u0E00-\u0EFF\u1100-\u11FF\u3040-\u30FF\u3400-\u4DBF\u4E00-\u9FFF\uAC00-\uD7AF\uFF66-\uFF9F]/g;
@@ -94,6 +94,9 @@ const GEMINI_ORDER = [
   { m: 'gemini-4-hydrogen', at: 3400, strong: true },
 ];
 const geminiCool = new Map();
+const geminiHealth = new Map();
+let lastGem = { model: '', ms: 0 };
+let lastAttempt = 0;
 let cfExhaustedUntil = 0; // per-isolate: after a Cloudflare quota error, skip it for 60s so replies start at once
 // Wait until a stream shows real (non-thought) text, then hand back a stream that replays what was read.
 async function peekVisible(body, ac) {
@@ -139,12 +142,19 @@ async function geminiOnce(env, model, msgs, maxTokens, stream, ac, ms, strong, p
       body: JSON.stringify({ model, messages: msgs, max_tokens: Math.max(maxTokens, 700), stream: !!stream, ...(effort ? { reasoning_effort: effort } : {}) }),
       signal: ac.signal,
     });
-    let r = await mk(strong ? 'minimal' : null);
-    if (r.status === 400 && strong) r = await mk(null);
+    // no/minimal thinking for every model: first visible token matters more than reasoning depth here
+    let r = await mk(strong ? 'minimal' : 'none');
+    if (r.status === 400) r = await mk(strong ? null : 'minimal');
+    if (r.status === 400) r = await mk(null);
     clearTimeout(timer);
-    if (r.status === 429) geminiCool.set(model, Date.now() + 5 * 60000);
+    if (r.status === 429) {
+      // health tracking: 429 twice within 10 min means the daily quota is gone, so skip the model for an hour
+      const h = geminiHealth.get(model) || { n: 0, t: 0 };
+      h.n = Date.now() - h.t < 600000 ? h.n + 1 : 1; h.t = Date.now(); geminiHealth.set(model, h);
+      geminiCool.set(model, Date.now() + (h.n >= 2 ? 60 : 5) * 60000);
+    }
     if (!r.ok) throw new Error('http ' + r.status);
-    if (stream) { if (peek) { const t2 = setTimeout(() => ac.abort(), 9000); try { return await peekVisible(r.body, ac); } finally { clearTimeout(t2); } } return r.body; }
+    if (stream) { if (peek) { const t2 = setTimeout(() => ac.abort(), 2200); try { return await peekVisible(r.body, ac); } finally { clearTimeout(t2); } } return r.body; }
     const j = await r.json();
     const t = j && j.choices && j.choices[0] && j.choices[0].message && j.choices[0].message.content;
     if (!t) throw new Error('empty');
@@ -158,12 +168,12 @@ async function geminiChat(env, msgs, maxTokens, stream) {
   for (let attempt = 0; attempt < 3; attempt++) {
     if (attempt > 0) { geminiCool.clear(); await new Promise((r) => setTimeout(r, 500 * attempt)); }
     const g = await geminiChatOnce(env, msgs, maxTokens, stream, attempt);
-    if (g) return g;
+    if (g) { lastAttempt = attempt + 1; return g; }
   }
   return null;
 }
 async function geminiChatOnce(env, msgs, maxTokens, stream, attempt) {
-  const ms = stream ? 6000 + attempt * 2000 : 12000;
+  const ms = stream ? 2000 + attempt * 2500 : 12000;
   const now = Date.now();
   let order = GEMINI_ORDER.filter((o) => !(geminiCool.get(o.m) > now));
   if (!order.length) order = GEMINI_ORDER.slice(-2);
@@ -182,8 +192,9 @@ async function geminiChatOnce(env, msgs, maxTokens, stream, attempt) {
   const start = (k) => {
     if (started[k]) return;
     started[k] = true;
+    const t0 = Date.now();
     geminiOnce(env, step[k].m, msgs, maxTokens, stream, acs[k], ms, step[k].strong, step[k].peek).then(
-      (v) => settle({ v, i: k }),
+      (v) => { lastGem = { model: step[k].m, ms: Date.now() - t0 }; settle({ v, i: k }); },
       () => { failed++; if (failed >= step.length) settle(null); else startNext(); }, // fast retry: next model starts at once
     );
   };
@@ -1121,12 +1132,12 @@ export default {
 
     let result;
     try {
-      if (Date.now() < cfExhaustedUntil && env.GEMINI_API_KEY) throw new Error('quota exceeded (cached)');
+      if (env.GEMINI_API_KEY && (Date.now() < cfExhaustedUntil || (await env.NEWS.get('cf_exhausted').catch(() => null)))) throw new Error('quota exceeded (cached)');
       result = await env.AI.run(aiModel, { messages: msgs, max_tokens: maxTokens, stream: wantsStream });
     } catch (e) {
       const m = (e && e.message) || 'unknown';
       if (/limit|quota|exceed|usage|allocation|neurons/i.test(m)) {
-        if (!/cached/.test(m)) cfExhaustedUntil = Date.now() + 60000;
+        if (!/cached/.test(m)) { cfExhaustedUntil = Date.now() + 60000; ctx.waitUntil(env.NEWS.put('cf_exhausted', '1', { expirationTtl: 60 }).catch(() => {})); }
         const g = await geminiChat(env, msgs, maxTokens, wantsStream);
         if (g) { result = g; cleanStray = false; }
         else return jsonError(429, 'خلص الحد اليومي المجاني — بيتجدد الساعة 00:00 UTC (٢ الفجر بتوقيت القاهرة)', origin, 'daily_limit_error');
@@ -1140,6 +1151,7 @@ export default {
     if (wantsStream) {
       return new Response(liveSSE(result, model, cleanStray), {
         headers: {
+          'X-Modrek-Model': lastGem.model || 'cloudflare', 'X-Modrek-First-Ms': String(lastGem.ms), 'X-Modrek-Attempt': String(lastAttempt),
           'Content-Type': 'text/event-stream; charset=utf-8',
           'Cache-Control': 'no-cache, no-transform',
           'X-Accel-Buffering': 'no',
