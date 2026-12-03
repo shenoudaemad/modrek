@@ -1,3 +1,5 @@
+import { handleConnectStart, handleConnectCallback, handleConnectionsList, handleDisconnect, listProviders } from './connect.js';
+import { toolCatalog, execTool, handleActionDecision } from './agent.js';
 // modrek-ai: Modrek AI server. Chat and image generation, no API keys needed.
 
 // Speed-tuned: fast model for chat, a smaller one for light calls (titles, short helpers).
@@ -1009,6 +1011,70 @@ async function handleTranscribe(request, env, origin) {
   }
 }
 
+
+// ── Agent mode (Modrek Max with connected accounts) ──
+const AGENT_RE = /(بريد|ايميل|إيميل|جيميل|gmail|mail|رسالة|ميعاد|موعد|اجتماع|تقويم|calendar|درايف|drive|ملف|github|جيت|repo|issue|ابعت|ارسل|أرسل|افتح|اعمل لي|اعملي|دوّر في)/i;
+function agentSystem(cat) {
+  const list = cat.map((t) => `- ${t.name}(${Object.keys(t.params).join(', ')}): ${t.desc}`).join('\n');
+  return '\n[وضع التنفيذ] عندك أدوات على حسابات المستخدم المربوطة:\n' + list +
+    '\nلاستدعاء أداة اكتب سطراً واحداً فقط بصيغة JSON بدون أي كلام آخر: {"tool":"الاسم","args":{...}}. بعد النتيجة أجب المستخدم بالعامية المصرية باختصار. ' +
+    'أدوات الإرسال والتعديل لا تُنفَّذ فوراً: تظهر للمستخدم بطاقة تأكيد، فقل له إنها تنتظر تأكيده. لا تخترع نتائج، ولا تستدعِ أداة غير مذكورة. استدعِ أداة واحدة في كل خطوة.';
+}
+function parseToolCall(t) {
+  const m = String(t || '').match(/\{[\s\S]*"tool"[\s\S]*\}/);
+  if (!m) return null;
+  try { const j = JSON.parse(m[0]); return j && typeof j.tool === 'string' ? j : null; } catch { return null; }
+}
+async function llmOnce(env, msgs, maxTokens) {
+  try {
+    if (env.GEMINI_API_KEY && (Date.now() < cfExhaustedUntil)) throw new Error('quota exceeded (cached)');
+    const r = await env.AI.run(MODEL, { messages: msgs, max_tokens: maxTokens });
+    return (r && r.response) || '';
+  } catch (e) {
+    const g = await geminiChat(env, msgs, maxTokens, false);
+    return (g && g.response) || '';
+  }
+}
+async function runAgent(env, uid, msgs, cat) {
+  const work = msgs.map((m) => ({ ...m }));
+  const sys = work.find((m) => m.role === 'system');
+  if (sys) sys.content += agentSystem(cat); else work.unshift({ role: 'system', content: agentSystem(cat) });
+  const cards = [];
+  for (let step = 0; step < 3; step++) {
+    const out = (await llmOnce(env, work, 600)).replace(/<think>[\s\S]*?(<\/think>|$)/g, '').trim();
+    const call = parseToolCall(out);
+    if (!call || !cat.find((t) => t.name === call.tool)) {
+      return out + cards.map((c) => `\n\n[[modrek-confirm:${c.id}|${c.summary.replace(/\|/g, '/').replace(/\]\]/g, '')}]]`).join('');
+    }
+    const r = await execTool(env, uid, call.tool, call.args);
+    work.push({ role: 'assistant', content: JSON.stringify(call) });
+    if (r.pending) {
+      cards.push(r.pending);
+      work.push({ role: 'user', content: '[نتيجة الأداة] تم تجهيز الإجراء وهو ينتظر تأكيد المستخدم. أخبره بذلك باختصار ولا تستدعِ أداة أخرى.' });
+    } else {
+      work.push({ role: 'user', content: '[نتيجة الأداة] ' + JSON.stringify(r).slice(0, 3500) });
+    }
+  }
+  return 'ما قدرتش أكمل الطلب في خطوات قليلة. جرّب تقسّمه.' + cards.map((c) => `\n\n[[modrek-confirm:${c.id}|${c.summary}]]`).join('');
+}
+function textSSE(text, model) {
+  const enc = new TextEncoder();
+  const ev = (o) => enc.encode(sseEvent(o));
+  return new ReadableStream({
+    start(c) {
+      c.enqueue(ev({ type: 'message_start', message: { id: 'msg_modrek', type: 'message', role: 'assistant', model, content: [], stop_reason: null, usage: { input_tokens: 0, output_tokens: 0 } } }));
+      c.enqueue(ev({ type: 'content_block_start', index: 0, content_block: { type: 'text', text: '' } }));
+      c.enqueue(ev({ type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text } }));
+      c.enqueue(ev({ type: 'content_block_stop', index: 0 }));
+      c.enqueue(ev({ type: 'message_delta', delta: { stop_reason: 'end_turn', stop_sequence: null }, usage: { output_tokens: 0 } }));
+      c.enqueue(ev({ type: 'message_stop' }));
+      c.close();
+    },
+  });
+}
+
+const AUTHDEPS = { requireAuth, signSession, verifySession, jsonOk, jsonError };
+
 export default {
   async scheduled(event, env, ctx) {
     ctx.waitUntil(refreshDigest(env));
@@ -1040,6 +1106,9 @@ export default {
         if (a.error) return a.error;
         return jsonOk({ user: { name: a.user.name, email: a.user.email, picture: a.user.picture } }, origin);
       }
+      if (u.pathname === '/connections') return handleConnectionsList(request, env, origin, AUTHDEPS);
+      if (u.pathname === '/connect/google/callback') return handleConnectCallback(request, env, 'google', AUTHDEPS);
+      if (u.pathname === '/connect/github/callback') return handleConnectCallback(request, env, 'github', AUTHDEPS);
       if (u.pathname === '/sync/data') return handleSyncGet(request, env, origin);
       if (u.pathname === '/memory') return handleMemory(request, env, origin, '/memory');
       if (u.pathname === '/facts-status' && env.NEWS) {
@@ -1076,6 +1145,10 @@ export default {
 
     const reqUrl = new URL(request.url);
     if (reqUrl.pathname === '/auth/google') return handleAuthGoogle(request, env, origin);
+    if (reqUrl.pathname === '/connect/google/start') return handleConnectStart(request, env, origin, 'google', AUTHDEPS);
+    if (reqUrl.pathname === '/connect/github/start') return handleConnectStart(request, env, origin, 'github', AUTHDEPS);
+    if (reqUrl.pathname === '/connections/disconnect') return handleDisconnect(request, env, origin, AUTHDEPS);
+    { const am = reqUrl.pathname.match(/^\/agent\/actions\/([\w-]+)\/(confirm|cancel)$/); if (am) return handleActionDecision(request, env, origin, AUTHDEPS, am[1], am[2] === 'confirm'); }
     if (reqUrl.pathname === '/memory' || reqUrl.pathname.startsWith('/memory/')) return handleMemory(request, env, origin, reqUrl.pathname);
     if (reqUrl.pathname === '/account/delete') return handleAccountDelete(request, env, origin);
     if (reqUrl.pathname === '/v1/images') {
@@ -1138,6 +1211,18 @@ export default {
       else msgs.unshift({ role: 'system', content: (extra + memExtra).trim() });
     }
     const model = body.model || 'modrek-ai';
+    if (body.agent === true) {
+      const au = await authOptional(request, env);
+      const lastU = String(msgs[msgs.length - 1].content || '');
+      if (au && AGENT_RE.test(lastU)) {
+        const cat = toolCatalog(await listProviders(env, au));
+        if (cat.length) {
+          const text = await runAgent(env, au, msgs, cat);
+          if (wantsStream) return new Response(textSSE(text, model), { headers: { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-cache, no-transform', ...corsHeaders(origin) } });
+          return new Response(JSON.stringify({ id: 'msg_modrek', type: 'message', role: 'assistant', model, content: [{ type: 'text', text }], stop_reason: 'end_turn', stop_sequence: null, usage: { input_tokens: 0, output_tokens: 0 } }), { headers: { 'Content-Type': 'application/json', ...corsHeaders(origin) } });
+        }
+      }
+    }
     let cleanStray = !new RegExp(STRAY_RE.source).test(String(msgs[msgs.length - 1].content || ''));
 
     let result;
