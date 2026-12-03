@@ -149,7 +149,17 @@ async function geminiOnce(env, model, msgs, maxTokens, stream, ac, ms, strong, p
 }
 async function geminiChat(env, msgs, maxTokens, stream) {
   if (!env.GEMINI_API_KEY) return null;
-  const ms = stream ? 3500 : 12000;
+  // Free-tier models fail intermittently (429/503/slow first byte). Try the whole chain up to 3 times, ignoring
+  // cooldowns on retries, so a transient failure never shows the user a false "daily limit" message.
+  for (let attempt = 0; attempt < 3; attempt++) {
+    if (attempt > 0) { geminiCool.clear(); await new Promise((r) => setTimeout(r, 500 * attempt)); }
+    const g = await geminiChatOnce(env, msgs, maxTokens, stream, attempt);
+    if (g) return g;
+  }
+  return null;
+}
+async function geminiChatOnce(env, msgs, maxTokens, stream, attempt) {
+  const ms = stream ? 6000 + attempt * 2000 : 12000;
   const now = Date.now();
   let order = GEMINI_ORDER.filter((o) => !(geminiCool.get(o.m) > now));
   if (!order.length) order = GEMINI_ORDER.slice(-2);
