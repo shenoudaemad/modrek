@@ -13,6 +13,7 @@ const GOOGLE_SCOPES = [
 ].join(' ');
 const GITHUB_SCOPE = 'repo read:user';
 
+import { PROVIDERS, providerEnabled } from './providers.js';
 const APP_HOME = 'https://modrek.pages.dev';
 
 // ── crypto ──
@@ -124,6 +125,9 @@ export async function handleConnectStart(request, env, origin, provider, deps) {
       '&redirect_uri=' + encodeURIComponent(cbUrl(request, 'github')) +
       '&scope=' + encodeURIComponent(GITHUB_SCOPE) +
       '&state=' + encodeURIComponent(state);
+  } else if (PROVIDERS[provider]) {
+    if (!providerEnabled(env, provider)) return deps.jsonError(503, 'ربط ' + PROVIDERS[provider].name + ' غير مفعّل بعد', origin, 'config_error');
+    url = PROVIDERS[provider].authUrl(env, state, cbUrl(request, provider));
   } else {
     return deps.jsonError(404, 'مزوّد غير معروف', origin, 'invalid_request_error');
   }
@@ -215,6 +219,21 @@ export async function handleConnectCallback(request, env, provider, deps) {
         .run();
       return donePage('github', true, 'GitHub');
     }
+    if (PROVIDERS[provider]) {
+      const P = PROVIDERS[provider];
+      const r = await P.exchange(env, code, cbUrl(request, provider));
+      if (!r) return donePage(provider, false, P.name);
+      const prev = await env.DB.prepare('SELECT refresh_enc FROM connections WHERE user_id = ? AND provider = ?').bind(uid, provider).first();
+      const refresh = r.refresh ? await encText(env, r.refresh) : (prev && prev.refresh_enc) || null;
+      await env.DB.prepare(
+        `INSERT INTO connections (id, user_id, provider, account_label, scopes, access_enc, refresh_enc, access_expires_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))
+         ON CONFLICT(user_id, provider) DO UPDATE SET account_label=excluded.account_label, scopes=excluded.scopes,
+           access_enc=excluded.access_enc, refresh_enc=COALESCE(excluded.refresh_enc, connections.refresh_enc),
+           access_expires_at=excluded.access_expires_at, updated_at=datetime('now')`
+      ).bind(crypto.randomUUID(), uid, provider, String(r.label || P.name), String(r.scope || ''), await encText(env, r.access), refresh, r.expires_in ? Date.now() + Number(r.expires_in) * 1000 : null).run();
+      return donePage(provider, true, P.name);
+    }
   } catch (e) {
     return donePage(provider, false, provider);
   }
@@ -229,7 +248,7 @@ export async function handleConnectionsList(request, env, origin, deps) {
   const r = await env.DB.prepare('SELECT provider, account_label, scopes, created_at FROM connections WHERE user_id = ? ORDER BY created_at').bind(a.user.id).all();
   const canGoogle = !!env.GOOGLE_OAUTH_CLIENT_ID;
   const canGithub = !!env.GITHUB_OAUTH_CLIENT_ID;
-  return deps.jsonOk({ connections: r.results || [], available: { google: canGoogle, github: canGithub } }, origin);
+  return deps.jsonOk({ connections: r.results || [], available: Object.assign({ google: canGoogle, github: canGithub }, Object.fromEntries(Object.keys(PROVIDERS).map((k) => [k, providerEnabled(env, k)]))), names: Object.fromEntries(Object.entries(PROVIDERS).map(([k, v]) => [k, v.name])) }, origin);
 }
 
 export async function handleDisconnect(request, env, origin, deps) {
@@ -238,7 +257,7 @@ export async function handleDisconnect(request, env, origin, deps) {
   let b;
   try { b = await request.json(); } catch { return deps.jsonError(400, 'Invalid JSON', origin, 'invalid_request_error'); }
   const provider = String((b && b.provider) || '');
-  if (!['google', 'github'].includes(provider)) return deps.jsonError(400, 'مزوّد غير معروف', origin, 'invalid_request_error');
+  if (!['google', 'github'].concat(Object.keys(PROVIDERS)).includes(provider)) return deps.jsonError(400, 'مزوّد غير معروف', origin, 'invalid_request_error');
   await ensureConnSchema(env);
   const row = await env.DB.prepare('SELECT access_enc, refresh_enc FROM connections WHERE user_id = ? AND provider = ?').bind(a.user.id, provider).first();
   if (row) {
@@ -265,6 +284,17 @@ export async function getAccessToken(env, uid, provider) {
   const row = await env.DB.prepare('SELECT * FROM connections WHERE user_id = ? AND provider = ?').bind(uid, provider).first();
   if (!row) return null;
   if (provider === 'github') return decText(env, row.access_enc);
+  if (PROVIDERS[provider]) {
+    if (!row.access_expires_at || Number(row.access_expires_at) > Date.now() + 60000) return decText(env, row.access_enc);
+    const P = PROVIDERS[provider];
+    const rt = P.refresh ? await decText(env, row.refresh_enc) : null;
+    if (!rt) return null; // expired and no refresh: user must reconnect
+    const n = await P.refresh(env, rt);
+    if (!n) return null;
+    await env.DB.prepare("UPDATE connections SET access_enc = ?, refresh_enc = COALESCE(?, refresh_enc), access_expires_at = ?, updated_at = datetime('now') WHERE user_id = ? AND provider = ?")
+      .bind(await encText(env, n.access), n.refresh ? await encText(env, n.refresh) : null, n.expires_in ? Date.now() + Number(n.expires_in) * 1000 : null, uid, provider).run();
+    return n.access;
+  }
   // google: refresh when expired
   if (row.access_enc && Number(row.access_expires_at || 0) > Date.now() + 60000) return decText(env, row.access_enc);
   const refresh = await decText(env, row.refresh_enc);

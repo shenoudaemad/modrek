@@ -1013,7 +1013,7 @@ async function handleTranscribe(request, env, origin) {
 
 
 // ── Agent mode (Modrek Max with connected accounts) ──
-const AGENT_RE = /(بريد|ايميل|إيميل|جيميل|gmail|mail|رسالة|ميعاد|موعد|اجتماع|تقويم|calendar|درايف|drive|ملف|github|جيت|repo|issue|ابعت|ارسل|أرسل|افتح|اعمل لي|اعملي|دوّر في)/i;
+const AGENT_RE = /(بريد|ايميل|إيميل|جيميل|gmail|mail|رسالة|ميعاد|موعد|اجتماع|تقويم|calendar|درايف|drive|ملف|github|جيت|repo|issue|notion|نوشن|slack|سلاك|dropbox|دروب|spotify|سبوتيفاي|linkedin|لينكد|فيسبوك|facebook|انستجرام|إنستجرام|instagram|بوست|ابعت|ارسل|أرسل|افتح|اعمل لي|اعملي|دوّر في)/i;
 function agentSystem(cat) {
   const list = cat.map((t) => `- ${t.name}(${Object.keys(t.params).join(', ')}): ${t.desc}`).join('\n');
   return '\n[وضع التنفيذ] عندك أدوات على حسابات المستخدم المربوطة:\n' + list +
@@ -1109,6 +1109,7 @@ export default {
       if (u.pathname === '/connections') return handleConnectionsList(request, env, origin, AUTHDEPS);
       if (u.pathname === '/connect/google/callback') return handleConnectCallback(request, env, 'google', AUTHDEPS);
       if (u.pathname === '/connect/github/callback') return handleConnectCallback(request, env, 'github', AUTHDEPS);
+      { const m = u.pathname.match(/^\/connect\/([a-z]+)\/callback$/); if (m) return handleConnectCallback(request, env, m[1], AUTHDEPS); }
       if (u.pathname === '/sync/data') return handleSyncGet(request, env, origin);
       if (u.pathname === '/memory') return handleMemory(request, env, origin, '/memory');
       if (u.pathname === '/facts-status' && env.NEWS) {
@@ -1147,6 +1148,7 @@ export default {
     if (reqUrl.pathname === '/auth/google') return handleAuthGoogle(request, env, origin);
     if (reqUrl.pathname === '/connect/google/start') return handleConnectStart(request, env, origin, 'google', AUTHDEPS);
     if (reqUrl.pathname === '/connect/github/start') return handleConnectStart(request, env, origin, 'github', AUTHDEPS);
+    { const m = reqUrl.pathname.match(/^\/connect\/([a-z]+)\/start$/); if (m) return handleConnectStart(request, env, origin, m[1], AUTHDEPS); }
     if (reqUrl.pathname === '/connections/disconnect') return handleDisconnect(request, env, origin, AUTHDEPS);
     { const am = reqUrl.pathname.match(/^\/agent\/actions\/([\w-]+)\/(confirm|cancel)$/); if (am) return handleActionDecision(request, env, origin, AUTHDEPS, am[1], am[2] === 'confirm'); }
     if (reqUrl.pathname === '/memory' || reqUrl.pathname.startsWith('/memory/')) return handleMemory(request, env, origin, reqUrl.pathname);
