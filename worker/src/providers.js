@@ -24,11 +24,11 @@ export const PROVIDERS = {
   },
   slack: {
     name: 'Slack', idKey: 'SLACK_OAUTH_CLIENT_ID', secKey: 'SLACK_OAUTH_CLIENT_SECRET',
-    authUrl: (e, st, cb) => 'https://slack.com/oauth/v2/authorize?client_id=' + encodeURIComponent(e.SLACK_OAUTH_CLIENT_ID) + '&scope=' + encodeURIComponent('channels:read,channels:history,chat:write,chat:write.public,users:read') + '&redirect_uri=' + encodeURIComponent(cb) + '&state=' + encodeURIComponent(st),
+    authUrl: (e, st, cb) => 'https://slack.com/oauth/v2/authorize?client_id=' + encodeURIComponent(e.SLACK_OAUTH_CLIENT_ID) + '&user_scope=' + encodeURIComponent('channels:read,channels:history,chat:write,users:read,groups:read,im:read') + '&redirect_uri=' + encodeURIComponent(cb) + '&state=' + encodeURIComponent(st),
     async exchange(e, code, cb) {
       const { j } = await jpost('https://slack.com/api/oauth.v2.access', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: form({ code, client_id: e.SLACK_OAUTH_CLIENT_ID, client_secret: e.SLACK_OAUTH_CLIENT_SECRET, redirect_uri: cb }) });
-      if (!j.ok || !j.access_token) return null;
-      return { access: j.access_token, label: (j.team && j.team.name) || 'Slack', scope: j.scope };
+      const tok = j.authed_user && j.authed_user.access_token; if (!j.ok || !tok) return null;
+      return { access: tok, label: (j.team && j.team.name) || 'Slack', scope: j.authed_user.scope };
     },
   },
   dropbox: {
