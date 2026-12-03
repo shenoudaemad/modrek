@@ -79,26 +79,43 @@ function sseEvent(obj) {
   return `event: ${obj.type}\ndata: ${JSON.stringify(obj)}\n\n`;
 }
 
-const GEMINI_CHAIN = ['gemini-4-hydrogen', 'gemini-3.8-flash', 'gemini-3.6-flash', 'gemini-3.5-flash-lite', 'gemini-3.1-flash-lite'];
+// Gemini free-tier fallback. Lite models first (first token ~0.5s); the bigger models 429/503 on the free tier, so they are last resort.
+const GEMINI_RACE = ['gemini-3.5-flash-lite', 'gemini-3.1-flash-lite'];
+const GEMINI_SLOW = ['gemini-3.8-flash', 'gemini-4-hydrogen', 'gemini-3.6-flash'];
+async function geminiOnce(env, model, msgs, maxTokens, stream, ac, ms) {
+  const timer = setTimeout(() => ac.abort(), ms);
+  try {
+    const r = await fetch('https://generativelanguage.googleapis.com/v1beta/openai/chat/completions', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + env.GEMINI_API_KEY },
+      body: JSON.stringify({ model, messages: msgs, max_tokens: Math.max(maxTokens, 700), stream: !!stream }),
+      signal: ac.signal,
+    });
+    clearTimeout(timer);
+    if (!r.ok) throw new Error('http ' + r.status);
+    if (stream) return r.body;
+    const j = await r.json();
+    const t = j && j.choices && j.choices[0] && j.choices[0].message && j.choices[0].message.content;
+    if (!t) throw new Error('empty');
+    return { response: t, usage: j.usage };
+  } catch (e) { clearTimeout(timer); throw e; }
+}
 async function geminiChat(env, msgs, maxTokens, stream) {
   if (!env.GEMINI_API_KEY) return null;
-  for (const model of [...GEMINI_CHAIN, ...GEMINI_CHAIN.slice(-2)]) {
-    const ac = new AbortController();
-    const timer = setTimeout(() => ac.abort(), stream ? 3000 : 12000);
-    try {
-      const r = await fetch('https://generativelanguage.googleapis.com/v1beta/openai/chat/completions', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + env.GEMINI_API_KEY },
-        body: JSON.stringify({ model, messages: msgs, max_tokens: Math.max(maxTokens, 700), stream: !!stream }),
-        signal: ac.signal,
-      });
-      clearTimeout(timer);
-      if (!r.ok) continue;
-      if (stream) return r.body;
-      const j = await r.json();
-      const t = j && j.choices && j.choices[0] && j.choices[0].message && j.choices[0].message.content;
-      if (t) return { response: t, usage: j.usage };
-    } catch { clearTimeout(timer); }
+  const ms = stream ? 3000 : 12000;
+  // hedged race: start the best lite model now; start the second after 700ms (or at once if the first fails)
+  const acs = GEMINI_RACE.map(() => new AbortController());
+  const runs = GEMINI_RACE.map((m, i) => new Promise((res, rej) => {
+    const go = () => { if (acs[i].signal.aborted) return rej(new Error('cancelled')); geminiOnce(env, m, msgs, maxTokens, stream, acs[i], ms).then((v) => res({ v, i }), rej); };
+    if (i === 0) go(); else setTimeout(go, 700);
+  }));
+  try {
+    const w = await Promise.any(runs);
+    acs.forEach((a, k) => { if (k !== w.i) a.abort(); });
+    return w.v;
+  } catch {}
+  for (const model of GEMINI_SLOW) {
+    try { return await geminiOnce(env, model, msgs, maxTokens, stream, new AbortController(), ms); } catch {}
   }
   return null;
 }
