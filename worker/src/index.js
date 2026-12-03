@@ -646,11 +646,104 @@ async function handleAccountDelete(request, env, origin) {
   if (rateHit('del:' + ip, 10)) return jsonError(429, 'تم تجاوز حد الطلبات — انتظر دقيقة ثم أعد المحاولة', origin, 'rate_limit_error');
   const a = await requireAuth(request, env, origin);
   if (a.error) return a.error;
+  await ensureMemSchema(env);
   await env.DB.batch([
     env.DB.prepare('DELETE FROM user_data WHERE user_id = ?').bind(a.user.id),
+    env.DB.prepare('DELETE FROM user_memory WHERE user_id = ?').bind(a.user.id),
     env.DB.prepare('DELETE FROM users WHERE id = ?').bind(a.user.id),
   ]);
   return jsonOk({ ok: true }, origin);
+}
+
+
+// ── Per-user memory ───────────────────────────────────────────────
+const MEM_MAX_FACTS = 60, MEM_MAX_LEN = 200;
+let memSchemaOk = false;
+async function ensureMemSchema(env) {
+  if (memSchemaOk) return;
+  await env.DB.prepare('CREATE TABLE IF NOT EXISTS user_memory (id TEXT PRIMARY KEY, user_id TEXT NOT NULL, fact TEXT NOT NULL, source TEXT NOT NULL DEFAULT \'auto\', created_at TEXT NOT NULL DEFAULT (datetime(\'now\')))').run();
+  await env.DB.prepare('CREATE INDEX IF NOT EXISTS idx_user_memory_user ON user_memory(user_id)').run();
+  memSchemaOk = true;
+}
+function normFact(t) { return String(t || '').replace(/[\u064B-\u0652\u0640]/g, '').replace(/[^\p{L}\p{N} ]/gu, ' ').replace(/\s+/g, ' ').trim().toLowerCase(); }
+function cleanFact(t) { return String(t || '').replace(/[\r\n]+/g, ' ').replace(/\s+/g, ' ').replace(/^[-•*\d.\s]+/, '').trim().slice(0, MEM_MAX_LEN); }
+async function memList(env, uid) {
+  await ensureMemSchema(env);
+  const r = await env.DB.prepare('SELECT id, fact, source, created_at FROM user_memory WHERE user_id = ? ORDER BY created_at DESC, rowid DESC').bind(uid).all();
+  return (r && r.results) || [];
+}
+async function memAdd(env, uid, facts, source) {
+  await ensureMemSchema(env);
+  const cur = await memList(env, uid);
+  const seen = new Set(cur.map((f) => normFact(f.fact)));
+  let count = cur.length, added = 0;
+  for (const raw of facts) {
+    const f = cleanFact(raw);
+    const n = normFact(f);
+    if (f.length < 4 || !n || seen.has(n)) continue;
+    if (count >= MEM_MAX_FACTS) break;
+    seen.add(n);
+    await env.DB.prepare('INSERT INTO user_memory (id, user_id, fact, source) VALUES (?, ?, ?, ?)').bind(crypto.randomUUID(), uid, f, source).run();
+    count++; added++;
+  }
+  return added;
+}
+function memPrompt(facts) {
+  if (!facts.length) return '';
+  return '\n[ذاكرة المستخدم — معلومات تعرفها عنه من محادثات سابقة. استخدمها بشكل طبيعي عندما تفيد الإجابة، ولا تذكرها حرفياً ولا تقل إن لديك ذاكرة إلا إذا سأل. لا تفترض شيئاً غير مكتوب هنا.]\n' + facts.slice(0, 40).map((f) => '- ' + f.fact).join('\n');
+}
+const PERSONAL_RE = /(اسمي|أنا |انا |عندي|عمري|ساكن|بسكن|عايش|بشتغل|شغلي|وظيفتي|بدرس|دراستي|جامعتي|بحب|بكره|مش بحب|بفضل|هوايت|مهتم|اهتمام|بتعلم|بذاكر|مشروعي|عايز أبقى|نفسي|اسم |my name|i am |i'm |i work|i live|i like|i love|i study)/i;
+async function extractMemory(env, uid, userText) {
+  const text = String(userText || '').slice(0, 800);
+  if (text.length < 12 || !PERSONAL_RE.test(text)) return 0;
+  const r = await env.AI.run(LIGHT_MODEL, {
+    messages: [
+      { role: 'system', content: 'أنت تستخرج معلومات شخصية دائمة من رسالة مستخدم لتتذكرها لاحقاً (الاسم، العمر، المدينة، الشغل أو الدراسة، الاهتمامات والتفضيلات، مشاريعه، أهدافه). اكتب كل معلومة في سطر واحد بالعربية بصيغة "المستخدم ..." وبأقصى 15 كلمة. لا تستخرج أسئلة ولا معلومات عامة ولا أشياء مؤقتة ولا بيانات حساسة (كلمات سر، أرقام بطاقات، أرقام هاتف، صحة). إن لم توجد معلومة شخصية دائمة اكتب فقط: لا شيء' },
+      { role: 'user', content: text },
+    ],
+    max_tokens: 120,
+  });
+  const out = String((r && r.response) || '');
+  if (/لا شيء/.test(out) && out.length < 20) return 0;
+  const facts = out.split('\n').map(cleanFact).filter((l) => l.startsWith('المستخدم') && l.length <= MEM_MAX_LEN && !/\d{9,}|password|كلمة (السر|المرور)/i.test(l)).slice(0, 4);
+  return facts.length ? memAdd(env, uid, facts, 'auto') : 0;
+}
+async function authOptional(request, env) {
+  try {
+    if (!env.DB || !env.SESSION_SECRET) return null;
+    const m = (request.headers.get('Authorization') || '').match(/^Bearer (.+)$/);
+    if (!m) return null;
+    const payload = await verifySession(m[1], env.SESSION_SECRET);
+    if (!payload) return null;
+    const u = await env.DB.prepare('SELECT id FROM users WHERE id = ?').bind(payload.uid).first();
+    return u ? u.id : null;
+  } catch { return null; }
+}
+async function handleMemory(request, env, origin, path) {
+  const a = await requireAuth(request, env, origin);
+  if (a.error) return a.error;
+  const uid = a.user.id;
+  const m = request.method;
+  if (m === 'GET' && path === '/memory') return jsonOk({ facts: await memList(env, uid), max: MEM_MAX_FACTS }, origin);
+  if (m === 'POST' && path === '/memory') {
+    let b; try { b = await request.json(); } catch { return jsonError(400, 'Invalid JSON body', origin, 'invalid_request_error'); }
+    const f = cleanFact(b && b.fact);
+    if (f.length < 4) return jsonError(400, 'fact is required', origin, 'invalid_request_error');
+    const n = await memAdd(env, uid, [f], 'manual');
+    if (!n) return jsonError(409, 'المعلومة موجودة أو الذاكرة ممتلئة (الحد ' + MEM_MAX_FACTS + ')', origin, 'invalid_request_error');
+    return jsonOk({ ok: true, facts: await memList(env, uid) }, origin);
+  }
+  if (m === 'POST' && path === '/memory/clear') {
+    await ensureMemSchema(env);
+    await env.DB.prepare('DELETE FROM user_memory WHERE user_id = ?').bind(uid).run();
+    return jsonOk({ ok: true, facts: [] }, origin);
+  }
+  if (m === 'POST' && path.startsWith('/memory/delete/')) {
+    await ensureMemSchema(env);
+    await env.DB.prepare('DELETE FROM user_memory WHERE user_id = ? AND id = ?').bind(uid, path.slice('/memory/delete/'.length)).run();
+    return jsonOk({ ok: true, facts: await memList(env, uid) }, origin);
+  }
+  return jsonError(404, 'Not found', origin, 'invalid_request_error');
 }
 
 // ── Image generation ──────────────────────────────────────────────
@@ -775,6 +868,7 @@ export default {
         return jsonOk({ user: { name: a.user.name, email: a.user.email, picture: a.user.picture } }, origin);
       }
       if (u.pathname === '/sync/data') return handleSyncGet(request, env, origin);
+      if (u.pathname === '/memory') return handleMemory(request, env, origin, '/memory');
       if (u.pathname === '/facts-status' && env.NEWS) {
         const t0 = Date.now(); const d = await refreshFacts(env);
         return new Response(JSON.stringify({ ms: Date.now() - t0, lines: d.lines }), { headers: { 'Content-Type': 'application/json; charset=utf-8', ...corsHeaders(origin) } });
@@ -809,6 +903,7 @@ export default {
 
     const reqUrl = new URL(request.url);
     if (reqUrl.pathname === '/auth/google') return handleAuthGoogle(request, env, origin);
+    if (reqUrl.pathname === '/memory' || reqUrl.pathname.startsWith('/memory/')) return handleMemory(request, env, origin, reqUrl.pathname);
     if (reqUrl.pathname === '/account/delete') return handleAccountDelete(request, env, origin);
     if (reqUrl.pathname === '/v1/images') {
       const ipi = request.headers.get('CF-Connecting-IP') || 'unknown';
@@ -857,13 +952,17 @@ export default {
     const light = reqMax <= LIGHT_MAX_TOKENS;
     const maxTokens = Math.min(reqMax, MAX_OUTPUT_TOKENS);
     const wantsStream = body.stream === true;
+    let memUid = null;
     const aiModel = light ? LIGHT_MODEL : MODEL;
     if (!light) {
       const lastUser = msgs[msgs.length - 1].content;
       const extra = CONCISE_HINT + (await newsContext(env, ctx, lastUser.slice(0, 600)));
+      let memExtra = '';
+      memUid = await authOptional(request, env);
+      if (memUid) { try { memExtra = memPrompt(await memList(env, memUid)); } catch {} }
       const sys = msgs.find((m) => m.role === 'system');
-      if (sys) sys.content += extra;
-      else msgs.unshift({ role: 'system', content: extra.trim() });
+      if (sys) sys.content += extra + memExtra;
+      else msgs.unshift({ role: 'system', content: (extra + memExtra).trim() });
     }
     const model = body.model || 'modrek-ai';
     const cleanStray = !new RegExp(STRAY_RE.source).test(String(msgs[msgs.length - 1].content || ''));
@@ -879,6 +978,10 @@ export default {
       return jsonError(500, 'Modrek AI error: ' + m, origin);
     }
 
+    if (memUid && !(body.system_nomem)) {
+      const ut = String(msgs[msgs.length - 1].content || '');
+      ctx.waitUntil(extractMemory(env, memUid, ut).catch(() => {}));
+    }
     if (wantsStream) {
       return new Response(liveSSE(result, model, cleanStray), {
         headers: {

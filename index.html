@@ -2882,6 +2882,48 @@ async function modrekLogout(auto) {
   localStorage.removeItem('modrek_session');
   location.reload();
 }
+
+// ── Per-user memory UI ──
+function mzMemEsc(t){return String(t).replace(/[&<>"]/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]})}
+async function mzMemCall(path, method, body){
+  const t = authToken(); if (!t) throw new Error('auth');
+  const r = await fetch(MODREK_API_BASE + path, { method: method || 'GET', headers: Object.assign({ 'Authorization': 'Bearer ' + t }, body ? { 'Content-Type': 'application/json' } : {}), body: body ? JSON.stringify(body) : undefined });
+  const j = await r.json().catch(function(){ return {}; });
+  if (!r.ok) throw new Error((j.error && j.error.message) || 'HTTP ' + r.status);
+  return j;
+}
+async function modrekOpenMemory(){
+  try { document.getElementById('userMenu').style.display = 'none'; } catch(e) {}
+  let m = document.getElementById('mzMemModal');
+  if (m) m.remove();
+  m = document.createElement('div');
+  m.id = 'mzMemModal';
+  m.style.cssText = 'position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:300;display:flex;align-items:center;justify-content:center;padding:16px';
+  m.innerHTML = '<div dir="rtl" style="background:var(--surface2,#1e1e1e);color:var(--text,#eee);border:1px solid var(--border,#333);border-radius:16px;width:min(520px,100%);max-height:85vh;display:flex;flex-direction:column;padding:18px;font-family:inherit">'
+    + '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px"><b style="font-size:16px">🧠 ذاكرتي</b><button id="mzMemX" style="background:none;border:none;color:inherit;font-size:20px;cursor:pointer">✕</button></div>'
+    + '<div style="font-size:12px;color:var(--muted,#999);margin-bottom:10px">اللي مدرك فاكره عنك عشان يرد عليك أحسن. خاصة بحسابك بس، وتقدر تضيف أو تمسح أي حاجة.</div>'
+    + '<div style="display:flex;gap:6px;margin-bottom:10px"><input id="mzMemIn" maxlength="200" placeholder="أضف معلومة (مثلاً: بدرس هندسة في إسكندرية)" style="flex:1;padding:9px;border-radius:9px;border:1px solid var(--border,#333);background:transparent;color:inherit;font-family:inherit"><button id="mzMemAdd" style="padding:9px 14px;border-radius:9px;border:none;background:var(--accent,#10a37f);color:#fff;font-family:inherit;cursor:pointer">إضافة</button></div>'
+    + '<div id="mzMemList" style="overflow:auto;flex:1;min-height:60px"></div>'
+    + '<button id="mzMemClear" style="margin-top:10px;padding:8px;border-radius:9px;border:1px solid var(--border,#333);background:transparent;color:#f6aea9;font-family:inherit;cursor:pointer">مسح كل الذاكرة</button></div>';
+  document.body.appendChild(m);
+  const listEl = m.querySelector('#mzMemList');
+  function render(facts){
+    if (!facts.length) { listEl.innerHTML = '<div style="color:var(--muted,#999);font-size:13px;padding:14px;text-align:center">لسه مفيش حاجة محفوظة. كلّم مدرك عن نفسك وهيفتكر.</div>'; return; }
+    listEl.innerHTML = facts.map(function(f){ return '<div style="display:flex;gap:8px;align-items:flex-start;padding:8px 4px;border-bottom:1px solid var(--border2,#2a2a2a);font-size:14px"><span style="flex:1">' + mzMemEsc(f.fact) + '</span><button data-id="' + mzMemEsc(f.id) + '" style="background:none;border:none;color:var(--muted,#999);cursor:pointer;font-size:15px" title="حذف">🗑</button></div>'; }).join('');
+    listEl.querySelectorAll('button[data-id]').forEach(function(b){ b.onclick = async function(){ try { render((await mzMemCall('/memory/delete/' + b.dataset.id, 'POST')).facts); } catch(e) { alert('تعذّر الحذف'); } }; });
+  }
+  m.onclick = function(e){ if (e.target === m) m.remove(); };
+  m.querySelector('#mzMemX').onclick = function(){ m.remove(); };
+  m.querySelector('#mzMemAdd').onclick = async function(){
+    const inp = m.querySelector('#mzMemIn'); const v = inp.value.trim(); if (v.length < 4) return;
+    try { render((await mzMemCall('/memory', 'POST', { fact: v })).facts); inp.value = ''; } catch(e) { alert(e.message || 'تعذّرت الإضافة'); }
+  };
+  m.querySelector('#mzMemClear').onclick = async function(){
+    if (!confirm('مسح كل ما يعرفه مدرك عنك؟')) return;
+    try { render((await mzMemCall('/memory/clear', 'POST')).facts); } catch(e) { alert('تعذّر المسح'); }
+  };
+  try { render((await mzMemCall('/memory')).facts); } catch(e) { listEl.textContent = 'سجّل الدخول بجوجل أولاً'; }
+}
 async function modrekDeleteAccount() {
   if (!confirm('سيتم حذف حسابك وكل محادثاتك وإعداداتك نهائياً من الخادم ومن هذا المتصفح. لا يمكن التراجع. هل تريد المتابعة؟')) return;
   try {
@@ -2995,6 +3037,7 @@ async function modrekDeleteAccount() {
       </div>
       <div id="userMenu" style="display:none;position:absolute;bottom:72px;right:12px;left:12px;background:var(--surface2);border:1px solid var(--border);border-radius:14px;padding:8px;z-index:60;box-shadow:0 8px 32px rgba(0,0,0,0.5);animation:msgIn 0.2s ease">
         <div style="padding:10px 12px;font-size:12px;color:var(--muted);border-bottom:1px solid var(--border2);margin-bottom:6px" id="userMenuEmail">-</div>
+        <button onclick="modrekOpenMemory()" style="width:100%;padding:9px 12px;border-radius:9px;border:none;background:transparent;color:var(--text);font-family:inherit;font-size:13px;cursor:pointer;text-align:right;margin-bottom:4px">🧠 ذاكرتي (اللي مدرك فاكره عنك)</button>
         <button onclick="modrekDeleteAccount()" style="width:100%;padding:9px 12px;border-radius:9px;border:none;background:transparent;color:var(--muted);font-family:inherit;font-size:13px;cursor:pointer;text-align:right;margin-bottom:4px">🗑 حذف حسابي وبياناتي</button>
         <button onclick="modrekLogout()" style="width:100%;padding:9px 12px;border-radius:9px;border:none;background:rgba(234,67,53,0.1);color:#f6aea9;font-family:inherit;font-size:13px;font-weight:700;cursor:pointer;text-align:right;display:flex;align-items:center;gap:8px;transition:background 0.15s" onmouseover="this.style.background='rgba(234,67,53,0.2)'" onmouseout="this.style.background='rgba(234,67,53,0.1)'">
           <svg width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M9 21H5a2 2 0 01-2-2V5a2 2 0 012-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
@@ -6576,7 +6619,7 @@ var mem='';try{mem=buildMemoryContext()}catch(e){}
 var tz='';try{tz=Intl.DateTimeFormat().resolvedOptions().timeZone}catch(e){}
 var dy=(mem||'')+ciText()+(window.__mvoice?VOICE:'')+'\n[سياق] الوقت الآن: '+new Date().toLocaleString('ar-EG',{dateStyle:'full',timeStyle:'short'})+(tz?' ('+tz+')':'')+'.';
 return[{type:'text',text:st,cache_control:{type:'ephemeral'}},{type:'text',text:dy}]}
-function H(){return{'Content-Type':'application/json','x-api-key':getApiKey(),'anthropic-version':'2023-06-01','anthropic-dangerous-direct-browser-access':'true'}}
+function H(){var h={'Content-Type':'application/json','x-api-key':getApiKey(),'anthropic-version':'2023-06-01','anthropic-dangerous-direct-browser-access':'true'};try{var t=authToken();if(t)h['Authorization']='Bearer '+t}catch(e){}return h}
 function busy(b){isTyping=b;box.classList.toggle('gpt-busy',b)}
 /* ── context window: keep newest messages within a character budget, drop stale attachments ── */
 function ctxMsgs(){var ms=cur.msgs,out=[],tot=0,LIM=120000;
