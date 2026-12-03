@@ -83,15 +83,14 @@ function sseEvent(obj) {
 // they are skipped for a while after a 429 and the next model starts at once. Starts are staggered (hedged) so a slow
 // or overloaded model never holds the reply: first stream to answer wins, the rest are cancelled.
 const GEMINI_ORDER = [
-  // Speed first, quota-aware: Gemma (14,400 req/day) starts at t=0; the ~20/day light models join after 700ms so a slow
-  // Gemma start is covered without burning them on every message. Smarter, slower models start only if nothing has
-  // produced text yet. First stream to show real text wins, the rest are cancelled.
+  // Race from t=0: the three fast models start together and the first to show real text wins (losers are cancelled).
+  // Slower models join within ~1s as insurance. Models that 429 twice are skipped for an hour (health tracking).
   { m: 'gemma-4-26b-a4b-it', at: 0, peek: true },
-  { m: 'gemini-3.5-flash-lite', at: 700 },
-  { m: 'gemini-3.1-flash-lite', at: 1000 },
-  { m: 'gemini-3.8-flash', at: 1800, strong: true },
-  { m: 'gemini-3.6-flash', at: 2600, strong: true },
-  { m: 'gemini-4-hydrogen', at: 3400, strong: true },
+  { m: 'gemini-3.5-flash-lite', at: 0 },
+  { m: 'gemini-3.1-flash-lite', at: 0 },
+  { m: 'gemini-3.8-flash', at: 500, strong: true },
+  { m: 'gemini-3.6-flash', at: 800, strong: true },
+  { m: 'gemini-4-hydrogen', at: 1100, strong: true },
 ];
 const geminiCool = new Map();
 const geminiHealth = new Map();
@@ -154,7 +153,7 @@ async function geminiOnce(env, model, msgs, maxTokens, stream, ac, ms, strong, p
       geminiCool.set(model, Date.now() + (h.n >= 2 ? 60 : 5) * 60000);
     }
     if (!r.ok) throw new Error('http ' + r.status);
-    if (stream) { if (peek) { const t2 = setTimeout(() => ac.abort(), 2200); try { return await peekVisible(r.body, ac); } finally { clearTimeout(t2); } } return r.body; }
+    if (stream) { if (peek) { const t2 = setTimeout(() => ac.abort(), 5000); try { return await peekVisible(r.body, ac); } finally { clearTimeout(t2); } } return r.body; }
     const j = await r.json();
     const t = j && j.choices && j.choices[0] && j.choices[0].message && j.choices[0].message.content;
     if (!t) throw new Error('empty');
@@ -163,22 +162,33 @@ async function geminiOnce(env, model, msgs, maxTokens, stream, ac, ms, strong, p
 }
 async function geminiChat(env, msgs, maxTokens, stream) {
   if (!env.GEMINI_API_KEY) return null;
-  // Free-tier models fail intermittently (429/503/slow first byte). Try the whole chain up to 3 times, ignoring
-  // cooldowns on retries, so a transient failure never shows the user a false "daily limit" message.
-  for (let attempt = 0; attempt < 3; attempt++) {
-    if (attempt > 0) { geminiCool.clear(); await new Promise((r) => setTimeout(r, 500 * attempt)); }
-    const g = await geminiChatOnce(env, msgs, maxTokens, stream, attempt);
-    if (g) { lastAttempt = attempt + 1; return g; }
-  }
-  return null;
+  // Race whole attempts: if nothing has answered after 2.2s (or an attempt failed outright), a fresh attempt starts at
+  // once, ignoring cooldowns, instead of waiting for slow models to time out. First answer wins; late winners are dropped.
+  return new Promise((resolve) => {
+    let settled = false, finished = 0, n = 0;
+    const timers = [];
+    const launch = () => {
+      if (settled || n >= 3) return;
+      const attempt = n++;
+      if (attempt > 0) geminiCool.clear();
+      geminiChatOnce(env, msgs, maxTokens, stream, attempt).then((g) => {
+        finished++;
+        if (g && !settled) { settled = true; lastAttempt = attempt + 1; timers.forEach(clearTimeout); resolve(g); }
+        else if (g) { try { (g.cancel ? g : g.body || {}).cancel && (g.cancel ? g : g.body).cancel(); } catch {} }
+        else if (!settled) { if (n < 3) launch(); else if (finished >= n) resolve(null); }
+      }, () => { finished++; if (!settled) { if (n < 3) launch(); else if (finished >= n) resolve(null); } });
+    };
+    launch();
+    timers.push(setTimeout(launch, 2200), setTimeout(launch, 4400));
+  });
 }
 async function geminiChatOnce(env, msgs, maxTokens, stream, attempt) {
-  const ms = stream ? 2000 + attempt * 2500 : 12000;
+  const ms = stream ? 6000 : 12000; // do not abort slow-but-alive models early: hedged racers already cover slowness
   const now = Date.now();
   let order = GEMINI_ORDER.filter((o) => !(geminiCool.get(o.m) > now));
   if (!order.length) order = GEMINI_ORDER.slice(-2);
   // shift start times so cooled-down models do not leave a gap
-  const step = order.map((o, i) => ({ ...o, at: Math.min(o.at, i * 300) }));
+  const step = order.map((o, i) => ({ ...o, at: Math.min(o.at, i * 150) }));
   const acs = step.map(() => new AbortController());
   const timers = [];
   const started = step.map(() => false);
