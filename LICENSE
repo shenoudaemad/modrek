@@ -1,21 +1,31 @@
-MIT License
+Modrek (مُدرِك) - Proprietary License
 
-Copyright (c) 2026 Shenouda Emad
+Copyright (c) 2026 Shenouda Emad. All rights reserved.
 
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
+This software, including its source code, design, text, prompts, images and
+documentation (the "Software"), is the exclusive property of Shenouda Emad.
+No license or right is granted to any person except as stated here.
 
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
+You may NOT, without prior written permission from the owner:
+  1. copy, reproduce, or redistribute the Software or any part of it;
+  2. modify, adapt, translate, or create derivative works from it;
+  3. host, deploy, sublicense, sell, rent, or otherwise make it available to others;
+  4. use it, or any part of it, to build, train or improve a competing product or service;
+  5. remove or alter this notice or any copyright notice.
+
+Viewing the public repository and using the live service at https://modrek.pages.dev
+under its Terms of Use is permitted. Public visibility of the source code does not
+grant any license.
+
+Versions of the Software that were copied by others while the repository was
+published under the MIT License remain available to those holders under the MIT
+License terms that applied to the copies they obtained. This license applies to
+all versions published from the date of this change onward.
 
 THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS
+FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE OWNER BE
+LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY ARISING FROM THE USE OF THE
 SOFTWARE.
+
+Permission requests: https://github.com/shenoudaemad

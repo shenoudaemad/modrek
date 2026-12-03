@@ -27,7 +27,7 @@ Chats are stored locally in your browser. Requests go to the Modrek AI server on
 
 ## License
 
-See LICENSE and NOTICE. Copyright (c) 2026 Shenouda Emad.
+Proprietary. Copyright (c) 2026 Shenouda Emad. All rights reserved. The source is visible but is not open source: copying, modifying, redistributing or hosting it requires written permission. See LICENSE and NOTICE. Earlier copies obtained while the repo was MIT-licensed remain under MIT.
 
 ## Deploy
 
