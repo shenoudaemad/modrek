@@ -5646,7 +5646,7 @@ else if(!(j.available||{})[p]){b.textContent='غير مفعّل بعد';b.disabl
 else{b.textContent='ربط';b.onclick=function(){var w=window.open('about:blank','_blank');call('/connect/'+p+'/start','POST',{}).then(function(r){if(w)w.location.href=r.url;else location.href=r.url}).catch(function(){if(w)w.close();showToast('تعذّر بدء الربط')})}}
 row.appendChild(l);row.appendChild(b);box.appendChild(row)})}).catch(function(){box.textContent='سجّل الدخول أولاً لربط الحسابات'})}
 var _os=window.openSettings;
-window.openSettings=function(){_os.apply(this,arguments);var o=document.getElementById('mzSet');if(!o)return;
+window.__mzW=function(){window.__mzOS.apply(this,arguments);var o=document.getElementById('mzSet');if(!o)return;
 if(!o.querySelector('#mzConn')){var sec=document.createElement('div');sec.className='mz-sec';sec.innerHTML='<h4>الحسابات المتصلة</h4><p>اربط حساباتك ليتمكن Modrek Max من التنفيذ عنك. أي إرسال أو تعديل يظهر لك للتأكيد أولاً، وتقدر تفصل الحساب في أي وقت.</p><div id="mzConn"></div>';var acct=[].filter.call(o.querySelectorAll('.mz-sec'),function(s){var h=s.querySelector('h4');return h&&h.textContent==='الحساب'})[0];acct?acct.parentNode.insertBefore(sec,acct):o.querySelector('.mz-panel').appendChild(sec)}
 fill(o)};
 window.addEventListener('message',function(e){if(e.data&&e.data.type==='modrek-connected'){var o=document.getElementById('mzSet');if(o&&o.classList.contains('open'))fill(o);showToast(e.data.ok?'تم ربط الحساب':'تعذّر ربط الحساب')}});
@@ -5688,6 +5688,7 @@ html[data-max] .model-select span::after{background-size:200% 100%;animation:mzM
 @media (prefers-reduced-motion:reduce){html[data-max] .msg-group,html[data-max] .model-select span::after{animation:none!important}html[data-max] .input-box{transition:none}}
 </style>
 
+<script>window.__mzOS=window.openSettings;window.openSettings=window.__mzW;</script>
 </body>
 </html>
 
