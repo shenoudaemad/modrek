@@ -7507,3 +7507,45 @@ html[data-max] .msg-bubble-user{transition:transform .2s ease}
 html[data-max] .msg-bubble-user:active{transform:scale(.97)}
 @media (prefers-reduced-motion:reduce){html[data-max] .model-select span::after,html[data-max] .welcome img{animation:none!important}}
 </style>
+<style id="mzUI">
+html[data-max]:not([data-theme="light"]) .sidebar{background:linear-gradient(180deg,rgba(22,18,36,.92),rgba(12,10,20,.96));-webkit-backdrop-filter:blur(18px);backdrop-filter:blur(18px);border-inline-start:1px solid rgba(217,184,102,.10)}
+html[data-max] .hist-item{border-radius:12px;margin:2px 8px;position:relative}
+html[data-max] .hist-item.on{background:linear-gradient(90deg,rgba(124,92,219,.22),rgba(124,92,219,.06))}
+html[data-max] .hist-item.on::before{content:"";position:absolute;inset-inline-end:0;top:22%;bottom:22%;width:3px;border-radius:3px;background:linear-gradient(180deg,#d9b866,#b79cff)}
+html[data-max]:not([data-theme="light"]) .chat-header,html[data-max]:not([data-theme="light"]) header{background:rgba(10,8,18,.55);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px)}
+html[data-max] .msg-bubble-ai{font-size:16.5px;line-height:2;letter-spacing:.1px}
+html[data-max] .msg-bubble-ai p{margin:0 0 14px}
+html[data-max] .msg-bubble-user{font-size:15.5px;box-shadow:0 6px 22px -10px rgba(124,92,219,.6)}
+html[data-max]:not([data-theme="light"]) .input-box{background:linear-gradient(180deg,rgba(30,24,50,.92),rgba(20,16,34,.95));border:1px solid rgba(217,184,102,.22);border-radius:30px;box-shadow:0 12px 40px -14px rgba(0,0,0,.7),inset 0 1px 0 rgba(255,255,255,.05)}
+html[data-max] .input-field{font-size:16px}
+html[data-max] .send-btn:not(:placeholder-shown){background:linear-gradient(135deg,#f1d98f,#b79cff)}
+html[data-max] .mz-wchips{display:flex!important;flex-wrap:wrap;justify-content:center;gap:10px;margin:22px auto 0;max-width:640px;padding:0 12px}
+html[data-max] .mz-wchips button{display:inline-flex!important;align-items:center;gap:8px;padding:11px 18px;border-radius:999px;border:1px solid rgba(217,184,102,.28);background:rgba(124,92,219,.12);color:#e9e3fa;font:inherit;font-size:14.5px;cursor:pointer;animation:mzChip .5s cubic-bezier(.2,.8,.2,1) both;transition:transform .18s cubic-bezier(.3,1.6,.5,1),background .2s,border-color .2s;-webkit-tap-highlight-color:transparent}
+html[data-max] .mz-wchips button:nth-child(2){animation-delay:.07s}html[data-max] .mz-wchips button:nth-child(3){animation-delay:.14s}html[data-max] .mz-wchips button:nth-child(4){animation-delay:.21s}
+html[data-max] .mz-wchips button:hover{background:rgba(124,92,219,.26);border-color:rgba(217,184,102,.6);transform:translateY(-2px)}
+html[data-max] .mz-wchips button:active{transform:scale(.94)}
+@media (max-width:640px){
+html[data-max] .msg-bubble-ai{font-size:16px;line-height:1.95}
+html[data-max] .msg-bubble-user{max-width:88%}
+html[data-max] .mz-react{margin-inline:12px;padding:3px 6px}
+html[data-max] .mz-react button{font-size:19px;padding:6px 7px}
+html[data-max] .gpt-fu{padding-inline-start:12px!important}
+html[data-max] .gpt-fu button{font-size:13.5px!important;padding:9px 14px!important}
+html[data-max] .mz-status,html[data-max] .mz-skel{margin-inline:12px}
+html[data-max] .mz-wchips button{font-size:13.5px;padding:10px 14px}
+html[data-max] body::before,html[data-max] body::after{filter:blur(40px)}
+html[data-max] .input-area{padding-bottom:max(10px,env(safe-area-inset-bottom))}
+}
+</style>
+<script>
+(function(){
+function max(){return document.documentElement.hasAttribute('data-max')}
+var C=[['📬','لخّصلي آخر إيميلاتي'],['📅','إيه مواعيدي النهارده؟'],['✍️','ساعدني أكتب رد على إيميل'],['🧑‍💻','راجع مستودع GitHub بتاعي']];
+setInterval(function(){
+var w=document.getElementById('welcomeScreen');if(!max()||!w||w.querySelector('.mz-wchips'))return;
+var d=document.createElement('div');d.className='mz-wchips';
+C.forEach(function(c){var b=document.createElement('button');b.type='button';b.textContent=c[0]+' '+c[1];b.onclick=function(){var f=document.getElementById('inputField');f.value=c[1];f.dispatchEvent(new Event('input',{bubbles:true}));var s=document.querySelector('.send-btn');if(s)s.click()};d.appendChild(b)});
+w.appendChild(d);
+},800);
+})();
+</script>
