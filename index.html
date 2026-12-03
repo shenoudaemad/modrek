@@ -7213,3 +7213,43 @@ new MutationObserver(sched).observe(chat,{childList:true,subtree:true});pass();
 }
 @media (prefers-reduced-motion:reduce){.msg-ai,.msg-user,.welcome,.gpt-chip,.login-orb,.typing-dot{animation:none!important}}
 </style>
+
+<style id="mzHandoffCss">
+.mz-ho{display:flex;justify-content:flex-start;margin:8px 0 2px;direction:rtl}
+.msg-group .mz-ho button{display:inline-flex!important;align-items:center;gap:8px;padding:9px 16px!important;border-radius:999px!important;border:1px solid rgba(99,160,255,.5)!important;background:rgba(66,133,244,.16)!important;color:#cfe0ff!important;font:inherit;font-size:14px!important;cursor:pointer;width:auto!important;height:auto!important;transition:transform .16s ease,background-color .16s ease}
+.mz-ho button:active{transform:scale(.95)}
+@media (hover:hover){.msg-group .mz-ho button:hover{background:rgba(66,133,244,.3)!important;transform:translate3d(0,-2px,0)}}
+.mz-ho svg{flex:none}
+[data-theme=light] .msg-group .mz-ho button{color:#0b57d0!important;background:rgba(11,87,208,.08)!important}
+#mzHoToast{position:fixed;left:50%;bottom:90px;transform:translate(-50%,12px);opacity:0;z-index:99999;background:#1f2937;color:#fff;padding:10px 16px;border-radius:12px;font-size:14px;direction:rtl;max-width:88vw;text-align:center;pointer-events:none;transition:opacity .25s ease,transform .25s ease}
+#mzHoToast.on{opacity:1;transform:translate(-50%,0)}
+@media (prefers-reduced-motion:no-preference){.mz-ho{animation:mzIn .4s cubic-bezier(.2,.8,.2,1) both}}
+</style>
+<script>
+(function(){
+var BOT='https://t.me/instinct_telegram_bot';
+// Action-request heuristic (Arabic + English). Runs on the user's message only, so it adds no model latency.
+var RE=/(^|[\s،,.؟?!])(احجز\S*|حجز|اطلب\S*|اشتري\S*|اشترى|ابعت\S*|ارسل\S*|أرسل\S*|ذكرني|فكرني|نبهني|منبه|تذكير|ضيف\S*\s+(مهمة|موعد|حدث|تذكير)|جدول\S*|رتب\S*\s+(موعد|اجتماع)|اتصل\S*|كلم\S*|اعمل\S*\s+(حجز|طلب|تذكير|موعد)|دور\S*\s+(لي|لى|على)|ابحث\S*\s+(لي|لى)|book|order|buy|send|remind|schedule|call|email|reserve)($|[\s،,.؟?!])/i;
+function isAction(t){return t&&t.length>3&&RE.test(t)}
+function toast(m){var t=document.getElementById('mzHoToast');if(!t){t=document.createElement('div');t.id='mzHoToast';document.body.appendChild(t)}t.textContent=m;t.classList.add('on');clearTimeout(t._h);t._h=setTimeout(function(){t.classList.remove('on')},4500)}
+function copy(txt){
+// copy synchronously inside the click (before the new tab steals focus); fall back to the async API
+try{var a=document.createElement('textarea');a.value=txt;a.setAttribute('readonly','');a.style.cssText='position:fixed;top:0;opacity:0';document.body.appendChild(a);a.select();a.setSelectionRange(0,txt.length);var ok=document.execCommand('copy');a.remove();if(ok)return true}catch(e){}
+try{if(navigator.clipboard){navigator.clipboard.writeText(txt).catch(function(){});return true}}catch(e){}
+return false}
+function handoff(txt){
+// Telegram cannot prefill a message to a bot (t.me/bot?start= only sends "/start <code>"), so copy the request and open the bot.
+var ok=copy(txt);toast(ok?'اتنسخ طلبك. الصقه في شات Instinct وابعته':'افتح Instinct واكتب طلبك هناك');
+var w=window.open(BOT,'_blank','noopener');if(!w)location.href=BOT}
+function scan(){var gs=document.querySelectorAll('.msg-group');
+for(var i=0;i<gs.length;i++){var g=gs[i];if(g.dataset.mzho||!g.querySelector('.msg-ai'))continue;
+if(g.querySelector('.gpt-streaming')||!(g.querySelector('.msg-bubble-ai')||{}).textContent)continue;
+g.dataset.mzho='1';var p=g.previousElementSibling,ut='';while(p){var b=p.querySelector&&p.querySelector('.msg-bubble-user');if(b){ut=b.textContent.trim();break}p=p.previousElementSibling}
+if(!isAction(ut))continue;
+var d=document.createElement('div');d.className='mz-ho';d.innerHTML='<button type="button"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M22 2L11 13"/><path d="M22 2l-7 20-4-9-9-4z"/></svg>نفّذ مع Instinct</button>';
+(function(t){d.firstChild.onclick=function(){handoff(t)}})(ut);g.appendChild(d)}}
+var q=0;function sched(){if(q)return;q=setTimeout(function(){q=0;scan()},400)}
+new MutationObserver(sched).observe(document.body,{childList:true,subtree:true});
+setInterval(scan,1500);window.mzHandoffTest=isAction;
+})();
+</script>
