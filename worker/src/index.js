@@ -79,19 +79,30 @@ function sseEvent(obj) {
   return `event: ${obj.type}\ndata: ${JSON.stringify(obj)}\n\n`;
 }
 
-// Gemini free-tier fallback. Lite models first (first token ~0.5s); the bigger models 429/503 on the free tier, so they are last resort.
-const GEMINI_RACE = ['gemini-3.5-flash-lite', 'gemini-3.1-flash-lite'];
-const GEMINI_SLOW = ['gemini-3.8-flash', 'gemini-4-hydrogen', 'gemini-3.6-flash'];
-async function geminiOnce(env, model, msgs, maxTokens, stream, ac, ms) {
+// Gemini free-tier fallback. Strongest models first; each is limited to ~20 requests/day/project on the free tier, so
+// they are skipped for a while after a 429 and the next model starts at once. Starts are staggered (hedged) so a slow
+// or overloaded model never holds the reply: first stream to answer wins, the rest are cancelled.
+const GEMINI_ORDER = [
+  { m: 'gemini-4-hydrogen', at: 0, strong: true },
+  { m: 'gemini-3.8-flash', at: 450, strong: true },
+  { m: 'gemini-3.6-flash', at: 900, strong: true },
+  { m: 'gemini-3.5-flash-lite', at: 1300 },
+  { m: 'gemini-3.1-flash-lite', at: 1900 },
+];
+const geminiCool = new Map();
+async function geminiOnce(env, model, msgs, maxTokens, stream, ac, ms, strong) {
   const timer = setTimeout(() => ac.abort(), ms);
   try {
-    const r = await fetch('https://generativelanguage.googleapis.com/v1beta/openai/chat/completions', {
+    const mk = (effort) => fetch('https://generativelanguage.googleapis.com/v1beta/openai/chat/completions', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + env.GEMINI_API_KEY },
-      body: JSON.stringify({ model, messages: msgs, max_tokens: Math.max(maxTokens, 700), stream: !!stream }),
+      body: JSON.stringify({ model, messages: msgs, max_tokens: Math.max(maxTokens, 700), stream: !!stream, ...(effort ? { reasoning_effort: effort } : {}) }),
       signal: ac.signal,
     });
+    let r = await mk(strong ? 'minimal' : null);
+    if (r.status === 400 && strong) r = await mk(null);
     clearTimeout(timer);
+    if (r.status === 429) geminiCool.set(model, Date.now() + 5 * 60000);
     if (!r.ok) throw new Error('http ' + r.status);
     if (stream) return r.body;
     const j = await r.json();
@@ -102,22 +113,36 @@ async function geminiOnce(env, model, msgs, maxTokens, stream, ac, ms) {
 }
 async function geminiChat(env, msgs, maxTokens, stream) {
   if (!env.GEMINI_API_KEY) return null;
-  const ms = stream ? 3000 : 12000;
-  // hedged race: start the best lite model now; start the second after 700ms (or at once if the first fails)
-  const acs = GEMINI_RACE.map(() => new AbortController());
-  const runs = GEMINI_RACE.map((m, i) => new Promise((res, rej) => {
-    const go = () => { if (acs[i].signal.aborted) return rej(new Error('cancelled')); geminiOnce(env, m, msgs, maxTokens, stream, acs[i], ms).then((v) => res({ v, i }), rej); };
-    if (i === 0) go(); else setTimeout(go, 700);
-  }));
-  try {
-    const w = await Promise.any(runs);
-    acs.forEach((a, k) => { if (k !== w.i) a.abort(); });
-    return w.v;
-  } catch {}
-  for (const model of GEMINI_SLOW) {
-    try { return await geminiOnce(env, model, msgs, maxTokens, stream, new AbortController(), ms); } catch {}
-  }
-  return null;
+  const ms = stream ? 3500 : 12000;
+  const now = Date.now();
+  let order = GEMINI_ORDER.filter((o) => !(geminiCool.get(o.m) > now));
+  if (!order.length) order = GEMINI_ORDER.slice(-2);
+  // shift start times so cooled-down models do not leave a gap
+  const step = order.map((o, i) => ({ ...o, at: Math.min(o.at, i * 450) }));
+  const acs = step.map(() => new AbortController());
+  const timers = [];
+  const started = step.map(() => false);
+  let settle;
+  const done = new Promise((res) => { settle = res; });
+  let failed = 0;
+  const startNext = () => {
+    const k = started.indexOf(false);
+    if (k >= 0) start(k);
+  };
+  const start = (k) => {
+    if (started[k]) return;
+    started[k] = true;
+    geminiOnce(env, step[k].m, msgs, maxTokens, stream, acs[k], ms, step[k].strong).then(
+      (v) => settle({ v, i: k }),
+      () => { failed++; if (failed >= step.length) settle(null); else startNext(); }, // fast retry: next model starts at once
+    );
+  };
+  step.forEach((o, k) => { if (k === 0) start(0); else timers.push(setTimeout(() => start(k), o.at)); });
+  const w = await done;
+  timers.forEach(clearTimeout);
+  if (!w) return null;
+  acs.forEach((a, k) => { if (k !== w.i) a.abort(); });
+  return w.v;
 }
 
 function liveSSE(aiStream, model, clean) {
