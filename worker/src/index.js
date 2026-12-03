@@ -759,6 +759,16 @@ export default {
     }
     if (request.method === 'GET') {
       const u = new URL(request.url);
+      if (u.pathname === '/ai-status') {
+        if (rateHit('st:' + (request.headers.get('CF-Connecting-IP') || 'unknown'), 6)) return jsonError(429, 'حاول بعد دقيقة', origin, 'rate_limit_error');
+        try {
+          await env.AI.run(LIGHT_MODEL, { messages: [{ role: 'user', content: 'hi' }], max_tokens: 1 });
+          return jsonOk({ ok: true, ai: true }, origin);
+        } catch (e) {
+          if (/limit|quota|exceed|usage|allocation|neurons/i.test((e && e.message) || '')) return jsonError(429, 'خلص الحد اليومي المجاني', origin, 'daily_limit_error');
+          return jsonOk({ ok: true, ai: false }, origin);
+        }
+      }
       if (u.pathname === '/auth/session') {
         const a = await requireAuth(request, env, origin);
         if (a.error) return a.error;
