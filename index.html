@@ -5662,6 +5662,32 @@ var ca=document.getElementById('chatArea');if(ca){var busy=false;new MutationObs
 })();
 </script>
 
+<style id="modrek-max-theme">
+/* Modrek Max: premium identity. Active only when html[data-max] is set (Max selected). */
+html[data-max]:not([data-theme="light"]){--bg:#08070f;--surface:#100e1a;--surface2:#171326;--border:rgba(201,168,106,.20);--border2:rgba(201,168,106,.09);--accent:#b79cff;--accent2:#d9b866;--accent3:#7c5cdb;--gold:#e6c981;--glow:0 0 60px rgba(124,92,219,.28),0 0 120px rgba(217,184,102,.10)}
+html[data-max] body{font-feature-settings:"kern","liga";-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility}
+html[data-max]:not([data-theme="light"]) body{background:radial-gradient(1100px 520px at 85% -10%,rgba(124,92,219,.16),transparent 60%),radial-gradient(900px 480px at -10% 105%,rgba(217,184,102,.08),transparent 55%),var(--bg)}
+html[data-max]:not([data-theme="light"]) .topbar{background:linear-gradient(180deg,rgba(24,18,40,.86),rgba(12,10,22,.82));border-bottom:1px solid transparent;border-image:linear-gradient(90deg,transparent,rgba(217,184,102,.45),rgba(183,156,255,.45),transparent) 1;box-shadow:0 8px 30px rgba(0,0,0,.35)}
+html[data-max] .model-select{border-color:rgba(217,184,102,.45)}
+html[data-max] .model-select span::after{content:"MAX";display:inline-block;margin-inline-start:8px;padding:1px 7px;border-radius:999px;font:700 10px/16px var(--font-body);letter-spacing:.14em;color:#1b1405;background:linear-gradient(120deg,#f2dc9c,#d9b866 45%,#b79cff);box-shadow:0 0 12px rgba(217,184,102,.45);vertical-align:middle}
+html[data-max]:not([data-theme="light"]) .msg-bubble-ai{background:linear-gradient(160deg,rgba(28,22,48,.92),rgba(16,14,26,.94));border:1px solid rgba(217,184,102,.22);box-shadow:0 10px 34px rgba(0,0,0,.4),0 0 28px rgba(124,92,219,.10),inset 0 1px 0 rgba(255,255,255,.04);line-height:1.9;letter-spacing:.005em}
+html[data-max]:not([data-theme="light"]) .msg-bubble-user{background:linear-gradient(135deg,rgba(124,92,219,.30),rgba(217,184,102,.14));border:1px solid rgba(183,156,255,.30)}
+html[data-max] .msg-bubble-ai strong{color:var(--gold)}
+html[data-max]:not([data-theme="light"]) .input-box{border-color:rgba(217,184,102,.28);background:linear-gradient(180deg,rgba(24,18,40,.9),rgba(14,12,24,.92));transition:box-shadow .25s ease,border-color .25s ease}
+html[data-max]:not([data-theme="light"]) .input-box:focus-within{border-color:rgba(217,184,102,.7);box-shadow:0 0 0 1px rgba(217,184,102,.35),0 0 28px rgba(183,156,255,.28)}
+html[data-max]:not([data-theme="light"]) .send-btn{background:linear-gradient(135deg,#d9b866,#b79cff);color:#150f06;box-shadow:0 0 18px rgba(217,184,102,.35)}
+html[data-max]:not([data-theme="light"]) .sug-card:hover{border-color:var(--accent2);box-shadow:0 10px 28px rgba(124,92,219,.22)}
+html[data-max] .welcome h1 span{background:linear-gradient(110deg,#f2dc9c,#d9b866 40%,#b79cff);-webkit-background-clip:text;background-clip:text;color:transparent;text-shadow:none}
+html[data-max] .mz-cf{border-color:rgba(217,184,102,.4);background:linear-gradient(160deg,rgba(124,92,219,.14),rgba(217,184,102,.07))}
+html[data-max] .mz-cf .y{background:linear-gradient(135deg,#d9b866,#b79cff);color:#150f06}
+@keyframes mzMaxIn{from{opacity:0;transform:translateY(8px) scale(.992)}to{opacity:1;transform:none}}
+@keyframes mzMaxSheen{0%{background-position:0% 50%}100%{background-position:200% 50%}}
+html[data-max] .msg-group{animation:mzMaxIn .34s cubic-bezier(.2,.8,.2,1) both}
+html[data-max] .model-select span::after{background-size:200% 100%;animation:mzMaxSheen 6s linear infinite}
+@media (max-width:640px){html[data-max]:not([data-theme="light"]) body{background:var(--bg)}html[data-max]:not([data-theme="light"]) .msg-bubble-ai{box-shadow:0 4px 16px rgba(0,0,0,.35)}}
+@media (prefers-reduced-motion:reduce){html[data-max] .msg-group,html[data-max] .model-select span::after{animation:none!important}html[data-max] .input-box{transition:none}}
+</style>
+
 </body>
 </html>
 
@@ -6827,7 +6853,7 @@ var o=m.fb||0;m.fb=o===v?0:v;try{analyticsData.likes+=(m.fb===1?1:0)-(o===1?1:0)
 document.addEventListener('click',function(e){var b=e.target.closest('.me-feat-btn');if(b&&b.textContent.indexOf('تحليل صورة')>-1){e.stopImmediatePropagation();e.preventDefault();fi.accept='image/*';fi.click();showToast('📎 اختر صورة وسيتم إرفاقها بالمحادثة')}},true);
 /* ── Model picker ── */
 var ms=$('.model-select'),tbar=$('.topbar'),menu=null;
-function lbl(){var m=MODELS.filter(function(x){return x[0]===model})[0]||MODELS[0];ms.querySelector('span').textContent=m[1];field.placeholder='اسأل '+m[1]}
+function lbl(){var m=MODELS.filter(function(x){return x[0]===model})[0]||MODELS[0];document.documentElement.toggleAttribute('data-max',model==='claude-opus-5-5');ms.querySelector('span').textContent=m[1];field.placeholder='اسأل '+m[1]}
 function switchModel(id){if(id===model)return;if(isTyping){showToast('انتظر حتى ينتهي الرد الحالي');return}
 save();model=id;localStorage.setItem(MK,model);loadChats();lbl();window.newChat();
 }
