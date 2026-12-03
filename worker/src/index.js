@@ -84,13 +84,49 @@ function sseEvent(obj) {
 // or overloaded model never holds the reply: first stream to answer wins, the rest are cancelled.
 const GEMINI_ORDER = [
   { m: 'gemini-4-hydrogen', at: 0, strong: true },
-  { m: 'gemini-3.8-flash', at: 450, strong: true },
-  { m: 'gemini-3.6-flash', at: 900, strong: true },
-  { m: 'gemini-3.5-flash-lite', at: 1300 },
-  { m: 'gemini-3.1-flash-lite', at: 1900 },
+  { m: 'gemma-4-26b-a4b-it', at: 700, peek: true }, // 14,400 req/day free; thinks first, so it only "wins" once visible text arrives
+  { m: 'gemini-3.8-flash', at: 2000, strong: true },
+  { m: 'gemini-3.6-flash', at: 2600, strong: true },
+  { m: 'gemini-3.5-flash-lite', at: 3200 },
+  { m: 'gemini-3.1-flash-lite', at: 3800 },
 ];
 const geminiCool = new Map();
-async function geminiOnce(env, model, msgs, maxTokens, stream, ac, ms, strong) {
+// Wait until a stream shows real (non-thought) text, then hand back a stream that replays what was read.
+async function peekVisible(body, ac) {
+  const reader = body.getReader();
+  const dec = new TextDecoder();
+  const chunks = [];
+  let acc = '';
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) throw new Error('no visible text');
+    chunks.push(value);
+    acc += dec.decode(value, { stream: true });
+    const lines = acc.split('\n');
+    acc = lines.pop();
+    let visible = false;
+    for (const l of lines) {
+      if (!l.startsWith('data:')) continue;
+      try {
+        const ch = JSON.parse(l.slice(5)).choices[0];
+        const th = ch.delta && ch.delta.extra_content && ch.delta.extra_content.google && ch.delta.extra_content.google.thought;
+        const c = (ch.delta && ch.delta.content) || '';
+        if (c && (!th || c.includes('</thought>'))) visible = true;
+      } catch {}
+    }
+    if (visible) break;
+  }
+  let i = 0;
+  return new ReadableStream({
+    async pull(c) {
+      if (i < chunks.length) { c.enqueue(chunks[i++]); return; }
+      const { done, value } = await reader.read();
+      if (done) c.close(); else c.enqueue(value);
+    },
+    cancel() { try { reader.cancel(); } catch {} },
+  });
+}
+async function geminiOnce(env, model, msgs, maxTokens, stream, ac, ms, strong, peek) {
   const timer = setTimeout(() => ac.abort(), ms);
   try {
     const mk = (effort) => fetch('https://generativelanguage.googleapis.com/v1beta/openai/chat/completions', {
@@ -104,7 +140,7 @@ async function geminiOnce(env, model, msgs, maxTokens, stream, ac, ms, strong) {
     clearTimeout(timer);
     if (r.status === 429) geminiCool.set(model, Date.now() + 5 * 60000);
     if (!r.ok) throw new Error('http ' + r.status);
-    if (stream) return r.body;
+    if (stream) { if (peek) { const t2 = setTimeout(() => ac.abort(), 9000); try { return await peekVisible(r.body, ac); } finally { clearTimeout(t2); } } return r.body; }
     const j = await r.json();
     const t = j && j.choices && j.choices[0] && j.choices[0].message && j.choices[0].message.content;
     if (!t) throw new Error('empty');
@@ -118,7 +154,7 @@ async function geminiChat(env, msgs, maxTokens, stream) {
   let order = GEMINI_ORDER.filter((o) => !(geminiCool.get(o.m) > now));
   if (!order.length) order = GEMINI_ORDER.slice(-2);
   // shift start times so cooled-down models do not leave a gap
-  const step = order.map((o, i) => ({ ...o, at: Math.min(o.at, i * 450) }));
+  const step = order.map((o, i) => ({ ...o, at: Math.min(o.at, i * 700) }));
   const acs = step.map(() => new AbortController());
   const timers = [];
   const started = step.map(() => false);
@@ -132,7 +168,7 @@ async function geminiChat(env, msgs, maxTokens, stream) {
   const start = (k) => {
     if (started[k]) return;
     started[k] = true;
-    geminiOnce(env, step[k].m, msgs, maxTokens, stream, acs[k], ms, step[k].strong).then(
+    geminiOnce(env, step[k].m, msgs, maxTokens, stream, acs[k], ms, step[k].strong, step[k].peek).then(
       (v) => settle({ v, i: k }),
       () => { failed++; if (failed >= step.length) settle(null); else startNext(); }, // fast retry: next model starts at once
     );
@@ -167,6 +203,12 @@ function liveSSE(aiStream, model, clean) {
     else if (j.choices && j.choices[0]) {
       const ch = j.choices[0];
       if (ch.delta && typeof ch.delta.content === 'string') t = ch.delta.content;
+      // Gemma on the Gemini API streams its reasoning as flagged <thought> chunks: never show them
+      if (ch.delta && ch.delta.extra_content && ch.delta.extra_content.google && ch.delta.extra_content.google.thought) {
+        const e = t.indexOf('</thought>');
+        t = e >= 0 ? t.slice(e + 10) : '';
+      }
+      t = t.replace(/<\/?thought>/g, '');
       if (ch.finish_reason) finish = ch.finish_reason;
     }
     if (!t) return;
@@ -1090,7 +1132,7 @@ export default {
       });
     }
     let text = (result && result.response) || '';
-    text = text.replace(/<think>[\s\S]*?(<\/think>|$)/g, '').trim();
+    text = text.replace(/<think>[\s\S]*?(<\/think>|$)/g, '').replace(/<thought>[\s\S]*?(<\/thought>|$)/g, '').trim();
     if (cleanStray) text = text.replace(STRAY_RE, '').replace(/([\u0600-\u06FF])[A-Za-z]+/g, (m, a) => a);
     const usage = result && result.usage;
 
