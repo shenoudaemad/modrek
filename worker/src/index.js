@@ -690,7 +690,7 @@ async function handleImage(env, prompt, ib, origin) {
   const pro = ib.quality !== 'fast';
   let finalPrompt = prompt;
   if (/[\u0600-\u06FF]/.test(prompt) || ib.enhance === true) finalPrompt = await enhancePrompt(env, prompt);
-  const chain = pro ? [IMG_PRO, IMG_MID, IMAGE_MODEL] : [IMG_MID, IMAGE_MODEL];
+  const chain = ib.quality === 'ultra' ? [IMG_PRO, IMG_MID, IMAGE_MODEL] : pro ? [IMG_MID, IMAGE_MODEL] : [IMAGE_MODEL];
   let lastErr = null, img = null, used = '';
   for (const m of chain) {
     try {
