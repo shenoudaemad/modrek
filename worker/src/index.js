@@ -1029,10 +1029,10 @@ async function llmOnce(env, msgs, maxTokens) {
   try {
     if (env.GEMINI_API_KEY && (Date.now() < cfExhaustedUntil)) throw new Error('quota exceeded (cached)');
     const r = await env.AI.run(MODEL, { messages: msgs, max_tokens: maxTokens });
-    return (r && r.response) || '';
+    const v = r && r.response; return typeof v === 'string' ? v : (v ? JSON.stringify(v) : '');
   } catch (e) {
     const g = await geminiChat(env, msgs, maxTokens, false);
-    return (g && g.response) || '';
+    const gv = g && g.response; return typeof gv === 'string' ? gv : (gv ? JSON.stringify(gv) : '');
   }
 }
 async function runAgent(env, uid, msgs, cat) {
@@ -1044,7 +1044,7 @@ async function runAgent(env, uid, msgs, cat) {
     const out = (await llmOnce(env, work, 600)).replace(/<think>[\s\S]*?(<\/think>|$)/g, '').trim();
     const call = parseToolCall(out);
     if (!call || !cat.find((t) => t.name === call.tool)) {
-      return out + cards.map((c) => `\n\n[[modrek-confirm:${c.id}|${c.summary.replace(/\|/g, '/').replace(/\]\]/g, '')}]]`).join('');
+      return (cards.length ? out.replace(/(?:^|\n)[ \t]*<<[^\n]*$/, '') : out) + cards.map((c) => `\n\n[[modrek-confirm:${c.id}|${c.summary.replace(/\|/g, '/').replace(/\]\]/g, '')}]]`).join('');
     }
     const r = await execTool(env, uid, call.tool, call.args);
     work.push({ role: 'assistant', content: JSON.stringify(call) });
@@ -1219,7 +1219,7 @@ export default {
       if (au && AGENT_RE.test(lastU)) {
         const cat = toolCatalog(await listProviders(env, au));
         if (cat.length) {
-          const text = await runAgent(env, au, msgs, cat);
+          let text; try { text = await runAgent(env, au, msgs, cat); } catch (e) { text = 'حصلت مشكلة أثناء التنفيذ: ' + String((e && e.message) || e).slice(0, 200); }
           if (wantsStream) return new Response(textSSE(text, model), { headers: { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-cache, no-transform', ...corsHeaders(origin) } });
           return new Response(JSON.stringify({ id: 'msg_modrek', type: 'message', role: 'assistant', model, content: [{ type: 'text', text }], stop_reason: 'end_turn', stop_sequence: null, usage: { input_tokens: 0, output_tokens: 0 } }), { headers: { 'Content-Type': 'application/json', ...corsHeaders(origin) } });
         }
