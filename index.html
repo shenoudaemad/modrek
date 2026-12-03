@@ -6613,7 +6613,15 @@ function tx(m){if(typeof m.content==='string')return m.content;var t=m.content.f
 function save(){if(TEMP)return;var n=100;for(;;){try{localStorage.setItem(CK(),JSON.stringify(chats.slice(0,n).map(function(c){return{id:c.id,title:c.title,ts:c.ts,pin:c.pin||undefined,msgs:c.msgs.map(function(m){return{role:m.role,content:tx(m),files:m.files,fu:m.fu,src:m.src,fb:m.fb}})}})));return}catch(e){if(n<=5)return;n=Math.floor(n/2)}}}
 /* ── Markdown ── */
 function inl(s){return s.replace(/!\[([^\]]*)\]\(((?:https:\/\/image\.pollinations\.ai\/|gem:\/\/)[^)\s"'<>]+)\)/g,function(_,a,u){var w,h;if(u.indexOf('gem://')===0){var q=u.split('/');w=+q[3]||1024;h=+q[4]||1024}else{w=+(u.match(/width=(\d+)/)||[])[1]||1024;h=+(u.match(/height=(\d+)/)||[])[1]||1024;if(/c=1/.test(u))h=Math.round(h*.92)}return'<span class="gpt-img"><span class="fr" style="aspect-ratio:'+w+'/'+h+'"><img data-s="'+u+'" alt="'+a+'"></span><span class="gpt-ia"><button data-a="dl">⬇ تحميل</button><button data-a="re">↻ صورة أخرى</button></span></span>'}).replace(/`([^`]+)`/g,'<code>$1</code>').replace(/\*\*([^*]+)\*\*/g,'<strong>$1</strong>').replace(/(^|[^*])\*([^*\n]+)\*/g,'$1<em>$2</em>').replace(/\[([^\]]+)\]\((https?:[^)\s]+)\)/g,'<a href="$2" target="_blank" rel="noopener">$1</a>')}
-function md(t){
+function mzFlat(t){try{
+if(model!=='claude-opus-5-5'||mode!=='chat'||!t||/```|\n\s*\|.*\|/.test(t))return t;
+var u='';for(var i=cur.msgs.length-1;i>=0;i--){if(cur.msgs[i].role==='user'){u=String(cur.msgs[i].content||'');break}}
+if(/(خطوات|قائمة|نقاط|جدول|قارن|مقارنة|لخص|ملخص|تقرير|list|steps|table|compare|bullet)/i.test(u))return t;
+var L=t.split('\n'),out=[],buf=[];
+function flush(){if(!buf.length)return;var q=buf.map(function(x){return x.replace(/[\s.،؛:]+$/,'')+'.'});for(var k=0;k<q.length;k+=2){out.push(q.slice(k,k+2).join(' '));if(k+2<q.length)out.push('')}buf=[]}
+L.forEach(function(l){var m=l.match(/^\s*(?:[-*•◦]|\d+[.)]|[٠-٩]+[.)])\s+(.*\S)\s*$/);if(m){buf.push(m[1].replace(/\*\*/g,''));return}flush();out.push(l.replace(/^\s*#{1,6}\s+/,'').replace(/^\*\*([^*]+)\*\*\s*:?\s*$/,'$1'))});flush();
+return out.join('\n')}catch(e){return t}}
+function md(t){t=mzFlat(t);
 var bl=[];t=t.replace(/```(\w*)\n?([\s\S]*?)(```|$)/g,function(_,l,c,e){bl.push((l==='svg'&&e?svgPrev(c):'')+'<div class="code-block"><div class="code-lang">'+(l||'code')+'</div>'+esc(c.replace(/\n$/,''))+'</div>');return '\u0000'+(bl.length-1)+'\u0000'});
 var L=esc(t).split('\n'),o=[],list=null,tb=[],p=[];
 function fp(){if(p.length){o.push('<p>'+inl(p.join('<br>'))+'</p>');p=[]}}
@@ -7489,3 +7497,12 @@ var gl=document.querySelectorAll('.msg-group');gl.forEach(function(g,ix){if(ix<g
 },700);
 })();
 </script>
+<style id="mzRound4">
+@keyframes mzBadge{0%,100%{box-shadow:0 0 0 0 rgba(217,184,102,0)}50%{box-shadow:0 0 14px 2px rgba(217,184,102,.55)}}
+@keyframes mzFloat{0%,100%{transform:translateY(0)}50%{transform:translateY(-6px)}}
+html[data-max] .model-select span::after{animation:mzBadge 2.8s ease-in-out infinite}
+html[data-max] .welcome img{animation:mzFloat 5s ease-in-out infinite}
+html[data-max] .msg-bubble-user{transition:transform .2s ease}
+html[data-max] .msg-bubble-user:active{transform:scale(.97)}
+@media (prefers-reduced-motion:reduce){html[data-max] .model-select span::after,html[data-max] .welcome img{animation:none!important}}
+</style>
