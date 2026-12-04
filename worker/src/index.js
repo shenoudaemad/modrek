@@ -1279,6 +1279,8 @@ async function groqStt(env, audio, lang) {
     const j = await r.json();
     let text = String((j && j.text) || '').trim();
     if (/اشترك|ترجمة|نانسي|subtitles|thanks for watching|amara\.org/i.test(text) && text.length < 60) text = '';
+    // near-silence often echoes the prompt hint instead of staying empty
+    if (text.length < 20 && /^(مُ?درك|modrek|شكرا|thanks|thank you)[\s.!،؟]*$/i.test(text)) text = '';
     return text;
   } catch { return null; }
 }
@@ -1326,6 +1328,8 @@ async function handleTranscribe(request, env, origin) {
     let text = String((r && r.text) || '').trim();
     // Whisper sometimes hallucinates subtitle credits on near-silence
     if (/اشترك|ترجمة|نانسي|subtitles|thanks for watching|amara\.org/i.test(text) && text.length < 60) text = '';
+    // near-silence often echoes the prompt hint instead of staying empty
+    if (text.length < 20 && /^(مُ?درك|modrek|شكرا|thanks|thank you)[\s.!،؟]*$/i.test(text)) text = '';
     return jsonOk({ text }, origin);
   } catch (e) {
     if (/limit|quota|exceed|usage|allocation|neurons/i.test((e && e.message) || '')) {
