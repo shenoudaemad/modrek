@@ -7768,3 +7768,14 @@ var _os=window.openSettings;if(typeof _os==='function')window.openSettings=funct
 <style id="modrek-ux-11">
 .msg-bubble-ai th{white-space:normal!important;min-width:84px}
 </style>
+<style id="modrek-ux-12">
+.msg-bubble-ai .mz-th-ask:not(.mz-first){display:none!important}
+.msg-bubble-ai :is(h1,h2,h3,h4):hover .mz-th-ask:not(.mz-first),.msg-bubble-ai :is(h1,h2,h3,h4).mz-tap .mz-th-ask:not(.mz-first){display:table!important}
+</style>
+<script id="modrek-ux-12-js">
+(function(){var chat=document.getElementById('chatArea');if(!chat)return;var q=0;
+function mark(){q=0;chat.querySelectorAll('.msg-bubble-ai').forEach(function(b){var a=b.querySelector('.mz-th-ask');if(a&&!a.classList.contains('mz-first'))a.classList.add('mz-first')})}
+new MutationObserver(function(){if(!q)q=setTimeout(mark,150)}).observe(chat,{childList:true,subtree:true});
+chat.addEventListener('click',function(e){var h=e.target.closest&&e.target.closest('h1,h2,h3,h4');if(!h||e.target.closest('.mz-th-ask'))return;h.classList.toggle('mz-tap')});
+})();
+</script>
