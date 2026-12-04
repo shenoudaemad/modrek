@@ -2026,6 +2026,7 @@ body{background:var(--bg);font-family:var(--font-body);-webkit-font-smoothing:an
 .topbar{height:56px;padding:0 12px;background:transparent;border-bottom:none;backdrop-filter:none;box-shadow:none}
 .topbar-toggle,.icon-btn{width:36px;height:36px;border:none;border-radius:10px;color:#b4b4b4;background:transparent}
 .topbar-toggle:hover,.icon-btn:hover{background:var(--gpt-hover);color:#fff}
+.mz-n{unicode-bidi:isolate;direction:ltr}
 .model-select{border:none;background:transparent;padding:8px 12px;border-radius:12px;font-size:18px;font-weight:500;color:var(--text);gap:6px}
 .model-select:hover{background:var(--gpt-hover);border:none}
 .model-dot{display:none}
@@ -6171,21 +6172,22 @@ function flush(){if(!buf.length)return;var q=buf.map(function(x){return x.replac
 L.forEach(function(l){var m=l.match(/^\s*(?:[-*•◦]|\d+[.)]|[٠-٩]+[.)])\s+(.*\S)\s*$/);if(m){buf.push(m[1].replace(/\*\*/g,''));return}flush();out.push(l.replace(/^\s*#{1,6}\s+/,'').replace(/^\*\*([^*]+)\*\*\s*:?\s*$/,'$1'))});flush();
 return out.join('\n')}catch(e){return t}}
 window.md=md;
+function mkn(s){return String(s).replace(/^(\s*)([0-9\u0660-\u0669]{1,2})\s*([.)\u066B])\s*/,function(_,sp,num,d){return sp+'<span class="mz-n" dir="ltr">'+num+d+'</span> '})}
 function md(t){
 var bl=[];t=t.replace(/```(\w*)\n?([\s\S]*?)(```|$)/g,function(_,l,c,e){bl.push((l==='svg'&&e?svgPrev(c):'')+'<div class="code-block"><div class="code-lang">'+(l||'code')+'</div>'+esc(c.replace(/\n$/,''))+'</div>');return '\u0000'+(bl.length-1)+'\u0000'});
 var L=esc(t).split('\n'),o=[],list=null,tb=[],p=[];
-function fp(){if(p.length){o.push('<p>'+inl(p.join('<br>'))+'</p>');p=[]}}
+function fp(){if(p.length){o.push('<p>'+mkn(inl(p.join('<br>')))+'</p>');p=[]}}
 function fl(){if(list){o.push('</'+list+'>');list=null}}
 function ft(){if(!tb.length)return;var r=tb.filter(function(x){return!/^[\s|:\-]+$/.test(x)}).map(function(x){return x.replace(/^\s*\||\|\s*$/g,'').split('|')});
 o.push('<table><thead><tr>'+r[0].map(function(c){return'<th>'+inl(c.trim())+'</th>'}).join('')+'</tr></thead><tbody>'+r.slice(1).map(function(x){return'<tr>'+x.map(function(c){return'<td>'+inl(c.trim())+'</td>'}).join('')+'</tr>'}).join('')+'</tbody></table>');tb=[]}
 L.forEach(function(l){var m;
 if(/^\s*\|.*\|\s*$/.test(l)){fp();fl();tb.push(l);return}ft();
 if((m=l.match(/^\u0000(\d+)\u0000$/))){fp();fl();o.push(bl[m[1]]);return}
-if((m=l.match(/^(#{1,4})\s+(.*)/))){fp();fl();o.push('<h'+m[1].length+'>'+inl(m[2])+'</h'+m[1].length+'>');return}
+if((m=l.match(/^(#{1,4})\s+(.*)/))){fp();fl();o.push('<h'+m[1].length+'>'+mkn(inl(m[2]))+'</h'+m[1].length+'>');return}
 if(/^-{3,}$/.test(l.trim())){fp();fl();o.push('<hr>');return}
-if((m=l.match(/^\s*[-*•]\s+(.*)/))){fp();if(list!=='ul'){fl();o.push('<ul>');list='ul'}o.push('<li>'+inl(m[1])+'</li>');return}
-if((m=l.match(/^\s*\d+[.)]\s+(.*)/))){fp();if(list!=='ol'){fl();o.push('<ol>');list='ol'}o.push('<li>'+inl(m[1])+'</li>');return}
-if((m=l.match(/^&gt;\s?(.*)/))){fp();fl();o.push('<blockquote>'+inl(m[1])+'</blockquote>');return}
+if((m=l.match(/^\s*[-*•]\s+(.*)/))){fp();if(list!=='ul'){fl();o.push('<ul>');list='ul'}o.push('<li>'+mkn(inl(m[1]))+'</li>');return}
+if((m=l.match(/^\s*\d+[.)]\s+(.*)/))){fp();if(list!=='ol'){fl();o.push('<ol>');list='ol'}o.push('<li>'+mkn(inl(m[1]))+'</li>');return}
+if((m=l.match(/^&gt;\s?(.*)/))){fp();fl();o.push('<blockquote>'+mkn(inl(m[1]))+'</blockquote>');return}
 if(!l.trim()){fp();fl();return}fl();p.push(l)});
 fp();fl();ft();return o.join('')}
 /* ── Rendering ── */
@@ -6479,7 +6481,7 @@ var SUG={'claude-sonnet-5-5':['اكتب لي بريداً رسمياً لطلب 
 'claude-opus-5-5':['حلّل مزايا وعيوب بدء مشروع صغير برأس مال محدود','قارن بين الذهب والعقار كوسيلة ادخار طويلة المدى','ساعدني أقيّم قراراً مهنياً صعباً: ','ضع إطاراً لاختيار التخصص الجامعي المناسب'],
 'claude-haiku-5-5':['ما الفرق بين «إنّ» و«أنّ»؟','ترجم للإنجليزية: صباح الخير','اقترح عنواناً قصيراً لمنشور عن القهوة','كم دقيقة في 3.5 ساعة؟'],
 'modrek-code':['اكتب API بسيط بـ Node.js وExpress مع JWT','ساعدني أصلح هذا الخطأ: ','صمّم قاعدة بيانات لمتجر إلكتروني','راجع هذا الكود وحسّنه: ']};
-function greet(){var h=new Date().getHours(),n='';try{n=(JSON.parse(localStorage.getItem('modrek_session')||'{}').name||'').split(' ')[0].trim()}catch(e){}var hello=(h>=5&&h<12?'صباح الخير':'مساء الخير');if(window.__mzAdmin){var A=String.fromCharCode(0x2066),Z=String.fromCharCode(0x2069);return hello+' يا مدير'+(n?' '+A+n+Z:'')+' 👑، النظام تحت أمرك'}if(!n)return hello+'… بماذا تفكّر اليوم؟';var ar=/[\u0600-\u06FF]/.test(n);var L=String.fromCharCode(0x2066),P=String.fromCharCode(0x2069);return hello+' '+L+n+P+'… بماذا تفكّر اليوم؟'}
+function greet(){var h=new Date().getHours(),n='';try{n=(JSON.parse(localStorage.getItem('modrek_session')||'{}').name||'').split(' ')[0].trim()}catch(e){}var hello=(h>=5&&h<12?'صباح الخير':'مساء الخير');if(window.__mzAdmin){var A=String.fromCharCode(0x2066),Z=String.fromCharCode(0x2069);return hello+(n?' يا '+A+n+Z:' يا مدير')+'، النظام تحت أمرك 👑'}if(!n)return hello+'… بماذا تفكّر اليوم؟';var ar=/[\u0600-\u06FF]/.test(n);var L=String.fromCharCode(0x2066),P=String.fromCharCode(0x2069);return hello+' '+L+n+P+'… بماذا تفكّر اليوم؟'}
 function DK(){return'modrek_draft_'+model}
 function decorate(){document.documentElement.style.setProperty('--mz-greet',JSON.stringify(TEMP?'محادثة مؤقتة':greet()));var w=$('#welcomeScreen');if(!w)return;
 
@@ -7184,7 +7186,7 @@ function us(){return api('/admin/users').then(function(d){body('<input type="tex
 function fl(){return api('/admin/flags').then(function(f){body('<label style="display:flex;gap:10px;align-items:center;margin:8px 0"><input type="checkbox" id="mzSg" '+(f.signups_open?'checked':'')+'> السماح بتسجيل مستخدمين جدد</label><div style="margin:12px 0 6px">إعلان يظهر لكل المستخدمين (اتركه فارغًا لإخفائه)</div><input type="text" id="mzAn" maxlength="300" value="'+esc(f.announcement)+'"><div style="margin-top:12px"><button class="act" id="mzSv">حفظ</button></div><div class="note">إغلاق التسجيل بيمنع الحسابات الجديدة فقط، والحسابات الحالية بتكمل عادي.</div>');pan.querySelector('#mzSv').onclick=function(){api('/admin/flags',{signups_open:pan.querySelector('#mzSg').checked,announcement:pan.querySelector('#mzAn').value}).then(function(){alert('تم الحفظ');showAnn()}).catch(function(e){alert(e.message)})}})}
 function au(){return api('/admin/audit').then(function(d){body('<table><tr><th>الوقت</th><th>الإجراء</th><th>الهدف</th></tr>'+(d.audit.map(function(r){return '<tr><td>'+esc(r.created_at)+'</td><td>'+esc(r.action)+'</td><td>'+esc(r.target||'')+'</td></tr>'}).join('')||'<tr><td colspan="3">مفيش إجراءات لسه</td></tr>')+'</table>')})}
 function showAnn(){fetch(B+'/flags').then(function(r){return r.json()}).then(function(f){var e=document.getElementById('mzAnn');if(!f.announcement){if(e)e.remove();return}if(!e){e=document.createElement('div');e.id='mzAnn';e.style.cssText='position:fixed;top:0;left:0;right:0;z-index:9980;text-align:center;padding:8px 12px;font-size:13.5px;background:linear-gradient(90deg,#3b2a78,#7c5cdb);color:#fff';document.body.appendChild(e)}e.textContent=f.announcement}).catch(function(){})}
-function init(){showAnn();if(!tok())return;fetch(B+'/auth/session',{headers:{Authorization:'Bearer '+tok()}}).then(function(r){return r.ok?r.json():null}).then(function(j){if(j&&j.is_admin){window.__mzAdmin=true;document.documentElement.setAttribute('data-admin','');ensure();try{decorate&&0}catch(e){}document.documentElement.style.setProperty('--mz-greet',JSON.stringify((new Date().getHours()>=5&&new Date().getHours()<12?'صباح الخير':'مساء الخير')+' يا مدير 👑، النظام تحت أمرك'))}}).catch(function(){})}
+function init(){showAnn();if(!tok())return;fetch(B+'/auth/session',{headers:{Authorization:'Bearer '+tok()}}).then(function(r){return r.ok?r.json():null}).then(function(j){if(j&&j.is_admin){window.__mzAdmin=true;document.documentElement.setAttribute('data-admin','');ensure();try{decorate&&0}catch(e){}document.documentElement.style.setProperty('--mz-greet',JSON.stringify((new Date().getHours()>=5&&new Date().getHours()<12?'صباح الخير':'مساء الخير')+' يا مدير، النظام تحت أمرك 👑'))}}).catch(function(){})}
 setTimeout(init,1200);
 })();
 </script>
