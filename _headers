@@ -6,3 +6,6 @@
   Cache-Control: public, max-age=3600
 /icons/*
   Cache-Control: public, max-age=604800
+/wk/*
+  Content-Type: application/json
+  Access-Control-Allow-Origin: *
