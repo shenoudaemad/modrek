@@ -1872,7 +1872,8 @@ export default {
     let memUid = null;
     let webSources = [];
     let noLive = false;
-    if (!light) { try { env.__cool = await sharedCooldowns(env); } catch (e) {} }
+    // Pre-provider reads (cooldown KV, news context, auth + memory D1) run together, not one after another.
+    const coolP = light ? null : sharedCooldowns(env).then((v) => { env.__cool = v; }).catch(() => {});
     const aiModel = light ? LIGHT_MODEL : MODEL;
     if (light) {
       const sysL = msgs.find((m) => m.role === 'system');
@@ -1880,13 +1881,14 @@ export default {
     }
     if (!light) {
       const lastUser = msgs[msgs.length - 1].content;
+      const newsP = newsContext(env, ctx, String(lastUser).slice(0, 600));
+      const memP = (async () => { const uid = await authOptional(request, env); let mx = ''; if (uid) { ctx.waitUntil(bumpUsage(env, uid)); try { mx = memPrompt(await memList(env, uid)); } catch {} } return [uid, mx]; })();
       const brief = body.detail !== true && String(lastUser).length < 120 && !hard;
       const BUILD_HINT = body.build ? '\n[بناء مشروع] المستخدم طلب مشروع (موقع/تطبيق/سكريبت). ممنوع ترد بكود في المحادثة وبس. ابنِ المشروع فعلياً: اكتب كل ملف بين علامتين بالظبط بالشكل ده:\n<<<FILE:index.html>>>\nمحتوى الملف كامل\n<<<END>>>\nخلي الموقع بسيط ومركّز: صفحة واحدة في حدود 250 سطر، ملوش لازمة أي حاجة زيادة. وخلي التصميم قوي من الأول: متجاوب على الموبايل، RTL عربي، خط عربي مقروء، ألوان متناسقة، أقسام حقيقية (هيدر، محتوى، فوتر)، ومحتوى عربي واقعي بأسماء وأسعار حقيقية بدل أي placeholders أو lorem ipsum. لو المستخدم طلب مشروع متعدد الصفحات اكتب كل صفحة في ملفها واستخدم ملف style.css وملف script.js مشتركين. اكتب المشروع كله في ملف index.html واحد شامل (الـCSS جوه <style> والـJS جوه <script>) إلا لو المستخدم طلب صراحة ملفات منفصلة، واكتبه كامل بدون اختصارات أو placeholders أو تعليقات زي (باقي الكود)، وخلي index.html يشتغل لوحده في المعاينة. بعد آخر ملف اكتب سطرين بالعامية: المشروع بيعمل إيه وإزاي يشوفه. متكتبش الكود تاني بره العلامات.' : '';
     const EDIT_HINT = body.buildEdit ? '\n[تعديل مشروع موجود] المستخدم بيعدّل مشروع اتبنى قبل كده. رجّع كل الملفات المعدّلة كاملة بنفس علامات <<<FILE:>>>، حافظ على كل حاجة مش مطلوبة في التعديل زي ما هي، ومتغيّرش التصميم كله عشان طلب صغير.' : '';
-    const extra = BUILD_HINT + EDIT_HINT + (body.detail === true ? DETAIL_HINT : (brief ? SHORT_HINT : CONCISE_HINT)) + PERSONA_HINT + RULES_HINT + `\n[الوقت دلوقتي في القاهرة: ${cairoLocalNow()}]` + (await newsContext(env, ctx, lastUser.slice(0, 600)));
+    const extra = BUILD_HINT + EDIT_HINT + (body.detail === true ? DETAIL_HINT : (brief ? SHORT_HINT : CONCISE_HINT)) + PERSONA_HINT + RULES_HINT + `\n[الوقت دلوقتي في القاهرة: ${cairoLocalNow()}]` + (await newsP);
       let memExtra = '';
-      memUid = await authOptional(request, env); if (memUid) ctx.waitUntil(bumpUsage(env, memUid));
-      if (memUid) { try { memExtra = memPrompt(await memList(env, memUid)); } catch {} }
+      [memUid, memExtra] = await memP; await coolP;
       let webExtra = '';
       webSources = [];
       // A message about how he feels is not a research question: searching first cost 6.7s of silence

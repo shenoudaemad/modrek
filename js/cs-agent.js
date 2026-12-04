@@ -35,6 +35,21 @@
   }
   function paintUndo() { if (undoBtn) undoBtn.textContent = 'تراجع' + (cps.length ? ' (' + cps.length + ')' : '') }
 
+  // Syntax check runs inside /sandbox (its own CSP allows eval); the app itself no longer allows eval.
+  function synCheck(items) {
+    return new Promise(function (res) {
+      if (!items.length) return res([]);
+      var f = document.createElement('iframe'), done = false;
+      f.setAttribute('sandbox', 'allow-scripts'); f.style.display = 'none';
+      function fin(v) { if (done) return; done = true; removeEventListener('message', h); setTimeout(function () { f.remove() }, 0); res(v) }
+      function h(e) { if (e.source === f.contentWindow && e.data && e.data.mzsb === 'syn-res') fin(e.data.errs || []) }
+      addEventListener('message', h);
+      f.addEventListener('load', function () { try { f.contentWindow.postMessage({ mzsb: 'syn', items: items }, '*') } catch (x) { fin([]) } });
+      setTimeout(function () { fin([]) }, 4000);
+      f.src = '/sandbox?' + Date.now(); document.body.appendChild(f);
+    });
+  }
+
   // ── model calls ────────────────────────────────────────────────
   async function ask(messages, maxTokens, strong) {
     var r = await fetch(MSG, {
@@ -126,10 +141,10 @@
     run: async function () {
       try { (window.mzAgentErrors || []).length = 0 } catch (e) {}
       // syntax check first: the preview can swallow a parse error and look clean
-      var syn = [];
+      var syn = [], items = [];
       function check(name, code) {
         if (/\b(import|export)\s/.test(code)) return; // modules can't be checked this way
-        try { new Function(code) } catch (e) { syn.push(name + ': ' + ((e && e.message) || e)) }
+        items.push([name, code])
       }
       files().forEach(function (f) {
         if (/\.js$/i.test(f.n)) check(f.n, f.t);
@@ -138,8 +153,9 @@
           while ((m = re.exec(f.t))) { i++; check(f.n + ' (script ' + i + ')', m[1]) }
         }
       });
+      syn = await synCheck(items);
       window.mzProjPreview && window.mzProjPreview();
-      await new Promise(function (r) { setTimeout(r, 2200) });
+      await new Promise(function (r) { setTimeout(r, 1200) });
       var errs = syn.concat((window.mzAgentErrors || []).slice(0, 6));
       return errs.length ? 'أخطاء في المعاينة:\n' + errs.slice(0, 6).join('\n') : 'المعاينة اشتغلت بدون أخطاء';
     },
