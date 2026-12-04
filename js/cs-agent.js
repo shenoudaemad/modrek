@@ -51,15 +51,31 @@
   }
 
   // ── model calls ────────────────────────────────────────────────
+  // A single call that runs past CALL_CAP ms is dropped and retried once on the
+  // next model up (strong) instead of waiting out a 20-30s stall.
+  var CALL_CAP = 15000;
+  async function askOnce(messages, maxTokens, strong, capMs) {
+    var ctl = new AbortController(), to = setTimeout(function () { ctl.abort() }, capMs || 0);
+    try {
+      var r = await fetch(MSG, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + token() },
+        body: JSON.stringify({ model: 'modrek-code', max_tokens: maxTokens || 2500, stream: false, system: '', strong: !!strong, messages: messages }),
+        signal: ctl.signal
+      });
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      var j = await r.json().catch(function () { return {} });
+      return (j.content || []).filter(function (c) { return c && c.type === 'text' }).map(function (c) { return c.text }).join('').trim();
+    } finally { clearTimeout(to) }
+  }
   async function ask(messages, maxTokens, strong) {
-    var r = await fetch(MSG, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + token() },
-      body: JSON.stringify({ model: 'modrek-code', max_tokens: maxTokens || 2500, stream: false, system: '', strong: !!strong, messages: messages })
-    });
-    if (!r.ok) throw new Error('HTTP ' + r.status);
-    var j = await r.json().catch(function () { return {} });
-    return (j.content || []).filter(function (c) { return c && c.type === 'text' }).map(function (c) { return c.text }).join('').trim();
+    try {
+      return await askOnce(messages, maxTokens, strong, CALL_CAP);
+    } catch (e) {
+      if (!e || e.name !== 'AbortError') throw e;
+      if (strong) throw new Error('الموديل خد أكتر من ' + Math.round(CALL_CAP / 1000) + ' ثانية ووقفناه');
+      return await askOnce(messages, maxTokens, true, CALL_CAP);
+    }
   }
 
   // Pull the first JSON object out of a model reply, tolerating prose around it.
@@ -128,7 +144,9 @@
       if (!hit) return 'مفيش ملف اسمه ' + a.path;
       var before = hit.t;
       if (before.indexOf(a.old) === -1) return 'النص القديم مش موجود في ' + a.path + '، اقرا الملف الأول';
-      hit.t = before.replace(a.old, a.new);
+      var after = before.replace(a.old, a.new);
+      if (after === before) return { text: 'مفيش أي تغيير في ' + a.path + ' (0 سطر). محتوى الملف دلوقتي:\n' + before.slice(0, 3000), noop: true };
+      hit.t = after;
       window.mzProjLoad(fs, { open: true, preview: false });
       var d = lineDiff(before, hit.t);
       return { text: 'اتعدل ' + a.path + ' +' + d.add + ' -' + d.del, diff: d };
@@ -371,7 +389,7 @@
     SAT = {}; drawReqs();
     if (REQS.length) ctx += '\n\nالمتطلبات:\n' + REQS.map(function (r, i) { return i + ') ' + r.t }).join('\n');
     var msgs = [{ role: 'user', content: SYS + '\n\n' + ctx }];
-    var plan = [], doneIdx = 0, summary = '', rounds = 0, lastRun = '', bad = 0, doneTried = false, lastErr = '', errRepeat = 0, strongMode = false, strongFails = 0, verifyCount = 0, gaps = [];
+    var plan = [], doneIdx = 0, summary = '', rounds = 0, lastRun = '', bad = 0, doneTried = false, lastErr = '', errRepeat = 0, strongMode = false, strongFails = 0, verifyCount = 0, gaps = [], lastNoop = '', noopCount = 0;
 
     try {
       while (rounds < TOTAL_ROUNDS) {
@@ -448,8 +466,9 @@
         if (tool === 'write' || tool === 'edit' || tool === 'del') snap(label);
         var mutates = (tool === 'write' || tool === 'edit' || tool === 'del');
         var out = await TOOLS[tool](args);
+        var noopHit = !!(out && out.noop);
         if (out && out.diff) { diffBlock(out.diff); out = out.text }
-        var obs = typeof out === 'string' ? out : JSON.stringify(out);
+        var obs = typeof out === 'string' ? out : (out && out.text ? out.text : JSON.stringify(out));
         if (tool === 'run') {
           lastRun = obs;
           if (obs.indexOf('أخطاء') === 0) {
@@ -474,6 +493,17 @@
         drawPlan(plan, doneIdx);
 
         msgs.push({ role: 'assistant', content: JSON.stringify(obj) });
+        if (noopHit) {
+          var nk = tool + ':' + (args.path || '') + ':' + String(args.old || '').slice(0, 160) + '>' + String(args.new || '').slice(0, 160);
+          if (nk === lastNoop) noopCount++; else { lastNoop = nk; noopCount = 1 }
+          if (noopCount >= 2) {
+            summary = 'وقفت: ' + (args.path || 'الملف') + ' اتعدل مرتين ومفيش أي سطر اتغير، فالملف زي ما هو. محتاج تعديل واضح أو إعادة كتابة الملف كامل.';
+            line('⚠️ نفس التعديل من غير أي تغيير مرتين — وقفت', '#e0b36a');
+            break
+          }
+          msgs.push({ role: 'user', content: '[نتيجة edit] ' + obs.slice(0, 3000) + '\n\nمفيش أي سطر اتغير. متعيدش نفس التعديل ده. عدّل نص موجود فعلاً في الملف اللي فوق، أو اكتب الملف كامل بـ write. JSON واحد.' });
+          continue
+        }
         if (strongMode && tool === 'run' && obs.indexOf('أخطاء') === 0) {
           var badFile = (obs.split('\n')[1] || '').split(':')[0].replace(/\s*\(script.*/, '').trim();
           var badSrc = '';
