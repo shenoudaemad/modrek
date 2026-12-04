@@ -132,6 +132,31 @@ async function buildProject(env, chatId, text, mode, modelId) {
   await save(env, chatId, [{ role: "user", content: text }, { role: "assistant", content: short + " (الملفات اتبعتت كملفات + ZIP)" }].slice(-HIST_KEEP));
   return true;
 }
+
+async function readDocument(env, chatId, msg) {
+  const doc = msg && msg.document;
+  if (!doc || !doc.file_id) return false;
+  const name = String(doc.file_name || "file");
+  const mime = String(doc.mime_type || "application/octet-stream");
+  const okType = /^application\/pdf$/.test(mime) || /^text\//.test(mime) || /pdf$/i.test(name) || /\.(txt|csv|md|json)$/i.test(name);
+  if (!okType) { await tg(env, "sendMessage", { chat_id: chatId, text: "بقرا PDF والملفات النصية بس دلوقتي." }); return true; }
+  if (Number(doc.file_size || 0) > 8e6) { await tg(env, "sendMessage", { chat_id: chatId, text: "الملف كبير أوي، أقصى حجم ٨ ميجا." }); return true; }
+  const g = await tg(env, "getFile", { file_id: doc.file_id });
+  const path = g && g.result && g.result.file_path;
+  if (!path) return false;
+  const r = await fetch(TG_API + "/file/bot" + env.TG_TOKEN + "/" + path);
+  if (!r.ok) return false;
+  const buf = new Uint8Array(await r.arrayBuffer());
+  let bin = ""; const CH = 8192;
+  for (let i = 0; i < buf.length; i += CH) bin += String.fromCharCode.apply(null, buf.subarray(i, i + CH));
+  const b64 = btoa(bin);
+  const ask = String(msg.caption || "").trim() || "لخص الملف ده في نقاط قصيرة، ولو فيه أرقام أو تواريخ انقلها زي ما هي.";
+  const v = await engineFetch(env, "/v1/doc", { file: b64, mime: /pdf/i.test(mime) ? "application/pdf" : "text/plain", prompt: ask });
+  const vj = await v.json().catch(() => ({}));
+  const said = String(vj.text || (vj.error && vj.error.message) || "مقدرتش أقرا الملف.").trim();
+  await sendLong(env, chatId, said);
+  return true;
+}
 async function readPhoto(env, chatId, msg) {
   const ph = Array.isArray(msg.photo) ? msg.photo[msg.photo.length - 1] : null;
   if (!ph) return false;
@@ -353,8 +378,12 @@ async function handleUpdate(update, env, ctx) {
     const stopP = keepTyping(env, chatId);
     try { const okp = await readPhoto(env, chatId, msg); if (okp) return; } catch (e) {} finally { stopP(); }
   }
+  if (msg.document) {
+    const stopD = keepTyping(env, chatId);
+    try { const okd = await readDocument(env, chatId, msg); if (okd) return; } catch (e) {} finally { stopD(); }
+  }
   if (!text) {
-    if (msg.document) await tg(env, "sendMessage", { chat_id: chatId, text: "المستندات مش مقروءة دلوقتي، ابعت صورة أو اكتب اللي عايزه." });
+    if (msg.document) await tg(env, "sendMessage", { chat_id: chatId, text: "مقدرتش أفتح الملف ده، جرّب PDF أو ملف نصي." });
     return;
   }
   const stopTyping = keepTyping(env, chatId);
@@ -477,7 +506,7 @@ async function memFacts(env, chatId) {
     return Array.isArray(j.facts) ? j.facts : [];
   } catch (e) { return []; }
 }
-async function ask(env, messages, mode, modelId, mem) {
+async function ask(env, messages, mode, modelId, mem, opts) {
   const m = MODES[mode] || MODES[DEFAULT_MODE];
   const body = {
     model: modelId || "modrek-ai",
@@ -489,6 +518,7 @@ async function ask(env, messages, mode, modelId, mem) {
     messages
   };
   mem = Array.isArray(mem) ? mem : [];
+  if (opts && opts.deep) body.deep = true;
   if (mem.length) body.system += "\n[ذاكرة المستخدم — معلومات تعرفها عنه من محادثات سابقة على الموقع أو هنا. استخدمها طبيعي، متقولهاش حرفياً، ومتقلش إن عندك ذاكرة إلا لو سأل.]\n" + mem.slice(0, 30).map(function (f) { return "- " + f }).join("\n");
   const r = await engineFetch(env, "/v1/messages", body);
   try {
@@ -594,6 +624,21 @@ __name22(redeemInvite, "redeemInvite");
 async function command(env, chatId, text) {
   const [cmd, arg] = text.split(/\s+/);
   const c = cmd.slice(1).split("@")[0].toLowerCase();
+  if (c === "research" || c === "بحث") {
+    if (!await allowed(env, chatId)) { await tg(env, "sendMessage", { chat_id: chatId, text: REFUSAL }); return; }
+    const q = String(text.slice(cmd.length).trim());
+    if (q.length < 3) { await tg(env, "sendMessage", { chat_id: chatId, text: "اكتب السؤال بعد الأمر، مثال: /research أفضل مصادر لتعلم البرمجة" }); return; }
+    const stopR = keepTyping(env, chatId);
+    try {
+      const tier = await modelOf(env, chatId);
+      const mem = await memFacts(env, chatId);
+      const reply = await ask(env, [{ role: "user", content: q }], "deep", TIERS[tier].id, mem, { deep: true });
+      await sendLong(env, chatId, stripMarkers(reply));
+    } catch (e) {
+      await tg(env, "sendMessage", { chat_id: chatId, text: "حصلت مشكلة في البحث: " + String(e && e.message || e).slice(0, 160) });
+    } finally { stopR(); }
+    return;
+  }
   if (c === "voice") {
     if (!await allowed(env, chatId)) { await tg(env, "sendMessage", { chat_id: chatId, text: REFUSAL }); return; }
     const v = String(arg || "").toLowerCase();

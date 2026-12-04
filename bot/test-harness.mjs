@@ -15,6 +15,10 @@ const FILES_REPLY = 'حاضر، عملتلك الموقع.\n<<<FILE:index.html>>
 
 globalThis.fetch = async (url, init = {}) => {
   const u = String(url);
+  if (u.includes('api.telegram.org') && u.endsWith('/getFile')) {
+    calls.push({ method: 'getFile' });
+    return new Response(JSON.stringify({ ok: true, result: { file_path: 'documents/file_1.pdf' } }), { headers: { 'content-type': 'application/json' } });
+  }
   if (u.includes('api.telegram.org')) {
     const method = u.split('/').pop();
     if (init.body instanceof FormData) {
@@ -30,12 +34,19 @@ globalThis.fetch = async (url, init = {}) => {
   }
   if (u.includes('/v1/messages')) {
     const body = JSON.parse(init.body || '{}');
-    calls.push({ method: 'ENGINE', model: body.model, build: !!body.build, max_tokens: body.max_tokens, hasMemory: /ذاكرة المستخدم/.test(body.system || ''), sysHead: (body.system||'').slice(-120) });
+    calls.push({ method: 'ENGINE', model: body.model, build: !!body.build, max_tokens: body.max_tokens, deep: !!body.deep, hasMemory: /ذاكرة المستخدم/.test(body.system || ''), sysHead: (body.system||'').slice(-120) });
     return new Response(JSON.stringify({ content: [{ type: 'text', text: FILES_REPLY }] }), { headers: { 'content-type': 'application/json' } });
   }
   if (u.includes('/bot/memory/extract')) {
     calls.push({ method: 'MEM_EXTRACT' });
     return new Response(JSON.stringify({ ok: true }), { headers: { 'content-type': 'application/json' } });
+  }
+  if (u.includes('/v1/doc')) {
+    calls.push({ method: 'DOC' });
+    return new Response(JSON.stringify({ text: 'الملف: عقد إيجار، المدة سنة، الإيجار ٤٥٠٠ جنيه شهرياً.' }), { headers: { 'content-type': 'application/json' } });
+  }
+  if (u.includes('api.telegram.org') && u.includes('/file/bot')) {
+    return new Response(new Uint8Array(4000), { headers: { 'content-type': 'application/pdf' } });
   }
   if (u.includes('/v1/tts')) {
     calls.push({ method: 'TTS' });
@@ -75,4 +86,6 @@ show('normal question', await send('ايه أسرع طريقة أتعلم بيه
 show('/voice on', await send('/voice on'));
 show('question with voice on', await send('قولي حاجة قصيرة'));
 show('/voice', await send('/voice'));
+show('/research أفضل مصادر لتعلم البرمجة', await send('/research أفضل مصادر لتعلم البرمجة'));
+show('document sent', await send('', { document: { file_id: 'F1', file_name: 'contract.pdf', mime_type: 'application/pdf', file_size: 4000 } }));
 console.log('\nKV mdl:42 =', kv.get('mdl:42'));
