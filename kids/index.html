@@ -1,0 +1,185 @@
+<!doctype html>
+<html lang="ar-EG" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>محافظات مصر | مُدرِك</title>
+<meta name="description" content="لعبة تعليمية عن محافظات مصر للأطفال.">
+<meta name="theme-color" content="#eaf7ff">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/icons/favicon-32.png" sizes="32x32">
+<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="preload" href="/fonts/cairo-arabic-400.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="/fonts/cairo-arabic-800.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="/css/kids.css">
+<script src="/js/kids.js" defer></script>
+</head>
+<body>
+<svg class="sprite" aria-hidden="true" focusable="false"><defs>
+<radialGradient id="gSkin" cx="0.4" cy="0.3" r="0.8"><stop offset="0" stop-color="#ffdcb8"/><stop offset="0.7" stop-color="#f2c39b"/><stop offset="1" stop-color="#dda078"/></radialGradient>
+<linearGradient id="gShirtBlue" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7fc4f0"/><stop offset="1" stop-color="#3f8fc9"/></linearGradient>
+<linearGradient id="gShirtPink" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffc2d1"/><stop offset="1" stop-color="#f08aa5"/></linearGradient>
+<linearGradient id="gShirtTeal" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#a8e6f5"/><stop offset="1" stop-color="#5fb6d8"/></linearGradient>
+<linearGradient id="gShirtNavy" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#4a6f9e"/><stop offset="1" stop-color="#2b4a72"/></linearGradient>
+<linearGradient id="gHair" x1="0" y1="0" x2="0.3" y2="1"><stop offset="0" stop-color="#7a4a2a"/><stop offset="1" stop-color="#3b2415"/></linearGradient>
+<radialGradient id="gSand" cx="0.3" cy="0.2" r="1"><stop offset="0" stop-color="#ffe9b8"/><stop offset="1" stop-color="#e8c88a"/></radialGradient>
+<linearGradient id="gSky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#bfe6ff"/><stop offset="1" stop-color="#eaf9ff"/></linearGradient>
+<linearGradient id="gWater" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#8ad2f5"/><stop offset="1" stop-color="#3d9be0"/></linearGradient>
+<linearGradient id="gStone" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f7e6bd"/><stop offset="1" stop-color="#d9b478"/></linearGradient>
+<linearGradient id="gGreen" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#9ad98a"/><stop offset="1" stop-color="#5da24c"/></linearGradient>
+<linearGradient id="gGold" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffd98a"/><stop offset="1" stop-color="#e0a63c"/></linearGradient>
+<symbol id="i-tower" viewBox="0 0 24 24"><path d="M9 21V11h6v10M8 11h8M12 7v4"/><circle cx="12" cy="5" r="2"/><path d="M6 21h12"/></symbol>
+<symbol id="i-anchor" viewBox="0 0 24 24"><circle cx="12" cy="5" r="2"/><path d="M12 7v14M8 10h8M4 14a8 8 0 0 0 16 0"/></symbol>
+<symbol id="i-boat" viewBox="0 0 24 24"><path d="M4 15h16l-3 5H7z"/><path d="M12 4v11"/><path d="M12 4l7 8H12"/></symbol>
+<symbol id="i-dome" viewBox="0 0 24 24"><path d="M5 21v-8a7 7 0 0 1 14 0v8"/><path d="M3 21h18M12 4v2"/><path d="M9 21v-5h6v5"/></symbol>
+<symbol id="i-wheat" viewBox="0 0 24 24"><path d="M12 21V9"/><path d="M12 9c-3 0-4 3-4 5 3 0 4-2 4-5z"/><path d="M12 9c3 0 4 3 4 5-3 0-4-2-4-5z"/><path d="M12 15c-3 0-4 3-4 5 3 0 4-2 4-5z"/><path d="M12 15c3 0 4 3 4 5-3 0-4-2-4-5z"/></symbol>
+<symbol id="i-bridge" viewBox="0 0 24 24"><path d="M3 15h18M3 19h18"/><path d="M6 15c0-4 3-7 6-7s6 3 6 7"/><path d="M9 15v-4M15 15v-4"/></symbol>
+<symbol id="i-pyramid" viewBox="0 0 24 24"><path d="M12 4l9 16H3z"/><path d="M12 4v16"/></symbol>
+<symbol id="i-tomb" viewBox="0 0 24 24"><path d="M4 20V11l8-6 8 6v9z"/><path d="M9 20v-6h6v6"/></symbol>
+<symbol id="i-cap" viewBox="0 0 24 24"><path d="M3 9l9-4 9 4-9 4z"/><path d="M7 11.5V16c0 2 10 2 10 0v-4.5"/></symbol>
+<symbol id="i-columns" viewBox="0 0 24 24"><path d="M4 20V8h4v12M10 20V8h4v12M16 20V8h4v12M3 8h18M3 20h18"/></symbol>
+<symbol id="i-obelisk" viewBox="0 0 24 24"><path d="M10 21l2-13 2 13z"/><path d="M12 3v5M8 21h8"/></symbol>
+<symbol id="i-water" viewBox="0 0 24 24"><path d="M3 9h18M6 9v6M12 9v6M18 9v6M3 19c2-2 4 2 6 0s4 2 6 0 4 2 6 0"/></symbol>
+<symbol id="i-palm" viewBox="0 0 24 24"><path d="M12 21c0-6-1-9-1-13"/><path d="M11 8C8 4 4 5 3 8c3-1 5 0 8 0z"/><path d="M11 8c3-4 7-3 8 0-3-1-5 0-8 0z"/><path d="M11 8C7 7 5 9 5 12c2-2 4-3 6-4z"/><path d="M11 8c4-1 6 1 6 4-2-2-4-3-6-4z"/></symbol>
+<symbol id="i-dune" viewBox="0 0 24 24"><path d="M3 18c4-7 8-7 10-2 2-3 6-3 8 2z"/><circle cx="17" cy="6" r="2.5"/></symbol>
+<symbol id="i-fish" viewBox="0 0 24 24"><path d="M3 12c4-5 11-5 15 0-4 5-11 5-15 0z"/><path d="M18 12l3-3v6z"/><circle cx="7" cy="11" r=".9"/></symbol>
+<symbol id="i-peak" viewBox="0 0 24 24"><path d="M2 19l7-12 4 6 3-4 6 10z"/><path d="M9 7l-2 4"/></symbol>
+<symbol id="i-temple" viewBox="0 0 24 24"><path d="M3 21V9l9-5 9 5v12"/><path d="M7 21v-8h10v8"/><path d="M3 9h18"/></symbol>
+<symbol id="i-sign" viewBox="0 0 24 24"><path d="M12 21V5"/><path d="M5 5h12l2 3-2 3H5z"/></symbol>
+<symbol id="i-star" viewBox="0 0 24 24"><path d="M12 3l2.6 6.1 6.4.6-4.8 4.3 1.4 6.4L12 17.3 6.4 20.4l1.4-6.4L3 9.7l6.4-.6z"/></symbol>
+<symbol id="i-sound" viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9H4z"/><path d="M16.5 8.5a5 5 0 0 1 0 7"/></symbol>
+<symbol id="i-play" viewBox="0 0 24 24"><path d="M8 4.5v15l12-7.5z"/></symbol>
+<symbol id="i-pause" viewBox="0 0 24 24"><rect x="6" y="4.5" width="4.5" height="15" rx="1.5"/><rect x="13.5" y="4.5" width="4.5" height="15" rx="1.5"/></symbol>
+<symbol id="i-next" viewBox="0 0 24 24"><path d="M19 5v14L8 12z"/><path d="M5 5v14"/></symbol>
+<symbol id="i-prev" viewBox="0 0 24 24"><path d="M5 5v14l11-7z"/><path d="M19 5v14"/></symbol>
+<symbol id="i-check" viewBox="0 0 24 24"><path d="M4.5 12.5l5 5 10-11"/></symbol>
+<symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+<symbol id="i-flag" viewBox="0 0 24 24"><path d="M6 21V4M6 4h12l-3 5 3 5H6"/></symbol>
+<symbol id="i-tent" viewBox="0 0 24 24"><path d="M12 4L3 20h18z"/><path d="M12 12l-3 8M12 12l3 8"/></symbol>
+<symbol id="i-library" viewBox="0 0 24 24"><path d="M4 20V9h5v11M15 20V9h5v11M9 20V6h6v14M3 20h18"/></symbol>
+<symbol id="c-karim" viewBox="0 0 120 150"><g stroke-linejoin="round" stroke-linecap="round"><ellipse cx="60" cy="141" rx="30" ry="6" fill="#000" opacity=".12"/><path d="M52 112v20" stroke="#2f4f7a" stroke-width="11"/><path d="M68 112v20" stroke="#2f4f7a" stroke-width="11"/><path d="M45 134h14" stroke="#26364a" stroke-width="9"/><path d="M61 134h14" stroke="#26364a" stroke-width="9"/><path d="M42 76h36v38H42z" fill="url(#gShirtBlue)" rx="6"/><path d="M42 92h36v22H42z" fill="#000" opacity=".06"/><path d="M42 84L31 100" stroke="url(#gShirtBlue)" stroke-width="10"/><path d="M78 84L93 66" stroke="url(#gShirtBlue)" stroke-width="10"/><circle cx="30" cy="102" r="5.5" fill="url(#gSkin)"/><circle cx="95" cy="63" r="5.5" fill="url(#gSkin)"/><circle cx="60" cy="50" r="24" fill="url(#gSkin)"/><path d="M34 48c-2-17 10-28 26-28s28 11 26 28c-6-11-13-15-26-15s-20 4-26 15z" fill="url(#gHair)"/><path d="M40 34c6-6 14-9 22-8" stroke="#a8703f" stroke-width="3" fill="none" stroke-linecap="round"/><path d="M36 62q6 5 12 1" stroke="#f7a58a" stroke-width="4" opacity=".55" fill="none"/><circle cx="45" cy="58" r="4" fill="#ff9d8a" opacity=".35"/><circle cx="75" cy="58" r="4" fill="#ff9d8a" opacity=".35"/><circle cx="52" cy="50" r="3" fill="#2b2118"/><circle cx="68" cy="50" r="3" fill="#2b2118"/><circle cx="53" cy="49" r="1" fill="#fff"/><circle cx="69" cy="49" r="1" fill="#fff"/><path d="M46 41q6-3 10-1" stroke="#3b2f22" stroke-width="2.6" fill="none"/><path d="M64 40q5-2 10 1" stroke="#3b2f22" stroke-width="2.6" fill="none"/><path d="M53 59q7 7 14 0" stroke="#8a4a45" stroke-width="2.8" fill="none"/></g></symbol>
+<symbol id="c-maryam" viewBox="0 0 120 150"><g stroke-linejoin="round" stroke-linecap="round"><ellipse cx="60" cy="141" rx="30" ry="6" fill="#000" opacity=".12"/><path d="M52 112v20" stroke="#2f4f7a" stroke-width="11"/><path d="M68 112v20" stroke="#2f4f7a" stroke-width="11"/><path d="M45 134h14" stroke="#26364a" stroke-width="9"/><path d="M61 134h14" stroke="#26364a" stroke-width="9"/><path d="M42 76h36v38H42z" fill="url(#gShirtNavy)" rx="6"/><path d="M42 92h36v22H42z" fill="#000" opacity=".06"/><path d="M42 84L31 100" stroke="url(#gShirtNavy)" stroke-width="10"/><path d="M78 84L93 66" stroke="url(#gShirtNavy)" stroke-width="10"/><circle cx="30" cy="102" r="5.5" fill="url(#gSkin)"/><circle cx="95" cy="63" r="5.5" fill="url(#gSkin)"/><circle cx="60" cy="50" r="24" fill="url(#gSkin)"/><path d="M60 22c-17 0-28 13-28 30 0 11 3 17 7 21h42c4-4 7-10 7-21 0-17-11-30-28-30z" fill="#fdfdfd"/><path d="M60 24c-13 0-22 9-24 21 4-9 12-14 24-14s20 5 24 14c-2-12-11-21-24-21z" fill="#eef4f8"/><path d="M36 62q6 5 12 1" stroke="#f7a58a" stroke-width="4" opacity=".55" fill="none"/><circle cx="45" cy="58" r="4" fill="#ff9d8a" opacity=".35"/><circle cx="75" cy="58" r="4" fill="#ff9d8a" opacity=".35"/><circle cx="52" cy="50" r="3" fill="#2b2118"/><circle cx="68" cy="50" r="3" fill="#2b2118"/><circle cx="53" cy="49" r="1" fill="#fff"/><circle cx="69" cy="49" r="1" fill="#fff"/><path d="M46 41q6-3 10-1" stroke="#3b2f22" stroke-width="2.6" fill="none"/><path d="M64 40q5-2 10 1" stroke="#3b2f22" stroke-width="2.6" fill="none"/><path d="M53 59q7 7 14 0" stroke="#8a4a45" stroke-width="2.8" fill="none"/></g></symbol>
+<symbol id="c-salma" viewBox="0 0 120 150"><g stroke-linejoin="round" stroke-linecap="round"><ellipse cx="60" cy="141" rx="30" ry="6" fill="#000" opacity=".12"/><path d="M52 112v20" stroke="#2f4f7a" stroke-width="11"/><path d="M68 112v20" stroke="#2f4f7a" stroke-width="11"/><path d="M45 134h14" stroke="#26364a" stroke-width="9"/><path d="M61 134h14" stroke="#26364a" stroke-width="9"/><path d="M42 76h36v38H42z" fill="url(#gShirtPink)" rx="6"/><path d="M42 92h36v22H42z" fill="#000" opacity=".06"/><path d="M42 84L31 100" stroke="url(#gShirtPink)" stroke-width="10"/><path d="M78 84L93 66" stroke="url(#gShirtPink)" stroke-width="10"/><circle cx="30" cy="102" r="5.5" fill="url(#gSkin)"/><circle cx="95" cy="63" r="5.5" fill="url(#gSkin)"/><circle cx="60" cy="50" r="24" fill="url(#gSkin)"/><path d="M33 47c0-15 12-26 27-26s27 11 27 26c-7-7-15-10-27-10s-20 3-27 10z" fill="#3b2415"/><path d="M35 46c7 5 43 5 50 0" stroke="#ff9fb4" stroke-width="7" stroke-linecap="round" fill="none"/><circle cx="86" cy="42" r="4" fill="#ff7f9c"/><path d="M36 62q6 5 12 1" stroke="#f7a58a" stroke-width="4" opacity=".55" fill="none"/><circle cx="45" cy="58" r="4" fill="#ff9d8a" opacity=".35"/><circle cx="75" cy="58" r="4" fill="#ff9d8a" opacity=".35"/><circle cx="52" cy="50" r="3" fill="#2b2118"/><circle cx="68" cy="50" r="3" fill="#2b2118"/><circle cx="53" cy="49" r="1" fill="#fff"/><circle cx="69" cy="49" r="1" fill="#fff"/><path d="M46 41q6-3 10-1" stroke="#3b2f22" stroke-width="2.6" fill="none"/><path d="M64 40q5-2 10 1" stroke="#3b2f22" stroke-width="2.6" fill="none"/><path d="M53 59q7 7 14 0" stroke="#8a4a45" stroke-width="2.8" fill="none"/></g></symbol>
+<symbol id="c-yasmin" viewBox="0 0 120 150"><g stroke-linejoin="round" stroke-linecap="round"><ellipse cx="60" cy="141" rx="30" ry="6" fill="#000" opacity=".12"/><path d="M52 112v20" stroke="#2f4f7a" stroke-width="11"/><path d="M68 112v20" stroke="#2f4f7a" stroke-width="11"/><path d="M45 134h14" stroke="#26364a" stroke-width="9"/><path d="M61 134h14" stroke="#26364a" stroke-width="9"/><path d="M42 76h36v38H42z" fill="url(#gShirtTeal)" rx="6"/><path d="M42 92h36v22H42z" fill="#000" opacity=".06"/><path d="M42 84L31 100" stroke="url(#gShirtTeal)" stroke-width="10"/><path d="M78 84L93 66" stroke="url(#gShirtTeal)" stroke-width="10"/><circle cx="30" cy="102" r="5.5" fill="url(#gSkin)"/><circle cx="95" cy="63" r="5.5" fill="url(#gSkin)"/><circle cx="60" cy="50" r="24" fill="url(#gSkin)"/><path d="M33 49c0-16 12-27 27-27s27 11 27 27c-7-9-15-13-27-13s-20 4-27 13z" fill="#3b2415"/><circle cx="30" cy="60" r="10" fill="#3b2415"/><circle cx="90" cy="60" r="10" fill="#3b2415"/><circle cx="30" cy="60" r="5" fill="#5a3a22"/><circle cx="90" cy="60" r="5" fill="#5a3a22"/><path d="M36 62q6 5 12 1" stroke="#f7a58a" stroke-width="4" opacity=".55" fill="none"/><circle cx="45" cy="58" r="4" fill="#ff9d8a" opacity=".35"/><circle cx="75" cy="58" r="4" fill="#ff9d8a" opacity=".35"/><circle cx="52" cy="50" r="3" fill="#2b2118"/><circle cx="68" cy="50" r="3" fill="#2b2118"/><circle cx="53" cy="49" r="1" fill="#fff"/><circle cx="69" cy="49" r="1" fill="#fff"/><path d="M46 41q6-3 10-1" stroke="#3b2f22" stroke-width="2.6" fill="none"/><path d="M64 40q5-2 10 1" stroke="#3b2f22" stroke-width="2.6" fill="none"/><path d="M53 59q7 7 14 0" stroke="#8a4a45" stroke-width="2.8" fill="none"/></g></symbol>
+</defs></svg>
+
+<div class="intro" id="intro">
+  <div class="intro-inner">
+    <span class="mark mark--xl"><img src="/icons/modrek-mark-256.jpg" alt="مُدرِك" width="112" height="112"></span>
+    <div class="cast">
+      <span class="cast-kid"><svg viewBox="0 0 120 150"><use href="#c-karim"/></svg></span>
+      <span class="cast-kid"><svg viewBox="0 0 120 150"><use href="#c-maryam"/></svg></span>
+      <span class="cast-kid"><svg viewBox="0 0 120 150"><use href="#c-salma"/></svg></span>
+      <span class="cast-kid"><svg viewBox="0 0 120 150"><use href="#c-yasmin"/></svg></span>
+    </div>
+    <button class="start-btn" id="start" type="button" aria-label="ابدأ"><svg class="ic ic--xl" viewBox="0 0 24 24"><use href="#i-play"/></svg></button>
+  </div>
+</div>
+
+<header class="site-head"><span class="mark mark--sm"><img src="/icons/modrek-mark-256.jpg" alt="مُدرِك" width="38" height="38"></span>
+  <div class="stars" id="stars" aria-hidden="true"></div>
+</header>
+
+<main class="wrap">
+  <section class="round" id="round">
+    <div class="round-top">
+      <span class="guide guide--round" id="guide"><svg viewBox="0 0 120 150" aria-hidden="true"><use href="#c-karim" id="guide-use"/></svg></span>
+      <div class="round-info">
+        <span class="region-pill" id="region-pill"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-wheat" id="pill-use"/></svg><span id="region-name">الوجه البحري</span></span>
+        <button class="mini" id="say-round" type="button" aria-label="اسمع تاني"><svg class="ic" viewBox="0 0 24 24"><use href="#i-sound"/></svg></button>
+      </div>
+    </div>
+
+    <div class="stage" id="stage">
+      <svg class="map" id="map" viewBox="0 0 1010 1030" role="group" aria-labelledby="map-title" preserveAspectRatio="xMidYMid meet"><defs>
+          <linearGradient id="sea" x1="0" y1="0" x2="0.4" y2="1">
+            <stop offset="0" stop-color="#a9dcf7"/>
+            <stop offset="0.5" stop-color="#8fd4f7"/>
+            <stop offset="1" stop-color="#7ac9f0"/>
+          </linearGradient>
+          <linearGradient id="land" x1="0.15" y1="0" x2="0.85" y2="1">
+            <stop offset="0" stop-color="#f4e9cb"/>
+            <stop offset="0.45" stop-color="#ecdcb4"/>
+            <stop offset="1" stop-color="#ddc79b"/>
+          </linearGradient>
+          <linearGradient id="nile" x1="0" y1="1" x2="0" y2="0">
+            <stop offset="0" stop-color="#2f86c8"/>
+            <stop offset="0.55" stop-color="#4fa6e0"/>
+            <stop offset="1" stop-color="#8ad2f5"/>
+          </linearGradient>
+          <pattern id="sand" width="18" height="18" patternUnits="userSpaceOnUse">
+            <circle cx="4" cy="6" r="1.2" fill="#a98b53" opacity="0.18"/>
+            <circle cx="13" cy="14" r="1" fill="#a98b53" opacity="0.12"/>
+          </pattern>
+          <filter id="landShadow" x="-12%" y="-12%" width="124%" height="124%">
+            <feDropShadow dx="0" dy="10" stdDeviation="14" flood-color="#000000" flood-opacity="0.6"/>
+          </filter>
+          <filter id="nileGlow" x="-40%" y="-10%" width="180%" height="120%">
+            <feGaussianBlur stdDeviation="6" result="b"/>
+            <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+          </filter>
+        <clipPath id="clipEg"><path d="M954 915 L553 915 L557 902 L555 899 L550 898 L547 899 L540 914 L536 915 L77 915 L77 320 L56 235 L69 214 L76 188 L69 164 L67 141 L89 115 L95 125 L106 127 L144 118 L244 138 L265 152 L272 153 L287 153 L297 161 L337 165 L379 183 L385 183 L405 175 L442 150 L451 147 L464 148 L476 131 L489 130 L515 122 L512 126 L489 135 L499 136 L509 133 L521 131 L525 120 L527 119 L535 121 L559 131 L566 132 L586 124 L592 128 L605 141 L600 141 L587 129 L585 135 L578 145 L595 151 L602 162 L610 159 L615 153 L610 145 L613 145 L639 164 L678 155 L683 162 L696 158 L717 158 L735 154 L757 142 L781 215 L791 236 L809 295 L796 312 L788 355 L775 388 L772 416 L758 437 L745 432 L724 414 L712 396 L699 385 L687 371 L678 337 L674 329 L659 311 L648 292 L642 269 L636 254 L630 258 L631 264 L621 283 L624 291 L636 303 L639 308 L642 320 L641 336 L643 341 L652 352 L661 371 L683 400 L696 413 L705 420 L709 426 L709 450 L720 472 L728 478 L731 485 L739 530 L746 538 L766 581 L784 609 L830 710 L851 736 L874 754 L863 753 L856 755 L853 767 L855 795 L857 809 L867 836 L883 853 L907 862 L920 882 L951 906 Z"/></clipPath></defs><rect width="1010" height="1030" fill="url(#sea)"/><path class="land" filter="url(#landShadow)" d="M954 915 L553 915 L557 902 L555 899 L550 898 L547 899 L540 914 L536 915 L77 915 L77 320 L56 235 L69 214 L76 188 L69 164 L67 141 L89 115 L95 125 L106 127 L144 118 L244 138 L265 152 L272 153 L287 153 L297 161 L337 165 L379 183 L385 183 L405 175 L442 150 L451 147 L464 148 L476 131 L489 130 L515 122 L512 126 L489 135 L499 136 L509 133 L521 131 L525 120 L527 119 L535 121 L559 131 L566 132 L586 124 L592 128 L605 141 L600 141 L587 129 L585 135 L578 145 L595 151 L602 162 L610 159 L615 153 L610 145 L613 145 L639 164 L678 155 L683 162 L696 158 L717 158 L735 154 L757 142 L781 215 L791 236 L809 295 L796 312 L788 355 L775 388 L772 416 L758 437 L745 432 L724 414 L712 396 L699 385 L687 371 L678 337 L674 329 L659 311 L648 292 L642 269 L636 254 L630 258 L631 264 L621 283 L624 291 L636 303 L639 308 L642 320 L641 336 L643 341 L652 352 L661 371 L683 400 L696 413 L705 420 L709 426 L709 450 L720 472 L728 478 L731 485 L739 530 L746 538 L766 581 L784 609 L830 710 L851 736 L874 754 L863 753 L856 755 L853 767 L855 795 L857 809 L867 836 L883 853 L907 862 L920 882 L951 906 Z"/><path class="sand-tex" d="M954 915 L553 915 L557 902 L555 899 L550 898 L547 899 L540 914 L536 915 L77 915 L77 320 L56 235 L69 214 L76 188 L69 164 L67 141 L89 115 L95 125 L106 127 L144 118 L244 138 L265 152 L272 153 L287 153 L297 161 L337 165 L379 183 L385 183 L405 175 L442 150 L451 147 L464 148 L476 131 L489 130 L515 122 L512 126 L489 135 L499 136 L509 133 L521 131 L525 120 L527 119 L535 121 L559 131 L566 132 L586 124 L592 128 L605 141 L600 141 L587 129 L585 135 L578 145 L595 151 L602 162 L610 159 L615 153 L610 145 L613 145 L639 164 L678 155 L683 162 L696 158 L717 158 L735 154 L757 142 L781 215 L791 236 L809 295 L796 312 L788 355 L775 388 L772 416 L758 437 L745 432 L724 414 L712 396 L699 385 L687 371 L678 337 L674 329 L659 311 L648 292 L642 269 L636 254 L630 258 L631 264 L621 283 L624 291 L636 303 L639 308 L642 320 L641 336 L643 341 L652 352 L661 371 L683 400 L696 413 L705 420 L709 426 L709 450 L720 472 L728 478 L731 485 L739 530 L746 538 L766 581 L784 609 L830 710 L851 736 L874 754 L863 753 L856 755 L853 767 L855 795 L857 809 L867 836 L883 853 L907 862 L920 882 L951 906 Z"/><g clip-path="url(#clipEg)"><path class="region region--desert" data-region="desert" tabindex="0" role="button" aria-label="الصحرا الغربية" d="M4 86 L447 86 L462 418 L491 625 L550 915 L4 915 Z"/><path class="region region--lower" data-region="lower" tabindex="0" role="button" aria-label="الوجه البحري" d="M425 103 L628 103 L628 153 L558 219 L539 248 L513 227 L454 178 Z"/><path class="region region--border" data-region="border" tabindex="0" role="button" aria-label="سيناء" d="M624 86 L890 86 L890 467 L720 467 L624 235 Z"/></g><path class="region region--border" data-region="border" tabindex="0" role="button" aria-label="المدن الحدودية" d="M55 122 a34 34 0 1 0 68 0 a34 34 0 1 0 -68 0 M533 886 a34 34 0 1 0 68 0 a34 34 0 1 0 -68 0 M908 896 a30 30 0 1 0 60 0 a30 30 0 1 0 -60 0 M830 821 a30 30 0 1 0 60 0 a30 30 0 1 0 -60 0"/><path class="region region--upper" data-region="upper" tabindex="0" role="button" aria-label="الوجه القبلي" fill="none" d="M661 741 C658 719 644 637 642 608 C640 580 659 582 648 570 C636 558 591 551 572 537 C553 523 546 507 534 486 C522 464 503 435 502 409 C501 382 522 356 528 329 C534 302 537 262 539 249"/><g class="nile" filter="url(#nileGlow)"><path class="lake" d="M661 745 C659 756 654 792 650 815 C646 838 641 870 639 881"/><path class="nile-main" d="M661 741 C658 719 644 637 642 608 C640 580 659 582 648 570 C636 558 591 551 572 537 C553 523 546 507 534 486 C522 464 503 435 502 409 C501 382 522 356 528 329 C534 302 537 262 539 249"/><path class="nile-branch" d="M536 240 C532 231 527 204 517 186 C507 168 483 140 477 130"/><path class="nile-branch" d="M543 240 C544 227 542 185 549 166 C555 147 576 134 581 128"/></g><path class="canal" d="M617 148 C619 158 628 193 631 211 C635 228 635 247 635 255"/><g class="cities" aria-hidden="true"><circle class="dot" data-city="cairo" cx="539" cy="249" r="8"/><circle class="dot" data-city="alex" cx="441" cy="153" r="8"/><circle class="dot" data-city="mansoura" cx="549" cy="166" r="6"/><circle class="dot" data-city="tanta" cx="521" cy="187" r="6"/><circle class="dot" data-city="damietta" cx="581" cy="134" r="6"/><circle class="dot" data-city="portsaid" cx="617" cy="148" r="6"/><circle class="dot" data-city="zagazig" cx="558" cy="203" r="6"/><circle class="dot" data-city="banha" cx="534" cy="214" r="6"/><circle class="dot" data-city="benisuef" cx="528" cy="329" r="6"/><circle class="dot" data-city="minya" cx="502" cy="409" r="6"/><circle class="dot" data-city="asyut" cx="534" cy="486" r="6"/><circle class="dot" data-city="sohag" cx="572" cy="537" r="6"/><circle class="dot" data-city="qena" cx="648" cy="570" r="6"/><circle class="dot" data-city="luxor" cx="642" cy="608" r="6"/><circle class="dot" data-city="aswan" cx="661" cy="741" r="8"/><circle class="dot" data-city="siwa" cx="116" cy="318" r="6"/><circle class="dot" data-city="bahariya" cx="362" cy="389" r="6"/><circle class="dot" data-city="farafra" cx="297" cy="495" r="6"/><circle class="dot" data-city="dakhla" cx="373" cy="625" r="6"/><circle class="dot" data-city="kharga" cx="488" cy="629" r="6"/><circle class="dot" data-city="sallum" cx="89" cy="122" r="6"/><circle class="dot" data-city="abusimbel" cx="567" cy="886" r="6"/><circle class="dot" data-city="halaib" cx="938" cy="896" r="6"/><circle class="dot" data-city="shalateen" cx="860" cy="821" r="6"/><circle class="dot" data-city="rafah" cx="760" cy="144" r="6"/><circle class="dot" data-city="taba" cx="808" cy="294" r="6"/><circle class="dot" data-city="sharm" cx="767" cy="425" r="6"/></g><g id="govs"><g class="gov" data-gov="cairo" data-region="lower" tabindex="0" role="button" aria-label="القاهرة"><circle class="gov-hit" cx="539" cy="249" r="30"/><circle class="gov-dot" cx="539" cy="249" r="10"/><text class="gov-lab" x="539" y="227">القاهرة</text></g>
+<g class="gov" data-gov="giza" data-region="lower" tabindex="0" role="button" aria-label="الجيزة"><circle class="gov-hit" cx="536" cy="251" r="30"/><circle class="gov-dot" cx="536" cy="251" r="10"/><text class="gov-lab" x="536" y="229">الجيزة</text></g>
+<g class="gov" data-gov="qaliubia" data-region="lower" tabindex="0" role="button" aria-label="القليوبية"><circle class="gov-hit" cx="534" cy="214" r="30"/><circle class="gov-dot" cx="534" cy="214" r="10"/><text class="gov-lab" x="534" y="192">القليوبية</text></g>
+<g class="gov" data-gov="sharqia" data-region="lower" tabindex="0" role="button" aria-label="الشرقية"><circle class="gov-hit" cx="558" cy="203" r="30"/><circle class="gov-dot" cx="558" cy="203" r="10"/><text class="gov-lab" x="558" y="181">الشرقية</text></g>
+<g class="gov" data-gov="dakahlia" data-region="lower" tabindex="0" role="button" aria-label="الدقهلية"><circle class="gov-hit" cx="549" cy="166" r="30"/><circle class="gov-dot" cx="549" cy="166" r="10"/><text class="gov-lab" x="549" y="144">الدقهلية</text></g>
+<g class="gov" data-gov="gharbia" data-region="lower" tabindex="0" role="button" aria-label="الغربية"><circle class="gov-hit" cx="521" cy="187" r="30"/><circle class="gov-dot" cx="521" cy="187" r="10"/><text class="gov-lab" x="521" y="165">الغربية</text></g>
+<g class="gov" data-gov="menoufia" data-region="lower" tabindex="0" role="button" aria-label="المنوفية"><circle class="gov-hit" cx="520" cy="206" r="30"/><circle class="gov-dot" cx="520" cy="206" r="10"/><text class="gov-lab" x="520" y="184">المنوفية</text></g>
+<g class="gov" data-gov="beheira" data-region="lower" tabindex="0" role="button" aria-label="البحيرة"><circle class="gov-hit" cx="482" cy="167" r="30"/><circle class="gov-dot" cx="482" cy="167" r="10"/><text class="gov-lab" x="482" y="145">البحيرة</text></g>
+<g class="gov" data-gov="kafr" data-region="lower" tabindex="0" role="button" aria-label="كفر الشيخ"><circle class="gov-hit" cx="516" cy="160" r="30"/><circle class="gov-dot" cx="516" cy="160" r="10"/><text class="gov-lab" x="516" y="138">كفر الشيخ</text></g>
+<g class="gov" data-gov="damietta" data-region="lower" tabindex="0" role="button" aria-label="دمياط"><circle class="gov-hit" cx="581" cy="134" r="30"/><circle class="gov-dot" cx="581" cy="134" r="10"/><text class="gov-lab" x="581" y="112">دمياط</text></g>
+<g class="gov" data-gov="portsaid" data-region="lower" tabindex="0" role="button" aria-label="بورسعيد"><circle class="gov-hit" cx="617" cy="148" r="30"/><circle class="gov-dot" cx="617" cy="148" r="10"/><text class="gov-lab" x="617" y="126">بورسعيد</text></g>
+<g class="gov" data-gov="alex" data-region="lower" tabindex="0" role="button" aria-label="الإسكندرية"><circle class="gov-hit" cx="441" cy="153" r="30"/><circle class="gov-dot" cx="441" cy="153" r="10"/><text class="gov-lab" x="441" y="131">الإسكندرية</text></g>
+<g class="gov" data-gov="ismailia" data-region="lower" tabindex="0" role="button" aria-label="الإسماعيلية"><circle class="gov-hit" cx="615" cy="202" r="30"/><circle class="gov-dot" cx="615" cy="202" r="10"/><text class="gov-lab" x="615" y="180">الإسماعيلية</text></g>
+<g class="gov" data-gov="suez" data-region="lower" tabindex="0" role="button" aria-label="السويس"><circle class="gov-hit" cx="635" cy="255" r="30"/><circle class="gov-dot" cx="635" cy="255" r="10"/><text class="gov-lab" x="635" y="233">السويس</text></g>
+<g class="gov" data-gov="fayoum" data-region="upper" tabindex="0" role="button" aria-label="الفيوم"><circle class="gov-hit" cx="509" cy="309" r="30"/><circle class="gov-dot" cx="509" cy="309" r="10"/><text class="gov-lab" x="509" y="287">الفيوم</text></g>
+<g class="gov" data-gov="benisuef" data-region="upper" tabindex="0" role="button" aria-label="بني سويف"><circle class="gov-hit" cx="528" cy="329" r="30"/><circle class="gov-dot" cx="528" cy="329" r="10"/><text class="gov-lab" x="528" y="307">بني سويف</text></g>
+<g class="gov" data-gov="minya" data-region="upper" tabindex="0" role="button" aria-label="المنيا"><circle class="gov-hit" cx="502" cy="409" r="30"/><circle class="gov-dot" cx="502" cy="409" r="10"/><text class="gov-lab" x="502" y="387">المنيا</text></g>
+<g class="gov" data-gov="asyut" data-region="upper" tabindex="0" role="button" aria-label="أسيوط"><circle class="gov-hit" cx="534" cy="486" r="30"/><circle class="gov-dot" cx="534" cy="486" r="10"/><text class="gov-lab" x="534" y="464">أسيوط</text></g>
+<g class="gov" data-gov="sohag" data-region="upper" tabindex="0" role="button" aria-label="سوهاج"><circle class="gov-hit" cx="572" cy="537" r="30"/><circle class="gov-dot" cx="572" cy="537" r="10"/><text class="gov-lab" x="572" y="515">سوهاج</text></g>
+<g class="gov" data-gov="qena" data-region="upper" tabindex="0" role="button" aria-label="قنا"><circle class="gov-hit" cx="648" cy="570" r="30"/><circle class="gov-dot" cx="648" cy="570" r="10"/><text class="gov-lab" x="648" y="548">قنا</text></g>
+<g class="gov" data-gov="luxor" data-region="upper" tabindex="0" role="button" aria-label="الأقصر"><circle class="gov-hit" cx="642" cy="608" r="30"/><circle class="gov-dot" cx="642" cy="608" r="10"/><text class="gov-lab" x="642" y="586">الأقصر</text></g>
+<g class="gov" data-gov="aswan" data-region="upper" tabindex="0" role="button" aria-label="أسوان"><circle class="gov-hit" cx="661" cy="741" r="30"/><circle class="gov-dot" cx="661" cy="741" r="10"/><text class="gov-lab" x="661" y="719">أسوان</text></g>
+<g class="gov" data-gov="newvalley" data-region="desert" tabindex="0" role="button" aria-label="الوادي الجديد"><circle class="gov-hit" cx="488" cy="630" r="30"/><circle class="gov-dot" cx="488" cy="630" r="10"/><text class="gov-lab" x="488" y="608">الوادي الجديد</text></g>
+<g class="gov" data-gov="matrouh" data-region="desert" tabindex="0" role="button" aria-label="مطروح"><circle class="gov-hit" cx="243" cy="140" r="30"/><circle class="gov-dot" cx="243" cy="140" r="10"/><text class="gov-lab" x="243" y="118">مطروح</text></g>
+<g class="gov" data-gov="redsea" data-region="desert" tabindex="0" role="button" aria-label="البحر الأحمر"><circle class="gov-hit" cx="728" cy="479" r="30"/><circle class="gov-dot" cx="728" cy="479" r="10"/><text class="gov-lab" x="728" y="457">البحر الأحمر</text></g>
+<g class="gov" data-gov="nsinai" data-region="border" tabindex="0" role="button" aria-label="شمال سيناء"><circle class="gov-hit" cx="727" cy="158" r="30"/><circle class="gov-dot" cx="727" cy="158" r="10"/><text class="gov-lab" x="727" y="136">شمال سيناء</text></g>
+<g class="gov" data-gov="ssinai" data-region="border" tabindex="0" role="button" aria-label="جنوب سيناء"><circle class="gov-hit" cx="714" cy="398" r="30"/><circle class="gov-dot" cx="714" cy="398" r="10"/><text class="gov-lab" x="714" y="376">جنوب سيناء</text></g></g></svg>
+    </div>
+
+    <div class="card-slot" id="card-slot">
+      <div class="lm-pic" id="lm-pic"></div>
+      <span class="card-ic"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-palm" id="lm-use"/></svg></span>
+      <div class="card-txt">
+        <span class="card-gov" id="card-gov">دوس على محافظة</span>
+        <span class="card-lm" id="card-lm">هتشوف صورتها</span>
+      </div>
+      <button class="mini" id="say-card" type="button" aria-label="اسمع"><svg class="ic" viewBox="0 0 24 24"><use href="#i-sound"/></svg></button>
+    </div>
+
+    <div class="round-ctl">
+      <button class="ctl" id="prev-round" type="button" aria-label="اللي فات"><svg class="ic" viewBox="0 0 24 24"><use href="#i-prev"/></svg></button>
+      <button class="ctl ctl--main" id="challenge" type="button" aria-label="التحدي"><svg class="ic" viewBox="0 0 24 24"><use href="#i-flag"/></svg></button>
+      <button class="ctl" id="next-round" type="button" aria-label="اللي بعده"><svg class="ic" viewBox="0 0 24 24"><use href="#i-next"/></svg></button>
+    </div>
+    <p class="challenge-line" id="challenge-line" hidden></p>
+  </section>
+
+  <section class="quizbox" id="quiz" hidden>
+    <div class="q-top">
+      <button class="ctl ctl--main" id="q-say" type="button" aria-label="اسمع السؤال"><svg class="ic" viewBox="0 0 24 24"><use href="#i-sound"/></svg></button>
+      <div class="q-stars" id="q-stars" aria-hidden="true"></div>
+    </div>
+    <div class="q-tiles" id="q-tiles"></div>
+    <div class="q-end" id="q-end" hidden>
+      <span class="guide guide--round"><svg viewBox="0 0 120 150" aria-hidden="true"><use href="#c-yasmin"/></svg></span>
+      <button class="ctl ctl--main ctl--big" id="q-again" type="button" aria-label="نلعب تاني"><svg class="ic ic--xl" viewBox="0 0 24 24"><use href="#i-play"/></svg></button>
+    </div>
+  </section>
+</main>
+
+<footer class="site-foot"><span class="mark mark--lg"><img src="/icons/modrek-mark-256.jpg" alt="مُدرِك" width="80" height="80" loading="lazy"></span></footer>
+<script type="application/json" id="data">{"gov":{"cairo": {"n": "القاهرة", "r": "lower", "lm": "برج القاهرة", "ic": "tower", "say": "القاهرة فيها برج القاهرة وخان الخليلي."}, "giza": {"n": "الجيزة", "r": "lower", "lm": "الأهرامات", "ic": "pyramid", "say": "الجيزة فيها الأهرامات وأبو الهول."}, "qaliubia": {"n": "القليوبية", "r": "lower", "lm": "القناطر الخيرية", "ic": "bridge", "say": "القليوبية فيها القناطر الخيرية على النيل."}, "sharqia": {"n": "الشرقية", "r": "lower", "lm": "تل بسطا", "ic": "columns", "say": "الشرقية فيها تل بسطا، وآثار قديمة."}, "dakahlia": {"n": "الدقهلية", "r": "lower", "lm": "دار ابن لقمان", "ic": "temple", "say": "الدقهلية فيها دار ابن لقمان في المنصورة."}, "gharbia": {"n": "الغربية", "r": "lower", "lm": "مسجد السيد البدوي", "ic": "dome", "say": "الغربية فيها مسجد السيد البدوي في طنطا."}, "menoufia": {"n": "المنوفية", "r": "lower", "lm": "نصب دنشواي", "ic": "obelisk", "say": "المنوفية أرض زراعية، وفيها نصب دنشواي."}, "beheira": {"n": "البحيرة", "r": "lower", "lm": "مسجد الدسوقي", "ic": "dome", "say": "البحيرة فيها مسجد إبراهيم الدسوقي."}, "kafr": {"n": "كفر الشيخ", "r": "lower", "lm": "بحيرة البرلس", "ic": "fish", "say": "كفر الشيخ فيها بحيرة البرلس وصيد السمك."}, "damietta": {"n": "دمياط", "r": "lower", "lm": "سوق الأثاث", "ic": "boat", "say": "دمياط مشهورة بالأثاث الخشبي."}, "portsaid": {"n": "بورسعيد", "r": "lower", "lm": "قناة السويس", "ic": "anchor", "say": "بورسعيد عند مدخل قناة السويس."}, "alex": {"n": "الإسكندرية", "r": "lower", "lm": "قلعة قايتباي", "ic": "anchor", "say": "الإسكندرية فيها قلعة قايتباي والمكتبة."}, "ismailia": {"n": "الإسماعيلية", "r": "lower", "lm": "متحف الإسماعيلية", "ic": "cap", "say": "الإسماعيلية على قناة السويس، وفيها متحف."}, "suez": {"n": "السويس", "r": "lower", "lm": "ميناء السويس", "ic": "anchor", "say": "السويس على خليج السويس، وفيها ميناء كبير."}, "fayoum": {"n": "الفيوم", "r": "upper", "lm": "بحيرة قارون", "ic": "water", "say": "الفيوم فيها بحيرة قارون والسواقي."}, "benisuef": {"n": "بني سويف", "r": "upper", "lm": "هرم ميدوم", "ic": "pyramid", "say": "بني سويف فيها هرم ميدوم القديم."}, "minya": {"n": "المنيا", "r": "upper", "lm": "بني حسن", "ic": "tomb", "say": "المنيا فيها بني حسن، مقابر في الجبل."}, "asyut": {"n": "أسيوط", "r": "upper", "lm": "قناطر أسيوط", "ic": "bridge", "say": "أسيوط فيها قناطر أسيوط وجامعة كبيرة."}, "sohag": {"n": "سوهاج", "r": "upper", "lm": "أبيدوس", "ic": "columns", "say": "سوهاج فيها أبيدوس، مدينة قديمة."}, "qena": {"n": "قنا", "r": "upper", "lm": "معبد دندرة", "ic": "temple", "say": "قنا فيها معبد دندرة، ومشهورة بقصب السكر."}, "luxor": {"n": "الأقصر", "r": "upper", "lm": "معبد الكرنك", "ic": "obelisk", "say": "الأقصر فيها معبد الكرنك ووادي الملوك."}, "aswan": {"n": "أسوان", "r": "upper", "lm": "السد العالي", "ic": "water", "say": "أسوان فيها السد العالي ومعبد فيلة."}, "newvalley": {"n": "الوادي الجديد", "r": "desert", "lm": "واحة الخارجة", "ic": "palm", "say": "الوادي الجديد فيه واحات الخارجة والداخلة."}, "matrouh": {"n": "مطروح", "r": "desert", "lm": "شاطئ عجيبة", "ic": "dune", "say": "مطروح على البحر، وفيها شاطئ عجيبة."}, "redsea": {"n": "البحر الأحمر", "r": "desert", "lm": "الشعاب المرجانية", "ic": "fish", "say": "البحر الأحمر فيه الغردقة وشعاب مرجانية."}, "nsinai": {"n": "شمال سيناء", "r": "border", "lm": "ساحل العريش", "ic": "tent", "say": "شمال سيناء فيها العريش على ساحل البحر."}, "ssinai": {"n": "جنوب سيناء", "r": "border", "lm": "دير سانت كاترين", "ic": "temple", "say": "جنوب سيناء فيها دير سانت كاترين وجبل موسى."}},"rounds":[{"id": "lower", "name": "الوجه البحري", "ch": "c-karim", "ic": "wheat", "say": "أنا كريم. هنلفّ محافظات الوجه البحري. دي الدلتا، أرض الزرع، والنيل بيقسّمها لفرعين.", "target": "fayoum"}, {"id": "upper", "name": "الوجه القبلي", "ch": "c-maryam", "ic": "boat", "say": "أنا مريم. يلا ننزل الصعيد. النيل بيمشي من الجنوب للشمال، وفيها آثار قديمة كتير.", "target": "aswan"}, {"id": "desert", "name": "المحافظات الصحراوية", "ch": "c-salma", "ic": "palm", "say": "أنا سلمى. الصحرا فيها واحات ونخل وعيون مية.", "target": "newvalley"}, {"id": "border", "name": "سيناء والحدود", "ch": "c-yasmin", "ic": "sign", "say": "أنا ياسمين. سيناء بين خليجين، وفيها جبال وبحر حلو.", "target": "ssinai"}]}</script>
+</body>
+</html>
