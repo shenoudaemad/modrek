@@ -198,12 +198,40 @@ async function groqChat(env, msgs, maxTokens, stream, hard) {
   }
   return null;
 }
+// OpenRouter free models: third free pool after Gemini and Groq.
+const OR_MODELS = ['nvidia/nemotron-3-ultra-550b-a55b:free', 'google/gemma-4-31b-it:free', 'nvidia/nemotron-3.5-super-vl:free'];
+const orCool = new Map();
+async function orChat(env, msgs, maxTokens, stream, hard) {
+  if (!env.OPENROUTER_API_KEY) return null;
+  const list = hard ? OR_MODELS : [OR_MODELS[1], OR_MODELS[0], OR_MODELS[2]];
+  for (const model of list) {
+    if (orCool.get(model) > Date.now()) continue;
+    try {
+      const ac = new AbortController(); const timer = setTimeout(() => ac.abort(), stream ? 15000 : 45000);
+      const r = await fetch('https://openrouter.ai/api/v1/chat/completions', {
+        method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + env.OPENROUTER_API_KEY }, signal: ac.signal,
+        body: JSON.stringify({ model, messages: msgs, max_tokens: Math.max(maxTokens, hard ? 4000 : 1500), stream: !!stream }),
+      });
+      clearTimeout(timer);
+      if (r.status === 429 || r.status === 402 || r.status === 413) { orCool.set(model, Date.now() + 60000); continue; }
+      if (!r.ok) continue;
+      if (stream) return r.body;
+      const j = await r.json();
+      const t = j && j.choices && j.choices[0] && j.choices[0].message && j.choices[0].message.content;
+      if (!t) continue;
+      return { response: t, usage: j.usage };
+    } catch {}
+  }
+  return null;
+}
 async function anyChat(env, msgs, maxTokens, stream, hard) {
   const small = msgs.reduce((n, m) => n + String(m.content).length, 0) < 24000;
   if (hard && small) { const g = await groqChat(env, msgs, maxTokens, stream, true); if (g) return g; }
   const r = await geminiChat(env, msgs, maxTokens, stream, hard);
   if (r) return r;
-  return small ? groqChat(env, msgs, maxTokens, stream, hard) : null;
+  const g2 = small ? await groqChat(env, msgs, maxTokens, stream, hard) : null;
+  if (g2) return g2;
+  return orChat(env, msgs, maxTokens, stream, hard);
 }
 async function geminiChat(env, msgs, maxTokens, stream, hard) {
   if (!env.GEMINI_API_KEY) return null;
@@ -1317,7 +1345,7 @@ function parseToolCall(t) {
 }
 async function llmOnce(env, msgs, maxTokens) {
   try {
-    if (env.GEMINI_API_KEY || env.GROQ_API_KEY) { const g0 = await anyChat(env, msgs, maxTokens, false, false); const v0 = g0 && g0.response; if (v0) return typeof v0 === 'string' ? v0 : JSON.stringify(v0); }
+    if (env.GEMINI_API_KEY || env.GROQ_API_KEY || env.OPENROUTER_API_KEY) { const g0 = await anyChat(env, msgs, maxTokens, false, false); const v0 = g0 && g0.response; if (v0) return typeof v0 === 'string' ? v0 : JSON.stringify(v0); }
     if (env.GEMINI_API_KEY && (Date.now() < cfExhaustedUntil)) throw new Error('quota exceeded (cached)');
     const r = await env.AI.run(MODEL, { messages: msgs, max_tokens: maxTokens });
     const v = r && r.response; return typeof v === 'string' ? v : (v ? JSON.stringify(v) : '');
@@ -1592,7 +1620,7 @@ export default {
     let cleanStray = !new RegExp(STRAY_RE.source).test(String(msgs[msgs.length - 1].content || ''));
 
     let result;
-    if (env.GEMINI_API_KEY || env.GROQ_API_KEY) { try { const g0 = await anyChat(env, msgs, maxTokens, wantsStream, true); if (g0) { result = g0; cleanStray = false; } } catch {} }
+    if (env.GEMINI_API_KEY || env.GROQ_API_KEY || env.OPENROUTER_API_KEY) { try { const g0 = await anyChat(env, msgs, maxTokens, wantsStream, true); if (g0) { result = g0; cleanStray = false; } } catch {} }
     if (!result) try {
       if (env.GEMINI_API_KEY && (Date.now() < cfExhaustedUntil || (await env.NEWS.get('cf_exhausted').catch(() => null)))) throw new Error('quota exceeded (cached)');
       result = await env.AI.run(aiModel, { messages: trimContext(msgs, CF_CTX_CHARS), max_tokens: maxTokens, stream: wantsStream });
