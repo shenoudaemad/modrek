@@ -146,7 +146,12 @@
       var before = hit.t;
       if (before.indexOf(a.old) === -1) return 'النص القديم مش موجود في ' + a.path + '، اقرا الملف الأول';
       var after = before.replace(a.old, a.new);
-      if (after === before) return { text: 'مفيش أي تغيير في ' + a.path + ' (0 سطر). محتوى الملف دلوقتي:\n' + before.slice(0, 3000), noop: true };
+      if (after === before) {
+        var why = String(a.old) === String(a.new)
+          ? 'الـ old والـ new اللي بعتهم متطابقين حرفيًا، فمفيش أي تغيير. لازم new يكون النص الجديد المختلف.'
+          : 'التعديل ده موجود في الملف بالفعل، فمفيش تغيير.';
+        return { text: 'مفيش أي تغيير في ' + a.path + ' (0 سطر). ' + why + '\nمحتوى الملف دلوقتي:\n' + before.slice(0, 3000), noop: true };
+      }
       hit.t = after;
       window.mzProjLoad(fs, { open: true, preview: false });
       var d = lineDiff(before, hit.t);
@@ -302,6 +307,21 @@
     drawReqs();
   }
 
+  // A requirement whose regex misses the code is not proof the code is missing it:
+  // the regex is model-written and often names an API the model then implemented
+  // differently. Ask once, on the real file content, before spending a whole round.
+  async function verifyReqs(titles) {
+    var code = '';
+    try { code = files().map(function (f) { return '// ' + f.n + '\n' + f.t }).join('\n\n') } catch (e) {}
+    var ok = [];
+    try {
+      var r = await ask([{ role: 'user', content: 'دي متطلبات ودي ملفات المشروع. قولي أي متطلب الكود فعلاً بيحققه، حتى لو مكتوب بطريقة مختلفة. رد بـ JSON واحد: {"ok":["نص المتطلب", ...]} وبس اللي بيتحقق فعلاً.\n\nالمتطلبات:\n' + titles.map(function (t) { return '- ' + t }).join('\n') + '\n\nالملفات:\n' + code.slice(0, 7000) }], 500);
+      var o = pickJson(r);
+      if (o && Array.isArray(o.ok)) ok = o.ok.map(function (x) { return String(x || '') });
+    } catch (e) {}
+    return ok;
+  }
+
   function drawPlan(items, doneIdx) {
     ui();
     planEl.innerHTML = '';
@@ -390,12 +410,17 @@
     SAT = {}; drawReqs();
     if (REQS.length) ctx += '\n\nالمتطلبات:\n' + REQS.map(function (r, i) { return i + ') ' + r.t }).join('\n');
     var msgs = [{ role: 'user', content: SYS + '\n\n' + ctx }];
-    var plan = [], doneIdx = 0, summary = '', rounds = 0, lastRun = '', bad = 0, doneTried = false, lastErr = '', errRepeat = 0, strongMode = false, strongFails = 0, verifyCount = 0, gaps = [], lastNoop = '', noopCount = 0;
+    var plan = [], doneIdx = 0, summary = '', rounds = 0, lastRun = '', bad = 0, doneTried = false, lastErr = '', errRepeat = 0, strongMode = false, strongFails = 0, verifyCount = 0, gaps = [], lastNoop = '', noopCount = 0, lastChangeRound = 0;
 
     try {
       while (rounds < TOTAL_ROUNDS) {
         rounds++;
         if (rounds > 1 && (rounds - 1) % CHUNK === 0) line('↻ بكمل تلقائيًا (دورة ' + rounds + ' من ' + TOTAL_ROUNDS + ')', '#e0b36a');
+        if (lastChangeRound && rounds - lastChangeRound >= 2 && (!lastRun || lastRun.indexOf('أخطاء') !== 0)) {
+          summary = 'وقفت: آخر دورتين مفيش أي تعديل في الملفات' + (lastRun ? ' — آخر معاينة: ' + String(lastRun).split('\n')[0] : '');
+          line('⚠️ دورتين من غير أي تعديل — وقفت', '#e0b36a');
+          break
+        }
         statusEl.textContent = 'دورة ' + rounds + ' من ' + TOTAL_ROUNDS + '…';
         var reply = await ask(msgs, 2600, strongMode);
         var obj = pickJson(reply);
@@ -418,20 +443,25 @@
         if (tool === 'done') {
           checkReqs();
           var unmarked = REQS.map(function (r, i) { return SAT[i] ? null : r.t }).filter(Boolean);
-          if (verifyCount < 2 && (unmarked.length || REQS.length === 0)) {
+          if (unmarked.length && verifyCount < 1) {
             verifyCount++;
             statusEl.textContent = 'براجع المتطلبات…';
-            var miss = unmarked.slice();
-            if (miss.length) {
-              line('🔍 مراجعة المتطلبات: ناقص — ' + miss.join(' / '), '#e0b36a');
-              gaps = miss;
-              msgs.push({ role: 'assistant', content: JSON.stringify(obj) });
-              msgs.push({ role: 'user', content: 'المراجعة لقت إن ده ناقص في الكود: ' + miss.join(' | ') + '\nكمّله الأول (write أو edit) وبعدين run وبعدها done.' });
-              continue
-            }
-            line('🔍 كل المتطلبات اللي في الطلب موجودة في الكود', '#7fbf7f');
-            gaps = [];
+            var okList = await verifyReqs(unmarked);
+            REQS.forEach(function (r, i) {
+              if (!SAT[i] && okList.indexOf(r.t) > -1) { SAT[i] = true; line('✔ الكود بيحقق: ' + r.t, '#7fbf7f') }
+            });
+            drawReqs();
+            unmarked = REQS.map(function (r, i) { return SAT[i] ? null : r.t }).filter(Boolean);
           }
+          if (unmarked.length) {
+            line('🔍 مراجعة المتطلبات: ناقص — ' + unmarked.join(' / '), '#e0b36a');
+            gaps = unmarked.slice();
+            msgs.push({ role: 'assistant', content: JSON.stringify(obj) });
+            msgs.push({ role: 'user', content: 'المراجعة لقت إن ده ناقص في الكود: ' + unmarked.join(' | ') + '\nكمّله الأول (write أو edit) وبعدين run وبعدها done.' });
+            continue
+          }
+          line('🔍 كل المتطلبات اللي في الطلب موجودة في الكود', '#7fbf7f');
+          gaps = [];
           if (lastRun && lastRun.indexOf('أخطاء') === 0 && !doneTried) {
             doneTried = true;
             msgs.push({ role: 'assistant', content: JSON.stringify(obj) });
@@ -489,6 +519,7 @@
         }
         obs.split('\n').slice(0, 6).forEach(function (o) { line('  ' + o, obs.indexOf('أخطاء') === 0 ? '#e06c6c' : '#8f8f95', 'ltr') });
         if (say) line('› ' + say, '#c9c9cc', 'rtl');
+        if (mutates && !noopHit) lastChangeRound = rounds;
         if (mutates || tool === 'run') checkReqs();
         doneIdx = Math.min(plan.length, doneIdx + (tool === 'run' ? 0 : 1));
         drawPlan(plan, doneIdx);
