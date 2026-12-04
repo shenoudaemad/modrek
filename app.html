@@ -6357,7 +6357,7 @@ var SUG={'claude-sonnet-5-5':['اكتب لي بريداً رسمياً لطلب 
 'claude-opus-5-5':['حلّل مزايا وعيوب بدء مشروع صغير برأس مال محدود','قارن بين الذهب والعقار كوسيلة ادخار طويلة المدى','ساعدني أقيّم قراراً مهنياً صعباً: ','ضع إطاراً لاختيار التخصص الجامعي المناسب'],
 'claude-haiku-5-5':['ما الفرق بين «إنّ» و«أنّ»؟','ترجم للإنجليزية: صباح الخير','اقترح عنواناً قصيراً لمنشور عن القهوة','كم دقيقة في 3.5 ساعة؟'],
 'modrek-code':['اكتب API بسيط بـ Node.js وExpress مع JWT','ساعدني أصلح هذا الخطأ: ','صمّم قاعدة بيانات لمتجر إلكتروني','راجع هذا الكود وحسّنه: ']};
-function greet(){var h=new Date().getHours(),n='';try{n=(JSON.parse(localStorage.getItem('modrek_session')||'{}').name||'').split(' ')[0].trim()}catch(e){}var hello=(h>=5&&h<12?'صباح الخير':'مساء الخير');if(window.__mzAdmin)return hello+' يا مدير'+(n?' '+n:'')+' 👑 النظام تحت أمرك';if(!n)return hello+'… بماذا تفكّر اليوم؟';var ar=/[\u0600-\u06FF]/.test(n);return hello+' '+n+(ar?'… ':'\n')+'بماذا تفكّر اليوم؟'}
+function greet(){var h=new Date().getHours(),n='';try{n=(JSON.parse(localStorage.getItem('modrek_session')||'{}').name||'').split(' ')[0].trim()}catch(e){}var hello=(h>=5&&h<12?'صباح الخير':'مساء الخير');if(window.__mzAdmin)return hello+' يا مدير'+(n?' '+n:'')+' 👑 النظام تحت أمرك';if(!n)return hello+'… بماذا تفكّر اليوم؟';var ar=/[\u0600-\u06FF]/.test(n);var L=String.fromCharCode(0x2066),P=String.fromCharCode(0x2069);return hello+' '+L+n+P+'… بماذا تفكّر اليوم؟'}
 function DK(){return'modrek_draft_'+model}
 function decorate(){document.documentElement.style.setProperty('--mz-greet',JSON.stringify(TEMP?'محادثة مؤقتة':greet()));var w=$('#welcomeScreen');if(!w)return;
 
