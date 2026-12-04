@@ -1158,8 +1158,18 @@ function sniffImgMime(b64) {
   return 'image/jpeg';
 }
 
-async function handleImage(env, prompt, ib, origin) {
+const IMG_DAILY_CAP = 8;
+const IMG_RESET_TXT = 'بيتجدد الساعة ٢ الفجر بتوقيت القاهرة';
+function imgLimitResponse(origin, msg) {
+  return new Response(JSON.stringify({ type: 'error', error: { type: 'daily_limit_error', message: msg } }), { status: 429, headers: { 'Content-Type': 'application/json', ...corsHeaders(origin) } });
+}
+
+async function handleImage(env, prompt, ib, origin, capId) {
   const dbg = [];
+  const dayKey = 'imgcap:' + new Date().toISOString().slice(0, 10) + ':' + capId;
+  let used0 = 0;
+  try { used0 = parseInt(await env.NEWS.get(dayKey) || '0', 10) || 0; } catch (e) { /* ignore */ }
+  if (used0 >= IMG_DAILY_CAP) return imgLimitResponse(origin, 'وصلت للحد اليومي لتوليد الصور (' + IMG_DAILY_CAP + ' صور). ' + IMG_RESET_TXT + '.');
   const ratio = IMG_SIZES[ib.ratio] ? ib.ratio : '1:1';
   const [w, h] = IMG_SIZES[ratio];
   const fast = ib.quality === 'fast';
@@ -1202,8 +1212,11 @@ async function handleImage(env, prompt, ib, origin) {
   if (!img) { const g = await geminiImage(env, finalPrompt + IMG_QUALITY, ratio, dbg); if (g) { img = g.img; used = g.model; } }
   if (!img) {
     const dh = { 'X-Img-Debug': dbg.join(';').slice(0, 200) };
+    const quotaOut = /4006|used up|daily|quota|limit|:429/i.test(dbg.join(';')) || (lastErr && /limit|quota|exceed|allocation|neurons/i.test(lastErr.message || ''));
+    if (quotaOut) return imgLimitResponse(origin, 'السعة المجانية لتوليد الصور خلصت النهاردة لكل المستخدمين. ' + IMG_RESET_TXT + '. الشات شغال عادي.');
     return new Response(JSON.stringify({ type: 'error', error: { type: 'api_error', message: 'مولّد الصور مشغول دلوقتي — جرّب تاني كمان شوية' } }), { status: 503, headers: { 'Content-Type': 'application/json', ...dh, ...corsHeaders(origin) } });
   }
+  try { await env.NEWS.put(dayKey, String(used0 + 1), { expirationTtl: 172800 }); } catch (e) { /* ignore */ }
   return new Response(JSON.stringify({ image: img, mime: sniffImgMime(img), model: used.split('/').pop(), width: w, height: h, prompt: finalPrompt }), {
     headers: { 'Content-Type': 'application/json', ...corsHeaders(origin) },
   });
@@ -1492,7 +1505,9 @@ export default {
       try { ib = await request.json(); } catch { return jsonError(400, 'Invalid JSON body', origin, 'invalid_request_error'); }
       const prompt = String((ib && ib.prompt) || '').slice(0, 1000).trim();
       if (!prompt) return jsonError(400, 'prompt is required', origin, 'invalid_request_error');
-      return handleImage(env, prompt, ib, origin);
+      let capId = 'ip:' + ipi;
+      try { const au = await authOptional(request, env); if (au) capId = 'u:' + (typeof au === 'object' ? (au.id || au.user_id || JSON.stringify(au).slice(0, 40)) : au); } catch (e) { /* ip fallback */ }
+      return handleImage(env, prompt, ib, origin, capId);
     }
     if (reqUrl.pathname === '/v1/tts') {
       const ipt = request.headers.get('CF-Connecting-IP') || 'unknown';

@@ -6810,9 +6810,9 @@ var last=null;
 for(var at=0;at<3;at++){
 var ac=new AbortController(),tm=setTimeout(function(){ac.abort()},110000);
 try{
-var r=await fetch('https://modrek-ai.shenoudaemadofficialpage.workers.dev/v1/images',{method:'POST',signal:ac.signal,headers:{'Content-Type':'application/json'},body:JSON.stringify({prompt:prompt,ratio:ratio,quality:mdl})});
+var r=await fetch('https://modrek-ai.shenoudaemadofficialpage.workers.dev/v1/images',{method:'POST',signal:ac.signal,headers:(function(){var h={'Content-Type':'application/json'};try{var t=JSON.parse(localStorage.getItem('modrek_session')).token;if(t)h.Authorization='Bearer '+t}catch(e){}return h})(),body:JSON.stringify({prompt:prompt,ratio:ratio,quality:mdl})});
 var j=await r.json().catch(function(){return{}});clearTimeout(tm);
-if(!r.ok&&window.mzLimit&&mzLimit.is(r.status,j)){var le=new Error("حد الصور المجاني خلص النهاردة، جرب بكرة. الشات شغال عادي");le.status=429;throw le}
+if(!r.ok&&window.mzLimit&&mzLimit.is(r.status,j)){var le=new Error((j.error&&j.error.message)||"حد الصور المجاني خلص النهاردة، جرب بكرة. الشات شغال عادي");le.status=429;throw le}
 if(!r.ok){var er=new Error((j.error&&j.error.message)||('HTTP '+r.status));er.status=r.status;throw er}
 if(j.image)return b64(j.image,j.mime||'image/jpeg');
 throw gErr('لم يرجع السيرفر صورة')
