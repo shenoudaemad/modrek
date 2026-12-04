@@ -1462,10 +1462,12 @@ const AGENT_RE = /(طقس|الجو |weather|ويكيبيديا|wikipedia|حوّ�
 // Providers that appear in the product UI or in people's requests but have no tools behind them.
 const UNSUPPORTED_RE = /(نوشن|notion|سلاك|slack|دروب\s?بوكس|dropbox|سبوتيفاي|spotify|لينكد\s?إن|لينكدان|linkedin|فيسبوك|facebook|انستجرام|إنستجرام|instagram|تويتر|twitter|\bx\b\s*بوست|تليجرام|telegram)/i;
 const SUPPORTED_LABEL = 'Gmail، Calendar، Drive، GitHub';
+// Words that mean "do something on my own account", which needs a connected account.
+const ACCOUNT_RE = /(بريد|ايميل|إيميل|جيميل|gmail|mail|موعد|اجتماع|تقويم|calendar|درايف|drive|ملف|github|جيت|repo|issue|لخص ايميل|اقرا ايميلي|اقرأ ايميلي)/i;
 function agentSystem(cat) {
   const list = cat.map((t) => `- ${t.name}(${Object.keys(t.params).join(', ')}): ${t.desc}`).join('\n');
   return '\n[وضع التنفيذ] عندك أدوات على حسابات المستخدم المربوطة:\n' + list +
-    '\nلاستدعاء أداة اكتب سطراً واحداً فقط بصيغة JSON بدون أي كلام آخر: {"tool":"الاسم","args":{...}}. بعد النتيجة أجب المستخدم بالعامية المصرية باختصار. لو الطلب محتاج قدرة مش في القائمة (زي إنستجرام أو سلاك)، قول في سطر واحد إن ده مش مدعوم لسه، ومتألفش إنك عملته. ' +
+    '\nلاستدعاء أداة اكتب سطراً واحداً فقط بصيغة JSON بدون أي كلام آخر: {"tool":"الاسم","args":{...}}. بعد النتيجة أجب المستخدم بالعامية المصرية باختصار. لو الطلب محتاج قدرة مش في القائمة (زي إنستجرام أو سلاك)، قول في سطر واحد إن ده مش مدعوم لسه، ومتألفش إنك عملته. لو الطلب عن حساب المستخدم نفسه (بريده، تقويمه، درايفه، جيتهوب) استخدم الأداة المناسبة فوراً بدل ما تطلب منه يلزق المحتوى. ' +
     'أدوات الإرسال والتعديل لا تُنفَّذ فوراً: تظهر للمستخدم بطاقة تأكيد، فقل له إنها تنتظر تأكيده. لا تخترع نتائج، ولا تستدعِ أداة غير مذكورة. استدعِ أداة واحدة في كل خطوة.';
 }
 const REMINDER_RE = /فكرني|فكّرني|ذكرني|ذكّرني|تذكير|تذكّر|remind me|reminder/i;
@@ -1962,7 +1964,8 @@ export default {
       }
       if (au && (AGENT_RE.test(lastU) || REMINDER_RE.test(lastU))) {
         const cat = toolCatalog(await listProviders(env, au));
-        if (!cat.length) {
+        const accountTools = cat.filter((t) => t.provider !== 'public');
+        if (!accountTools.length && ACCOUNT_RE.test(lastU)) {
           const t = 'عشان أنفّذ ده على حسابك، محتاج تربط الحساب الأول من الإعدادات ← الحسابات المتصلة (' + SUPPORTED_LABEL + '). بعد الربط أقدر أقرأ وأعمل الحاجة، وأي إرسال أو تعديل بيظهر لك للتأكيد قبل التنفيذ.';
           if (wantsStream) return new Response(textSSE(t, model), { headers: { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-cache, no-transform', ...corsHeaders(origin) } });
           return new Response(JSON.stringify({ id: 'msg_modrek', type: 'message', role: 'assistant', model, content: [{ type: 'text', text: t }], stop_reason: 'end_turn', stop_sequence: null, usage: { input_tokens: 0, output_tokens: 0 } }), { headers: { 'Content-Type': 'application/json', ...corsHeaders(origin) } });

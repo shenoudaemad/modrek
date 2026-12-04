@@ -379,7 +379,7 @@ async function gh(url, t) {
 export function toolCatalog(providers) {
   const have = new Set([...providers.map((p) => p.provider), 'public']);
   return Object.entries(TOOLS).filter(([, t]) => have.has(t.provider)).map(([name, t]) => ({
-    name, effect: t.effect, desc: t.desc, params: t.params,
+    name, provider: t.provider, effect: t.effect, desc: t.desc, params: t.params,
   }));
 }
 
