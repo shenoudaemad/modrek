@@ -1624,6 +1624,21 @@ export default {
     if (reqUrl.pathname === '/v1/bench' && request.method === 'POST') return handleBench(request, env, anyChat);
     // Ops: clear every provider cooldown after a burst, so the pool is not benched on stale health data.
     // Ops: run text through the real streaming path (liveSSE) and return what a user would see.
+    // Ops: run the real agent loop for a real user with real tools (read-only tests). Guarded by the ops key.
+    if (reqUrl.pathname === '/v1/ops/agentlive' && request.method === 'POST') {
+      if (!env.OPS_KEY || request.headers.get('x-ops-key') !== env.OPS_KEY) return new Response('forbidden', { status: 403 });
+      const b = await request.json().catch(() => ({}));
+      const row = await env.DB.prepare('SELECT id, email FROM users WHERE lower(email) = lower(?)').bind(String(b.email || '')).first();
+      if (!row) return Response.json({ error: 'user not found' });
+      const cat = toolCatalog(await listProviders(env, row.id));
+      const work = [{ role: 'system', content: 'أنت مساعد ينفذ طلبات المستخدم على حساباته المربوطة.' + agentSystem(cat) }, { role: 'user', content: String(b.q || '') }];
+      const r = await agentLoop({
+        cat, msgs: work, maxSteps: Number(b.maxSteps) || 4,
+        llm: (w) => llmOnce(env, w, 1200),
+        exec: (tool, args) => execTool(env, row.id, tool, args, 'ops-test'),
+      });
+      return Response.json({ text: r.text, steps: r.steps, stopped: r.stopped || '', trace: r.trace, tools: cat.length });
+    }
     if (reqUrl.pathname === '/v1/ops/agentloop' && request.method === 'POST') {
       if (!env.OPS_KEY || request.headers.get('x-ops-key') !== env.OPS_KEY) return new Response('forbidden', { status: 403 });
       const b = await request.json().catch(() => ({}));

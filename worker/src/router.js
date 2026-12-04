@@ -65,8 +65,12 @@ export function modelsFor(env, need) {
 }
 
 // ── shared cooldowns: { "groq:openai/gpt-oss-120b": 1796384459000, ... } ──
+let coolCacheAt = 0, coolCacheMap = {};
 export async function sharedCooldowns(env) {
   if (!env.NEWS) return {};
+  // Free KV allows very few writes and modest reads per day. Reading the map at most every 10s per worker instance
+  // keeps the engine inside the free tier; a just-marked model may be retried once, which is cheap.
+  if (Date.now() - coolCacheAt < 10000) return { ...coolCacheMap };
   try {
     const raw = await env.NEWS.get(COOL_KEY);
     if (!raw) return {};
@@ -74,17 +78,26 @@ export async function sharedCooldowns(env) {
     const now = Date.now();
     const live = {};
     for (const k of Object.keys(map)) if (Number(map[k]) > now) live[k] = Number(map[k]);
+    coolCacheAt = Date.now(); coolCacheMap = live;
     return live;
   } catch (e) {
     return {};
   }
 }
 
+let lastPersistAt = 0;
 export async function markCool(env, key, seconds) {
   if (!env.NEWS || !key) return;
   try {
+    const until = Date.now() + Math.max(30, Number(seconds) || 300) * 1000;
+    coolCacheMap[key] = until; coolCacheAt = Date.now();
+    if (env.__cool) env.__cool[key] = until;
+    // Persist at most once every 30s per instance: KV free tier is 1,000 writes a day and a burst of rate limits
+    // used to burn it in minutes. The in-memory maps already protect this instance.
+    if (Date.now() - lastPersistAt < 30000) return;
+    lastPersistAt = Date.now();
     const map = await sharedCooldowns(env);
-    map[key] = Date.now() + Math.max(30, Number(seconds) || 300) * 1000;
+    map[key] = until;
     await env.NEWS.put(COOL_KEY, JSON.stringify(map), { expirationTtl: 7200 });
   } catch (e) { /* never block a reply on health bookkeeping */ }
 }
