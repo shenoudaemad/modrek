@@ -6915,13 +6915,17 @@ document.addEventListener('click',function(e){if(mzMenu&&!e.target.closest('.mz-
 document.addEventListener('scroll',closeMz,true);
 /* read aloud */
 var tts=window.speechSynthesis,ttsBtn=null;
-function stopTTS2(){if(tts)try{tts.cancel()}catch(e){}if(ttsBtn){ttsBtn.classList.remove('on');ttsBtn=null}}
-window.speakMsg=function(b){if(!tts){showToast('المتصفح لا يدعم القراءة الصوتية');return}if(ttsBtn===b){stopTTS2();return}stopTTS2();
+function stopTTS2(){if(window.mzTTS)try{mzTTS.stop()}catch(e){}if(tts)try{tts.cancel()}catch(e){}if(ttsBtn){ttsBtn.classList.remove('on');ttsBtn=null}}
+window.speakMsg=function(b){if(!tts&&!window.mzTTS){showToast('المتصفح لا يدعم القراءة الصوتية');return}if(ttsBtn===b){stopTTS2();return}stopTTS2();
 var c=b.closest('.msg-group').querySelector('.msg-bubble-ai').cloneNode(true);c.querySelectorAll('.code-block,pre,table,.gpt-cursor,.gpt-img,.gpt-svg,.gpt-src,.gpt-fu').forEach(function(x){x.remove()});
 var x=c.textContent.replace(/\s+/g,' ').trim();if(!x)return;
-var ar=/[\u0600-\u06FF]/.test(x),vs=tts.getVoices().filter(function(v){return ar?/^ar/i.test(v.lang):/^en/i.test(v.lang)}),v=vs.filter(function(v){return/EG/i.test(v.lang)})[0]||vs[0];
+var ar=/[\u0600-\u06FF]/.test(x),vs=tts?tts.getVoices().filter(function(v){return ar?/^ar/i.test(v.lang):/^en/i.test(v.lang)}):[],v=vs.filter(function(v){return/EG/i.test(v.lang)})[0]||vs[0];
 var parts=(x.match(/[^.!?؟…،]+[.!?؟…،]*\s*/g)||[x]).reduce(function(a,p){if(a.length&&(a[a.length-1]+p).length<170)a[a.length-1]+=p;else a.push(p);return a},[]);
-ttsBtn=b;b.classList.add('on');var i=0;(function nx(){if(ttsBtn!==b)return;if(i>=parts.length){stopTTS2();return}var u=new SpeechSynthesisUtterance(parts[i++]);if(v){u.voice=v;u.lang=v.lang}else u.lang=ar?'ar-SA':'en-US';u.onend=nx;u.onerror=function(){stopTTS2()};tts.speak(u)})()};
+ttsBtn=b;b.classList.add('on');var i=0;
+function utterOld(p,cb){if(!tts){cb();return}var u=new SpeechSynthesisUtterance(p);if(v){u.voice=v;u.lang=v.lang}else u.lang=ar?'ar-SA':'en-US';u.onend=cb;u.onerror=cb;tts.speak(u)}
+(function nx(){if(ttsBtn!==b)return;if(i>=parts.length){stopTTS2();return}
+var p=parts[i++],par=/[\u0600-\u06FF]/.test(p);
+if(window.mzTTS){mzTTS.speak(p,par,nx,function(done){utterOld(p,done)})}else utterOld(p,nx)})()};
 window.copyMsg=function(b){var bub=b.closest('.msg-group').querySelector('.msg-bubble-ai');navigator.clipboard.writeText(bub?bub.innerText:'').then(function(){b.classList.add('ok');setTimeout(function(){b.classList.remove('ok')},1500);showToast('تم النسخ')})};
 /* scroll-to-bottom */
 var sd=document.createElement('button');sd.className='mz-sd';sd.title='إلى الأسفل';sd.innerHTML='<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12l7 7 7-7"/></svg>';
@@ -6989,6 +6993,34 @@ window.__loadChats=loadChats;window.__side=side;
 })();
 </script>
 
+<!-- ═══ Neural TTS helper (Modrek AI free voices, browser speech fallback) ═══ -->
+<script id="modrek-neural-tts">
+window.mzTTS=(function(){
+var EP='https://modrek-ai.shenoudaemadofficialpage.workers.dev/v1/tts';
+var q=[],playing=false,cur=null,ac=null,fails=0,off=false;
+function stop(){q.length=0;if(ac){try{ac.abort()}catch(e){}ac=null}if(cur){var c=cur;cur=null;try{c.pause()}catch(e){}}playing=false}
+function next(){if(playing)return;var it=q.shift();if(!it)return;playing=true;
+if(off||!window.Audio)return legacy(it);
+var my=ac=new AbortController();
+fetch(EP,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({text:it.t,lang:it.ar?'ar':'en'}),signal:ac.signal})
+.then(function(r){if(!r.ok)throw new Error('tts '+r.status);return r.blob()})
+.then(function(b){if(ac!==my)return;ac=null;
+if(!b||b.size<300){bad(it);return}
+var u=URL.createObjectURL(b),a=new Audio(u);cur=a;
+a.onended=function(){if(cur===a){cur=null;try{URL.revokeObjectURL(u)}catch(e){}}fails=0;fin(it)};
+a.onerror=function(){if(cur===a){cur=null;try{URL.revokeObjectURL(u)}catch(e){}}bad(it)};
+var pr=a.play();if(pr&&pr.catch)pr.catch(function(){if(cur===a){cur=null;try{URL.revokeObjectURL(u)}catch(e){}bad(it)}})})
+.catch(function(){if(ac!==my)return;ac=null;bad(it)});
+function bad(x){fails++;if(fails>=2)off=true;legacy(x)}
+function legacy(x){playing=false;if(x.fb)x.fb(function(){fin(x)});else fin(x)}
+function fin(x){playing=false;if(x.cb)x.cb();next()}}
+return{
+speak:function(t,ar,cb,fallback){q.push({t:t,ar:ar,cb:cb,fb:fallback});next()},
+stop:stop,
+active:function(){return playing||q.length>0}
+}})();
+</script>
+
 <!-- ═══ v9.1: Voice conversation mode (appended) ═══ -->
 <script id="modrek-voice-js">
 (function(){
@@ -7007,7 +7039,7 @@ function fail(s){canMic=false;set('err');msg(s,1)}
 function frame(){try{return window.top!==window.self}catch(e){return true}}
 function why(){var p=location.protocol;return(p==='content:'||p==='file:')?' — الملف مفتوح مباشرة من الجهاز ('+p+') والمتصفح بيمنع الميكروفون كده. ارفعه على موقع https (زي Netlify Drop أو GitHub Pages) وافتحه من الرابط':frame()?' (الصفحة داخل إطار محمي — افتح الملف في Chrome مباشرة)':' — اسمح بالميكروفون من أيقونة القفل بجانب العنوان'}
 function stopRec(){gen++;if(mr){try{mr.onstop=null;if(mr.state!=='inactive')mr.stop()}catch(e){}mr=null}if(rec){rec.onend=null;rec.onresult=null;try{rec.abort()}catch(e){}rec=null}}
-function stopTTS(){pending=0;if(TS){try{TS.cancel()}catch(e){}}}
+function stopTTS(){pending=0;if(window.mzTTS)try{mzTTS.stop()}catch(e){}if(TS){try{TS.cancel()}catch(e){}}}
 function loadVoices(){if(TS)voices=TS.getVoices()||[]}
 if(TS){loadVoices();if(TS.addEventListener)TS.addEventListener('voiceschanged',loadVoices);else TS.onvoiceschanged=loadVoices}
 function pick(ar){if(ar){var sc=function(v){var l=v.lang.replace('_','-'),n=v.name||'',x=0;if(/^ar-EG/i.test(l))x+=50;else if(/^ar/i.test(l))x+=20;if(/natural|neural|online/i.test(n))x+=30;if(/shakir|salma|hoda|google/i.test(n))x+=10;if(v.localService===false)x+=5;return x},m=voices.filter(function(v){return v.lang.slice(0,2)==='ar'});if(m.length){m.sort(function(a,b){return sc(b)-sc(a)});return m[0]}return null}var p=ar?['ar-EG','ar-SA','ar']:['en-US','en'],m=voices.filter(function(v){return v.lang.slice(0,2)===(ar?'ar':'en')});if(!m.length)return null;for(var i=0;i<p.length;i++){var h=m.filter(function(v){return v.lang.replace('_','-').indexOf(p[i])===0})[0];if(h)return h}return m[0]}
@@ -7047,12 +7079,16 @@ var ps=(bl.length?bl:[c]).map(function(x){return x.textContent.replace(/https?:\
 return ps.map(function(p,i){return i<ps.length-1&&!/[.!?؟…:]$/.test(p)?p+'.':p}).join(' ')}
 function cutAt(r){var m,k=0,re=/[.!?؟…](?=\s)/g;while((m=re.exec(r)))k=m.index+1;return k}
 function chunks(s){var o=[];while(s.length>160){var c=s.slice(0,160),k=Math.max(c.lastIndexOf('. '),c.lastIndexOf('، '),c.lastIndexOf('؟'),c.lastIndexOf(', '),c.lastIndexOf(' '));if(k<40)k=159;o.push(s.slice(0,k+1).trim());s=s.slice(k+1)}if(s.trim())o.push(s.trim());return o}
-function say(s){if(!/[\p{L}\p{N}]/u.test(s))return;msg(s);set('speak');if(!TS||!window.SpeechSynthesisUtterance)return;
+function sayLegacy(c,v,done){if(!TS||!window.SpeechSynthesisUtterance){done();return}
+var u=new SpeechSynthesisUtterance(c);if(v){u.voice=v;u.lang=v.lang}else u.lang=/[\u0600-\u06FF]/.test(c)?'ar-EG':'en-US';
+u.onend=u.onerror=done;try{TS.resume()}catch(e){}TS.speak(u)}
+function say(s){if(!/[\p{L}\p{N}]/u.test(s))return;msg(s);set('speak');
 var ar=/[\u0600-\u06FF]/.test(s);loadVoices();var v=pick(ar);
-if(!v&&ar&&voices.length&&!warned){warned=1;showToast('⚠️ مفيش صوت عربي مثبّت على جهازك — هتشوف الرد مكتوب')}
-try{TS.resume()}catch(e){}
-chunks(s).forEach(function(c){var u=new SpeechSynthesisUtterance(c);if(v){u.voice=v;u.lang=v.lang}else u.lang=ar?'ar-EG':'en-US';
-pending++;var fin=0,w=setTimeout(d,Math.max(5000,c.length*160));function d(){if(!fin){fin=1;clearTimeout(w);pending=Math.max(0,pending-1)}}u.onend=u.onerror=d;TS.speak(u)})}
+if(!window.mzTTS){if(!TS||!window.SpeechSynthesisUtterance)return;
+if(!v&&ar&&voices.length&&!warned){warned=1;showToast('⚠️ مفيش صوت عربي مثبّت على جهازك — هتشوف الرد مكتوب')}}
+chunks(s).forEach(function(c){pending++;var fin=0,w=setTimeout(d,Math.max(8000,c.length*300));
+function d(){if(!fin){fin=1;clearTimeout(w);pending=Math.max(0,pending-1)}}
+if(window.mzTTS){mzTTS.speak(c,ar,d,function(done2){sayLegacy(c,v,done2)})}else sayLegacy(c,v,d)})}
 function poll(){if(!on||state==='listen'||state==='mute')return;var bs=chat.querySelectorAll('.msg-bubble-ai');
 if(bs.length<=n0){if(!isTyping){clearInterval(timer);canMic?listen():set('idle')}return}
 var t=clean(bs[bs.length-1]),done=!isTyping;

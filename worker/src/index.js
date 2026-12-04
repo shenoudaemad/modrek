@@ -1,4 +1,5 @@
 import { handleConnectStart, handleConnectCallback, handleConnectionsList, handleDisconnect, listProviders } from './connect.js';
+import { synthSpeech } from './tts.js';
 import { toolCatalog, execTool, handleActionDecision, runPendingAction, listActionLog } from './agent.js';
 import { verifyBot, issueLinkCode, claimLinkCode, userIdForChat, unlinkChat } from './bot.js';
 import { handleAdmin, ensureAdminSchema, bumpUsage, isAdminEmail, getFlags } from './admin.js';
@@ -980,7 +981,64 @@ async function runFlux2(env, model, prompt, w, h) {
   return out && out.image;
 }
 
+// ── Free external image fallbacks (used when the Cloudflare daily quota is out) ──
+const GEM_IMG_MODELS = ['gemini-3.1-flash-image-preview', 'gemini-3.1-flash-lite-image', 'gemini-2.5-flash-image-preview', 'gemini-2.0-flash-preview-image-generation'];
+async function geminiImage(env, prompt, ratio, dbg) {
+  if (!env.GEMINI_API_KEY) { if (dbg) dbg.push('gemini:no-key'); return null; }
+  for (const model of GEM_IMG_MODELS) {
+    try {
+      const r = await fetch('https://generativelanguage.googleapis.com/v1beta/models/' + model + ':generateContent', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-goog-api-key': env.GEMINI_API_KEY },
+        body: JSON.stringify({
+          contents: [{ parts: [{ text: 'Generate one image: ' + prompt }] }],
+          generationConfig: { responseModalities: ['IMAGE'], imageConfig: { aspectRatio: ratio } },
+        }),
+        signal: AbortSignal.timeout(45000),
+      });
+      if (!r.ok) {
+        if (dbg) {
+          let em = '';
+          try { const ej = await r.clone().json(); em = String(ej && ej.error && ej.error.message || '').slice(0, 140); } catch (e) {}
+          dbg.push(model.split('/').pop() + ':' + r.status + (em ? ':' + em.replace(/[;\r\n]/g, ' ') : ''));
+        }
+        continue;
+      }
+      const j = await r.json();
+      const parts = j && j.candidates && j.candidates[0] && j.candidates[0].content && j.candidates[0].content.parts;
+      if (!parts) { if (dbg) dbg.push(model.split('/').pop() + ':no-parts'); continue; }
+      for (const p of parts) {
+        const d = p && (p.inlineData || p.inline_data);
+        if (d && d.data) return { img: d.data, mime: d.mimeType || d.mime_type || 'image/png', model };
+      }
+      if (dbg) dbg.push(model.split('/').pop() + ':no-image');
+    } catch (e) { if (dbg) dbg.push(model.split('/').pop() + ':err'); }
+  }
+  return null;
+}
+
+function bytesToB64(bytes) {
+  let s = '';
+  for (let i = 0; i < bytes.length; i += 8192) s += String.fromCharCode.apply(null, bytes.subarray(i, i + 8192));
+  return btoa(s);
+}
+
+async function pollinationsImage(prompt, w, h, dbg) {
+  try {
+    const u = 'https://image.pollinations.ai/prompt/' + encodeURIComponent(prompt.slice(0, 500)) +
+      '?width=' + w + '&height=' + h + '&model=flux&nologo=true&safe=true&seed=' + Math.floor(Math.random() * 1e6);
+    const r = await fetch(u, { signal: AbortSignal.timeout(60000), headers: { 'User-Agent': 'modrek-ai' } });
+    if (!r.ok) { if (dbg) dbg.push('poll:' + r.status); return null; }
+    const mime = r.headers.get('content-type') || '';
+    if (!mime.startsWith('image/')) { if (dbg) dbg.push('poll:' + mime.split(';')[0]); return null; }
+    const buf = new Uint8Array(await r.arrayBuffer());
+    if (buf.length < 3000) { if (dbg) dbg.push('poll:small'); return null; }
+    return { img: bytesToB64(buf), mime, model: 'pollinations-flux' };
+  } catch (e) { if (dbg) dbg.push('poll:err'); return null; }
+}
+
 async function handleImage(env, prompt, ib, origin) {
+  const dbg = [];
   const ratio = IMG_SIZES[ib.ratio] ? ib.ratio : '1:1';
   const [w, h] = IMG_SIZES[ratio];
   const pro = ib.quality !== 'fast';
@@ -1004,9 +1062,19 @@ async function handleImage(env, prompt, ib, origin) {
     }
   }
   if (!img) {
+    // Cloudflare free quota out (or model error) - try free external providers
+    const g = await geminiImage(env, pro ? finalPrompt + IMG_QUALITY : finalPrompt, ratio, dbg);
+    if (g) { img = g.img; used = g.model; }
+    if (!img) {
+      const p = await pollinationsImage(finalPrompt, w, h, dbg);
+      if (p) { img = p.img; used = p.model; }
+    }
+  }
+  if (!img) {
     const m = (lastErr && lastErr.message) || '';
-    if (/limit|quota|exceed|usage|allocation|neurons/i.test(m)) return jsonError(429, 'خلص الحد اليومي المجاني — بيتجدد الساعة 00:00 UTC (٢ الفجر بتوقيت القاهرة)', origin, 'daily_limit_error');
-    return jsonError(500, 'تعذّر توليد الصورة الآن — حاول تاني', origin);
+    const dh = { 'X-Img-Debug': dbg.join(';').slice(0, 200) };
+    if (/limit|quota|exceed|usage|allocation|neurons/i.test(m)) return new Response(JSON.stringify({ type: 'error', error: { type: 'daily_limit_error', message: 'خلص الحد اليومي المجاني — بيتجدد الساعة 00:00 UTC (٢ الفجر بتوقيت القاهرة)' } }), { status: 429, headers: { 'Content-Type': 'application/json', ...dh, ...corsHeaders(origin) } });
+    return new Response(JSON.stringify({ type: 'error', error: { type: 'api_error', message: 'تعذّر توليد الصورة الآن — حاول تاني' } }), { status: 500, headers: { 'Content-Type': 'application/json', ...dh, ...corsHeaders(origin) } });
   }
   const isPng = img.startsWith('iVBOR');
   return new Response(JSON.stringify({ image: img, mime: isPng ? 'image/png' : 'image/jpeg', model: used.split('/').pop(), width: w, height: h, prompt: finalPrompt }), {
@@ -1274,6 +1342,20 @@ export default {
       const prompt = String((ib && ib.prompt) || '').slice(0, 1000).trim();
       if (!prompt) return jsonError(400, 'prompt is required', origin, 'invalid_request_error');
       return handleImage(env, prompt, ib, origin);
+    }
+    if (reqUrl.pathname === '/v1/tts') {
+      const ipt = request.headers.get('CF-Connecting-IP') || 'unknown';
+      if (rateHit('tts:' + ipt, 90)) return jsonError(429, 'تم تجاوز حد الطلبات — انتظر دقيقة ثم أعد المحاولة', origin, 'rate_limit_error');
+      let tb;
+      try { tb = await request.json(); } catch { return jsonError(400, 'Invalid JSON body', origin, 'invalid_request_error'); }
+      const ttext = String((tb && tb.text) || '').replace(/[\u{1F300}-\u{1FAFF}\u2600-\u27BF]/gu, '').slice(0, 600).trim();
+      if (!ttext) return jsonError(400, 'text is required', origin, 'invalid_request_error');
+      const tlang = tb && tb.lang === 'en' ? 'en' : 'ar';
+      const speech = await synthSpeech(env, ttext, tlang);
+      if (!speech) return jsonError(503, 'النطق غير متاح الآن', origin, 'api_error');
+      return new Response(speech.bytes, {
+        headers: { 'Content-Type': speech.mime, 'X-TTS-Engine': speech.engine, 'Cache-Control': 'no-store', ...corsHeaders(origin) },
+      });
     }
     if (reqUrl.pathname === '/v1/transcribe') return handleTranscribe(request, env, origin);
 
