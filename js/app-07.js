@@ -59,6 +59,7 @@
   }
   var MEMO={}, CID=0;
   var ERR=[];
+  window.mzAgentErrors=ERR;
   window.addEventListener('message',function(e){ try{ var d=e.data; if(d&&d.mz==='log'&&d.level==='error'&&d.text) ERR.push(String(d.text).slice(0,300)); }catch(x){} });
   var EDITRE=/(غير|غيّر|بدل|بدّل|زود|احذف|خلي|خلّي|كبر|صغر|عدل|عدّل|حول|رجّع|شيل|ضيف|update|change|replace|add|remove)/i;
   window.mzEditIntent=function(t){ try{ var fs=window.mzProjFiles?window.mzProjFiles():[]; return fs.length>0 && EDITRE.test(String(t||'')) }catch(e){return false} };

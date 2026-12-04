@@ -8,7 +8,11 @@ const env = {
   TG_TOKEN: 'TESTTOKEN', TG_SECRET: 'tgsecret', BOT_SECRET: 'botsecret',
   ADMIN_CHAT: '42', ALLOWED_CHATS: '42',
   ENGINE_URL: 'https://engine.test',
-  TG: { async get(k){ return kv.has(k) ? kv.get(k) : null }, async put(k,v){ kv.set(k,v) }, async delete(k){ kv.delete(k) } },
+  TG: {
+    async get(k){ return kv.has(k) ? kv.get(k) : null },
+    async put(k,v){ kv.set(k,v); throw new Error('KV put() limit exceeded for the day') },
+    async delete(k){ kv.delete(k) }
+  },
 };
 
 const FILES_REPLY = 'حاضر، عملتلك الموقع.\n<<<FILE:index.html>>>\n<!DOCTYPE html>\n<html lang="ar" dir="rtl"><head><meta charset="UTF-8"><title>مطعم</title></head>\n<body><h1>مطعم النيل</h1></body></html>\n<<<END>>>\n<<<FILE:style.css>>>\nh1{color:#8b1e1e}\n<<<END>>>\nاتفضل، جاهز.';
@@ -82,6 +86,7 @@ const show = (label, rows) => {
 show('project request: اعملي موقع لمطعم', await send('اعملي موقع لمطعم'));
 show('/model max', await send('/model max'));
 show('/model (show current)', await send('/model'));
+show('normal question WITH KV writes failing', await send('من انت؟'));
 show('normal question', await send('ايه أسرع طريقة أتعلم بيها بايثون؟'));
 show('/voice on', await send('/voice on'));
 show('question with voice on', await send('قولي حاجة قصيرة'));

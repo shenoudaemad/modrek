@@ -57,6 +57,19 @@ var MODE_ALIAS = { lite: "short", pro: "normal", max: "deep", short: "short", no
 var DEFAULT_MODE = "deep";
 
 // ── Modrek tiers (never raw provider ids in front of the user) ──
+// KV has a small daily write quota on the free plan. A failed write must never
+// reach the user as an error, and the hot paths keep their state in memory.
+var MEM_STATE = new Map();
+function memGet(k) { var v = MEM_STATE.get(k); return v === undefined ? null : v; }
+function memSet(k, v) { MEM_STATE.set(k, v); if (MEM_STATE.size > 500) { var it = MEM_STATE.keys().next(); MEM_STATE.delete(it.value); } }
+async function kvGet(env, k, type) {
+  try { var v = await env.TG.get(k, type); return v === undefined ? null : v; } catch (e) { return null; }
+}
+async function kvPut(env, k, v, opts) {
+  try { await env.TG.put(k, v, opts); return true; } catch (e) { return false; }
+}
+async function kvDel(env, k) { try { await env.TG.delete(k); return true; } catch (e) { return false; } }
+var SEEN = new Map();
 var TIERS = {
   pro:  { id: "claude-sonnet-5-5", name: "Modrek Pro" },
   max:  { id: "claude-opus-5-5",   name: "Modrek Max" },
@@ -64,10 +77,13 @@ var TIERS = {
   code: { id: "modrek-code",       name: "Modrek Code" }
 };
 async function modelOf(env, chatId) {
-  try { var v = await env.TG.get("mdl:" + chatId); return TIERS[v] ? v : "pro"; } catch (e) { return "pro"; }
+  var mv = memGet("mdl:" + chatId);
+  if (mv) return TIERS[mv] ? mv : "pro";
+  try { var v = await kvGet(env, "mdl:" + chatId); if (v) memSet("mdl:" + chatId, v); return TIERS[v] ? v : "pro"; } catch (e) { return "pro"; }
 }
 async function setModel(env, chatId, v) {
-  try { await env.TG.put("mdl:" + chatId, v); } catch (e) {}
+  memSet("mdl:" + chatId, v);
+  await kvPut(env, "mdl:" + chatId, v);
 }
 var BUILD_RE = /(اعمل|أعمل|اعملي|ابني|ابنِ|انشئ|أنشئ|انشاء|إنشاء|سوي|سوّي|جهز|جهّز|صمم|صمّم|build|create|make)/i;
 var THING_RE = /(موقع|سايت|صفحة|لاندنج|تطبيق|أبليكيشن|ابليكيشن|لعبة|سكريبت|برنامج|بورتيفوليو|متجر|app|site|website|landing|game|script)/i;
@@ -205,13 +221,11 @@ var index_default = {
     } catch {
       return json({ ok: true });
     }
-    const uid = "u:" + (update && update.update_id);
     if (update && update.update_id != null) {
-      try {
-        if (await env.TG.get(uid)) return json({ ok: true });
-        await env.TG.put(uid, "1", { expirationTtl: 900 });
-      } catch {
-      }
+      const now = Date.now();
+      if (SEEN.has(update.update_id)) return json({ ok: true });
+      SEEN.set(update.update_id, now);
+      if (SEEN.size > 200) { for (const [k2, t2] of SEEN) { if (now - t2 > 600000) SEEN.delete(k2) } }
     }
     try {
       await handleUpdate(update, env, ctx);
@@ -323,7 +337,8 @@ async function handleCallback(cq, env, ctx) {
   if (msgId) tg(env, "editMessageReplyMarkup", { chat_id: chatId, message_id: msgId, reply_markup: { inline_keyboard: [] } }).catch(() => {
   });
   if (data === "a:reset") {
-    await env.TG.delete("h:" + chatId);
+    MEM_STATE.delete("h:" + chatId);
+    await kvDel(env, "h:" + chatId);
     await tg(env, "sendMessage", { chat_id: chatId, text: "\u0627\u0628\u062A\u062F\u064A\u0646\u0627 \u0645\u0646 \u0627\u0644\u0623\u0648\u0644. \u0627\u0643\u062A\u0628 \u0633\u0624\u0627\u0644\u0643." });
     return;
   }
@@ -479,7 +494,9 @@ async function botCall(env, path, payload) {
 }
 
 async function voiceOn(env, chatId) {
-  try { return (await env.TG.get("v:" + chatId)) === "1"; } catch (e) { return false; }
+  var mvv = memGet("v:" + chatId);
+  if (mvv != null) return mvv === "1";
+  try { return (await kvGet(env, "v:" + chatId)) === "1"; } catch (e) { return false; }
 }
 async function sendVoiceReply(env, chatId, text) {
   try {
@@ -588,7 +605,7 @@ __name2(inviteCode, "inviteCode");
 __name22(inviteCode, "inviteCode");
 async function mintInvite(env, chatId) {
   const code = inviteCode();
-  await env.TG.put("inv:" + code, JSON.stringify({ by: String(chatId), at: Date.now(), used_by: null, used_at: null }));
+  await kvPut(env, "inv:" + code, JSON.stringify({ by: String(chatId), at: Date.now(), used_by: null, used_at: null }));
   return code;
 }
 __name(mintInvite, "mintInvite");
@@ -614,8 +631,8 @@ async function redeemInvite(env, chatId, code) {
   if (v.used_by) return "used";
   v.used_by = String(chatId);
   v.used_at = Date.now();
-  await env.TG.put(key, JSON.stringify(v));
-  await env.TG.put("allow:" + chatId, JSON.stringify({ at: Date.now(), code }));
+  await kvPut(env, key, JSON.stringify(v));
+  await kvPut(env, "allow:" + chatId, JSON.stringify({ at: Date.now(), code }));
   return "ok";
 }
 __name(redeemInvite, "redeemInvite");
@@ -649,7 +666,8 @@ async function command(env, chatId, text) {
       await tg(env, "sendMessage", { chat_id: chatId, text: "الرد الصوتي: " + (cur ? "شغال" : "مقفول") + "\n/voice on — أرد عليك برسالة صوتية كمان\n/voice off — نص بس" });
       return;
     }
-    try { await env.TG.put("v:" + chatId, on ? "1" : "0"); } catch (e) {}
+    memSet("v:" + chatId, on ? "1" : "0");
+    await kvPut(env, "v:" + chatId, on ? "1" : "0");
     await tg(env, "sendMessage", { chat_id: chatId, text: on ? "تمام، هبعتلك الرد صوت كمان." : "تمام، نص بس." });
     return;
   }
@@ -723,14 +741,16 @@ async function command(env, chatId, text) {
     return;
   }
   if (c === "new" || c === "reset") {
-    await env.TG.delete("h:" + chatId);
+    MEM_STATE.delete("h:" + chatId);
+    await kvDel(env, "h:" + chatId);
     await tg(env, "sendMessage", { chat_id: chatId, text: "\u0627\u0628\u062A\u062F\u064A\u0646\u0627 \u0645\u062D\u0627\u062F\u062B\u0629 \u062C\u062F\u064A\u062F\u0629." });
     return;
   }
   if (c === "mode") {
     const want = MODE_ALIAS[String(arg || "").toLowerCase()] || "";
     if (want) {
-      await env.TG.put("mode:" + chatId, want);
+      memSet("mode:" + chatId, want);
+      await kvPut(env, "mode:" + chatId, want);
       await tg(env, "sendMessage", { chat_id: chatId, text: "\u0637\u0648\u0644 \u0627\u0644\u0631\u062F \u0628\u0642\u0649: " + want });
     } else {
       await tg(env, "sendMessage", { chat_id: chatId, text: "\u0637\u0648\u0644 \u0627\u0644\u0631\u062F \u0627\u0644\u062D\u0627\u0644\u064A: " + await modeOf(env, chatId) + "\n\u0627\u062E\u062A\u0627\u0631: /mode short \u0623\u0648 /mode normal \u0623\u0648 /mode deep" });
@@ -749,11 +769,11 @@ async function allowed(env, chatId) {
   const list = String(env.ALLOWED_CHATS || "").split(",").map((s) => s.trim()).filter(Boolean);
   if (list.includes(String(chatId))) return true;
   if (isAdmin(env, chatId)) return true;
-  if (await env.TG.get("allow:" + chatId)) return true;
+  if (memGet("allow:" + chatId) || await kvGet(env, "allow:" + chatId)) return true;
   if (!list.length) {
     const owner = await env.TG.get("owner");
     if (!owner) {
-      await env.TG.put("owner", String(chatId));
+      await kvPut(env, "owner", String(chatId));
       return true;
     }
     if (owner === String(chatId)) return true;
@@ -764,14 +784,16 @@ __name(allowed, "allowed");
 __name2(allowed, "allowed");
 __name22(allowed, "allowed");
 async function modeOf(env, chatId) {
-  const m = await env.TG.get("mode:" + chatId);
+  const m = memGet("mode:" + chatId) || await kvGet(env, "mode:" + chatId);
   return MODE_LIST.includes(m) ? m : DEFAULT_MODE;
 }
 __name(modeOf, "modeOf");
 __name2(modeOf, "modeOf");
 __name22(modeOf, "modeOf");
 async function history(env, chatId) {
-  const h = await env.TG.get("h:" + chatId, "json");
+  const mem = memGet("h:" + chatId);
+  if (Array.isArray(mem)) return mem;
+  const h = await kvGet(env, "h:" + chatId, "json");
   return Array.isArray(h) ? h : [];
 }
 __name(history, "history");
@@ -784,7 +806,8 @@ async function save(env, chatId, messages) {
     total -= String(out[0].content).length;
     out = out.slice(1);
   }
-  await env.TG.put("h:" + chatId, JSON.stringify(out));
+  memSet("h:" + chatId, out);
+  await kvPut(env, "h:" + chatId, JSON.stringify(out));
 }
 __name(save, "save");
 __name2(save, "save");
@@ -922,10 +945,8 @@ __name22(toTelegramHtml, "toTelegramHtml");
 var __mzSched = Object.assign({}, index_default, {
   async scheduled(event, env, ctx) {
     let info = { ts: (/* @__PURE__ */ new Date()).toISOString(), due: 0, sent: 0, err: "" };
-    try {
-      await env.TG.put("cron:beat", (/* @__PURE__ */ new Date()).toISOString());
-    } catch (e) {
-    }
+    // no per-minute heartbeat write: on the free plan that alone is 1440 KV writes a day
+
     try {
       const me = await tg(env, "getMe", {});
       info.me = String(me && me.result && me.result.username || "");
@@ -960,7 +981,7 @@ var __mzSched = Object.assign({}, index_default, {
       info.err = String(e && e.message || e).slice(0, 160);
     }
     try {
-      await env.TG.put("cron:last", JSON.stringify(info));
+      if (info.due || info.sent || info.err) await kvPut(env, "cron:last", JSON.stringify(info));
     } catch {
     }
   }
