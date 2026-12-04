@@ -1514,7 +1514,7 @@ export default {
     }
 
     const reqUrl = new URL(request.url);
-    if (reqUrl.pathname === '/v1/bench' && request.method === 'POST') return handleBench(request, env);
+    if (reqUrl.pathname === '/v1/bench' && request.method === 'POST') return handleBench(request, env, anyChat);
     if (reqUrl.pathname === '/auth/google') return handleAuthGoogle(request, env, origin);
     if (reqUrl.pathname === '/auth/register') return handlePwAuth(request, env, origin, 'register');
     if (reqUrl.pathname === '/auth/login') return handlePwAuth(request, env, origin, 'login');

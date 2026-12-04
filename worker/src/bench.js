@@ -1,12 +1,17 @@
 import { groundedNotes } from './search.js';
 // Admin-only benchmark runner: POST /admin/bench with header x-bench-key. Runs one prompt on one named model.
-export async function handleBench(request, env) {
+export async function handleBench(request, env, anyChat) {
   const key = request.headers.get('x-bench-key') || '';
   if (!env.BENCH_KEY || key !== env.BENCH_KEY) return new Response('forbidden', { status: 403 });
   const b = await request.json().catch(() => null);
   if (!b || !b.model || !Array.isArray(b.messages)) return new Response('bad', { status: 400 });
   const t0 = Date.now();
   try {
+    if (b.provider === 'chain') { // failover test: drop named keys so the chain must fall through
+      const e2 = Object.assign({}, env); for (const k of (b.drop || [])) e2[k] = undefined;
+      const r = await anyChat(e2, b.messages, b.max_tokens || 400, false, !!b.hard);
+      return Response.json({ ok: !!r, text: r ? r.response : '', ms: Date.now() - t0 });
+    }
     if (b.provider === 'cf') {
       const r = await env.AI.run(b.model, { messages: b.messages, max_tokens: b.max_tokens || 1500 });
       const text = r.response || (r.choices && r.choices[0] && r.choices[0].message && r.choices[0].message.content) || '';
