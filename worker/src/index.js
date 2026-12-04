@@ -1745,6 +1745,33 @@ export default {
     }
     if (reqUrl.pathname === '/memory' || reqUrl.pathname.startsWith('/memory/')) return handleMemory(request, env, origin, reqUrl.pathname);
     if (reqUrl.pathname === '/account/delete') return handleAccountDelete(request, env, origin);
+    // Vision: read a photo or screenshot the user sends. Gemini handles images on the free tier.
+    if (reqUrl.pathname === '/v1/vision' && request.method === 'POST') {
+      const b = await request.json().catch(() => ({}));
+      let img = String(b.image || '');
+      let mime = String(b.mime || 'image/jpeg');
+      const dm = img.match(/^data:([^;]+);base64,([\s\S]*)$/);
+      if (dm) { mime = dm[1]; img = dm[2]; }
+      if (img.length < 100) return jsonError(400, 'image is required', origin, 'invalid_request_error');
+      if (img.length > 6000000) return jsonError(400, 'الصورة كبيرة أوي، جرّب صورة أصغر من ٤ ميجا', origin, 'invalid_request_error');
+      if (!env.GEMINI_API_KEY) return jsonError(503, 'قراءة الصور مش متاحة دلوقتي', origin, 'api_error');
+      const ask = String(b.prompt || '').trim() || 'وصف اللي في الصورة بالتفصيل.';
+      const sys = 'أنت مساعد بيقرا الصور. ردّ بالعامية المصرية، قول اللي شايفه بالظبط، ولو حاجة مش واضحة قول إنها مش واضحة ومتألفش.';
+      const call = async (model) => {
+        const r = await fetch('https://generativelanguage.googleapis.com/v1beta/openai/chat/completions', {
+          method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + env.GEMINI_API_KEY },
+          body: JSON.stringify({ model, messages: [{ role: 'system', content: sys }, { role: 'user', content: [{ type: 'text', text: ask }, { type: 'image_url', image_url: { url: 'data:' + mime + ';base64,' + img } }] }], max_tokens: 900 }),
+        });
+        if (!r.ok) return { err: r.status, body: (await r.text()).slice(0, 200) };
+        const j = await r.json().catch(() => ({}));
+        const t = j && j.choices && j.choices[0] && j.choices[0].message && j.choices[0].message.content;
+        return t ? { text: String(t), model } : { err: 'empty', body: '' };
+      };
+      let out = await call('gemini-3.5-flash-lite');
+      if (!out.text) out = await call('gemini-3.1-flash-lite');
+      if (!out.text) return jsonError(503, 'مقدرتش أقرا الصورة دلوقتي — جرّب تاني بعد شوية', origin, 'api_error');
+      return jsonOk({ text: stripMetaLines(stripForeign(out.text)).trim(), model: out.model }, origin);
+    }
     if (reqUrl.pathname === '/v1/images') {
       const ipi = request.headers.get('CF-Connecting-IP') || 'unknown';
       const nowi = Date.now();
