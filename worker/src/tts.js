@@ -156,7 +156,7 @@ function hexUpper(buf) {
   return Array.from(buf).map((b) => b.toString(16).padStart(2, '0')).join('').toUpperCase();
 }
 
-export async function edgeGec() {
+async function edgeGec() {
   let ticks = Math.floor(Date.now() / 1000) + WIN_EPOCH;
   ticks -= ticks % 300;
   ticks *= 1e7;
@@ -350,7 +350,7 @@ export async function synthSpeech(env, text, lang) {
   try {
     const bytes = await edgeTts(text, voice);
     if (bytes && bytes.length > 200) return { bytes, mime: 'audio/mpeg', engine: 'edge:' + voice };
-  } catch (e) { console.log('edge tts failed:', e && e.message); }
+  } catch (e) { /* fall through to Gemini TTS */ }
   // 2) Gemini TTS on the free API key
   if (env.GEMINI_API_KEY) {
     const gv = lang === 'ar' ? 'Kore' : 'Puck';
