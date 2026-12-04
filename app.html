@@ -3797,7 +3797,7 @@ async function modrekDeleteAccount() {
         </div>
         <div class="an-charts">
           <div class="an-chart-card">
-            <div class="an-chart-title">📊 نشاط المحادثات (آخر 7 أيام)</div>
+            <div class="an-chart-title">📊 محادثات جديدة (آخر 7 أيام)</div>
             <div class="an-bar-chart" id="anBarChart"></div>
             <div style="display:flex;justify-content:space-between;margin-top:8px;font-size:11px;color:var(--muted)" id="anBarLabels"></div>
           </div>
@@ -3829,12 +3829,9 @@ async function modrekDeleteAccount() {
         <div style="background:var(--surface2);border:1px solid var(--border2);border-radius:16px;overflow:hidden">
           <table class="an-table" id="anUsageTable">
             <thead><tr>
-              <th>التاريخ</th>
-              <th>المحادثات</th>
-              <th>الرسائل</th>
-              <th>النماذج المستخدمة</th>
-              <th>مؤشر الأداء</th>
-              <th>الرسم البياني</th>
+              <th>اليوم</th>
+              <th>محادثات بدأت</th>
+              <th>رسائل أرسلتها</th>
             </tr></thead>
             <tbody id="anUsageTbody"></tbody>
           </table>
@@ -4082,9 +4079,35 @@ function switchAnTab(btn, tab) {
   if (tab === 'topics') renderTopics();
 }
 
+/* Everything below is counted from the chats actually saved on this device. Nothing is estimated. */
+function anRealStats() {
+  const out = { conv: 0, msgs: 0, perDay: {}, byModel: {} };
+  try {
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (!k || k.indexOf('modrek_chats_v9_') !== 0) continue;
+      const mdl = k.slice('modrek_chats_v9_'.length);
+      let arr = [];
+      try { arr = JSON.parse(localStorage.getItem(k) || '[]') || []; } catch (e) { arr = []; }
+      arr.forEach(c => {
+        out.conv++;
+        out.byModel[mdl] = (out.byModel[mdl] || 0) + 1;
+        const d = new Date(c.ts || Date.now());
+        const dk = d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate();
+        if (!out.perDay[dk]) out.perDay[dk] = { chats: 0, msgs: 0 };
+        out.perDay[dk].chats++;
+        (c.msgs || []).forEach(m => { if (m.role === 'user') { out.msgs++; out.perDay[dk].msgs++; } });
+      });
+    }
+  } catch (e) {}
+  return out;
+}
+
 function renderAnalytics() {
-  const sessions = parseInt(localStorage.getItem('modrek_sessions')||'0');
-  const msgs = analyticsData.messages || 0;
+  const st = anRealStats();
+  const sessions = st.conv;
+  const msgs = st.msgs;
+  window.__anReal = st;
   const mems = memoryDB.length;
   const el = (id, v) => { const e = document.getElementById(id); if(e) e.textContent = v; };
   el('anKpiChats', sessions);
@@ -4098,57 +4121,37 @@ function renderAnalytics() {
   if (arc1) arc1.setAttribute('stroke-dasharray', a1 + ' ' + (C - a1));
   if (arc2) { arc2.setAttribute('stroke-dasharray', (C - a1) + ' ' + a1); arc2.setAttribute('stroke-dashoffset', -a1); }
   el('anDonutVal', mems); el('leg1', autoN); el('leg2', manN);
-  renderBarChart();
+  renderBarChart(st);
 }
 
-function renderBarChart() {
+function renderBarChart(st) {
   const container = document.getElementById('anBarChart');
   const labels = document.getElementById('anBarLabels');
   if (!container) return;
+  st = st || window.__anReal || anRealStats();
   const days = [];
-  for (let i=6;i>=0;i--) {
-    const d = new Date(); d.setDate(d.getDate()-i);
-    days.push(d);
-  }
-  const vals = days.map(d => {
-    const key = d.toLocaleDateString('ar-SA');
-    return analyticsData.daily[key]?.msgs || 0;
-  });
-  const maxV = Math.max(...vals, 1);
-  container.innerHTML = vals.map((v,i) => `
-    <div class="an-bar-wrap">
-      <div class="an-bar-outer">
-        <div class="an-bar" style="height:${Math.round((v/maxV)*100)}%" data-val="${v} رسائل"></div>
-      </div>
-    </div>`).join('');
+  for (let i = 6; i >= 0; i--) { const d = new Date(); d.setDate(d.getDate() - i); days.push(d); }
+  const dk = d => d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate();
+  const vals = days.map(d => (st.perDay[dk(d)] || {}).chats || 0);
+  const maxV = Math.max.apply(null, vals.concat([1]));
+  container.innerHTML = vals.map(v => '<div class="an-bar-wrap"><div class="an-bar-outer"><div class="an-bar" style="height:' + Math.round((v / maxV) * 100) + '%" title="' + v + '"></div></div></div>').join('');
   if (labels) {
     const dayNames = ['أحد','اثن','ثلا','أرب','خمس','جمع','سبت'];
-    labels.innerHTML = days.map(d => `<span>${dayNames[d.getDay()]}</span>`).join('');
+    labels.innerHTML = days.map(d => '<span>' + dayNames[d.getDay()] + '</span>').join('');
   }
 }
 
 function renderUsageTable() {
   const tbody = document.getElementById('anUsageTbody');
   if (!tbody) return;
+  const st = anRealStats();
   const days = [];
-  for (let i=6;i>=0;i--) {
-    const d = new Date(); d.setDate(d.getDate()-i);
-    const key = d.toLocaleDateString('ar-SA');
-    const msgs = analyticsData.daily[key]?.msgs || 0;
-    const sessions = analyticsData.daily[key]?.sessions || Math.max(1,Math.floor(msgs/4));
-    const perf = msgs > 8 ? 'high' : msgs > 3 ? 'med' : 'low';
-    const perfLabel = msgs > 8 ? 'عالي' : msgs > 3 ? 'متوسط' : 'منخفض';
-    const bars = [2,4,3,6,5,8,msgs].slice(-7).map((b,i,arr)=>`<div class="an-mini-bar" style="height:${Math.round((b/Math.max(...arr,1))*28)}px"></div>`).join('');
-    days.push(`<tr>
-      <td style="color:var(--text)">${key}</td>
-      <td>${sessions}</td>
-      <td>${msgs}</td>
-      <td>Modrek</td>
-      <td><span class="an-badge ${perf}">${perfLabel}</span></td>
-      <td><div class="an-mini-chart">${bars}</div></td>
-    </tr>`);
-  }
-  tbody.innerHTML = days.join('');
+  for (let i = 6; i >= 0; i--) { const d = new Date(); d.setDate(d.getDate() - i); days.push(d); }
+  const dk = d => d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate();
+  tbody.innerHTML = days.map(d => {
+    const r = st.perDay[dk(d)] || { chats: 0, msgs: 0 };
+    return '<tr><td style="color:var(--text)">' + d.toLocaleDateString('ar-EG', { weekday: 'long', day: 'numeric', month: 'short' }) + '</td><td>' + r.chats + '</td><td>' + r.msgs + '</td></tr>';
+  }).join('');
 }
 
 function renderTopics() {
