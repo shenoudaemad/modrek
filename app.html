@@ -7,6 +7,23 @@
 <script src="https://accounts.google.com/gsi/client" async defer></script>
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>Modrek — ذكاء بلا حدود</title>
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/favicon.ico" sizes="48x48">
+<link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32.png">
+<link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Modrek">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="apple-touch-startup-image" href="/icons/splash-1290x2796.png" media="(device-width:430px) and (device-height:932px) and (-webkit-device-pixel-ratio:3) and (orientation:portrait)">
+<link rel="apple-touch-startup-image" href="/icons/splash-1179x2556.png" media="(device-width:393px) and (device-height:852px) and (-webkit-device-pixel-ratio:3) and (orientation:portrait)">
+<link rel="apple-touch-startup-image" href="/icons/splash-1170x2532.png" media="(device-width:390px) and (device-height:844px) and (-webkit-device-pixel-ratio:3) and (orientation:portrait)">
+<link rel="apple-touch-startup-image" href="/icons/splash-1125x2436.png" media="(device-width:375px) and (device-height:812px) and (-webkit-device-pixel-ratio:3) and (orientation:portrait)">
+<link rel="apple-touch-startup-image" href="/icons/splash-828x1792.png" media="(device-width:414px) and (device-height:896px) and (-webkit-device-pixel-ratio:2) and (orientation:portrait)">
+<link rel="apple-touch-startup-image" href="/icons/splash-750x1334.png" media="(device-width:375px) and (device-height:667px) and (-webkit-device-pixel-ratio:2) and (orientation:portrait)">
+<meta name="theme-color" content="#07070c">
+
 <meta name="description" content="مدرك: مساعد ذكاء اصطناعي عربي مجاني للدردشة وكتابة الأكواد وتوليد الصور والإجابة عن أسئلتك بدون حدود.">
 <link rel="canonical" href="https://modrek.pages.dev/">
 <meta name="robots" content="index, follow">
@@ -2500,7 +2517,7 @@ a.mz-chip:hover{filter:brightness(1.25)}
 
     <!-- Brand -->
     <div class="login-brand">
-      <div class="login-logo">م</div>
+      <img src="/icons/icon-192.png" alt="Modrek" width="88" height="88" style="display:block;margin:0 auto 14px;border-radius:22px;box-shadow:0 0 40px rgba(255,192,120,.25)">
       <div class="login-brand-name">مُدرِك</div>
       <div class="login-tagline">ذكاء اصطناعي متكامل بلا حدود</div>
     </div>
@@ -5187,6 +5204,7 @@ function clearCtxSelection() {
 })();
 </script>
 
+<script src="/pwa.js" defer></script>
 </body>
 
 <!-- AI Edit Box -->
