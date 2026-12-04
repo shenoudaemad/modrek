@@ -482,3 +482,47 @@ export async function listActionLog(env, uid, limit) {
 }
 
 export { listProviders };
+
+// ── agent loop: one place that decides how a task chain runs, so it can be tested without a live account ──
+// deps: { llm(msgs) -> text, exec(tool, args) -> {result} | {pending} | {error}, cat: [{name, params, desc}] }
+export async function agentLoop({ llm, exec, cat, msgs, maxSteps = 6 }) {
+  const work = msgs.map((m) => ({ ...m }));
+  const cards = [];
+  const trace = [];
+  const seen = new Map();
+  for (let step = 0; step < maxSteps; step++) {
+    const out = String(await llm(work) || '').replace(/<think[\s\S]*?(<\/think>|$)/g, '').trim();
+    const m = out.match(/\{[\s\S]*"tool"[\s\S]*\}/);
+    let call = null;
+    if (m) { try { const j = JSON.parse(m[0]); if (j && typeof j.tool === 'string') call = j; } catch (e) {} }
+    if (!call || !cat.find((t) => t.name === call.tool)) {
+      trace.push({ step, done: true });
+      return { text: (cards.length ? out.replace(/(?:^|\n)[ \t]*<<[^\n]*$/, '') : out) + cards.map((c) => `\n\n[[modrek-confirm:${c.id}|${c.summary.replace(/\|/g, '/').replace(/\]\]/g, '')}]]`).join(''), cards, steps: step + 1, trace };
+    }
+    const sig = call.tool + ':' + JSON.stringify(call.args || {});
+    if (seen.get(sig)) {
+      trace.push({ step, repeated: sig });
+      return { text: 'وقفت لأني كنت هكرر نفس الخطوة (' + call.tool + ') من غير فايدة. تحب أجرّب طريقة تانية؟' + cards.map((c) => `\n\n[[modrek-confirm:${c.id}|${c.summary}]]`).join(''), cards, steps: step + 1, stopped: 'repeat', trace };
+    }
+    seen.set(sig, true);
+    const r = await exec(call.tool, call.args || {});
+    trace.push({ step, tool: call.tool, pending: !!r.pending, error: r.error || '' });
+    work.push({ role: 'assistant', content: JSON.stringify(call) });
+    if (r.pending) {
+      cards.push(r.pending);
+      work.push({ role: 'user', content: '[نتيجة الأداة] تم تجهيز الإجراء وهو ينتظر تأكيد المستخدم. أخبره بذلك باختصار ولا تستدعِ أداة أخرى.' });
+    } else if (r.error) {
+      const errs = (seen.get('err:' + call.tool) || 0) + 1;
+      seen.set('err:' + call.tool, errs);
+      work.push({ role: 'user', content: '[خطأ في الأداة] ' + String(r.error).slice(0, 400) + '\n[تعليمات] قول للمستخدم بصراحة إن الخطوة دي مقدرتش تتنفذ وليه، واقترح بديل. ممنوع تدّعي إنها نجحت.' });
+      if (errs >= 2) {
+        trace.push({ step, stopped: 'errors' });
+        return { text: 'الخطوة (' + call.tool + ') فشلت مرتين: ' + String(r.error).slice(0, 200), cards, steps: step + 1, stopped: 'errors', trace };
+      }
+    } else {
+      work.push({ role: 'user', content: '[نتيجة الأداة] ' + JSON.stringify(r.result !== undefined ? r.result : r).slice(0, 3500) + '\n[تعليمات الرد] أجب بالعامية المصرية في جملتين أو ثلاث، واعتمد فقط على الأرقام والمعلومات الموجودة في نتيجة الأداة أعلاه. ممنوع إضافة أي معلومة من عندك أو مدح أو توصيفات عامة. لو النتيجة فيها ملخص فانقل أهم ما فيه.' });
+    }
+  }
+  trace.push({ step: maxSteps, stopped: 'maxSteps' });
+  return { text: 'ما قدرتش أكمل الطلب في ' + maxSteps + ' خطوات. جرّب تقسّمه.' + cards.map((c) => `\n\n[[modrek-confirm:${c.id}|${c.summary}]]`).join(''), cards, steps: maxSteps, stopped: 'maxSteps', trace };
+}

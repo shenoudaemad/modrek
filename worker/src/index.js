@@ -4,7 +4,7 @@ import { handleBench } from './bench.js';
 import { groundedNotes, SEARCH_RE } from './search.js';
 import { PERSONA, LIGHT_PERSONA } from './persona.js';
 import { sharedCooldowns, markCool, isCool, describe as describeProviders } from './router.js';
-import { toolCatalog, execTool, handleActionDecision, runPendingAction, listActionLog } from './agent.js';
+import { toolCatalog, execTool, handleActionDecision, runPendingAction, listActionLog, agentLoop } from './agent.js';
 import { verifyBot, issueLinkCode, claimLinkCode, userIdForChat, unlinkChat } from './bot.js';
 import { handleAdmin, ensureAdminSchema, bumpUsage, isAdminEmail, getFlags } from './admin.js';
 import { fireDue, takeDueForUser, takeDueForBot, markBotDelivered, listReminders, deleteReminder, cairoLocalNow } from './reminders.js';
@@ -1470,23 +1470,12 @@ async function runAgent(env, uid, msgs, cat, channel) {
   const work = msgs.map((m) => ({ ...m }));
   const sys = work.find((m) => m.role === 'system');
   if (sys) sys.content += agentSystem(cat); else work.unshift({ role: 'system', content: agentSystem(cat) });
-  const cards = [];
-  for (let step = 0; step < 3; step++) {
-    const out = (await llmOnce(env, work, 1400)).replace(/<think>[\s\S]*?(<\/think>|$)/g, '').trim();
-    const call = parseToolCall(out);
-    if (!call || !cat.find((t) => t.name === call.tool)) {
-      return (cards.length ? out.replace(/(?:^|\n)[ \t]*<<[^\n]*$/, '') : out) + cards.map((c) => `\n\n[[modrek-confirm:${c.id}|${c.summary.replace(/\|/g, '/').replace(/\]\]/g, '')}]]`).join('');
-    }
-    const r = await execTool(env, uid, call.tool, call.args, channel || 'site');
-    work.push({ role: 'assistant', content: JSON.stringify(call) });
-    if (r.pending) {
-      cards.push(r.pending);
-      work.push({ role: 'user', content: '[نتيجة الأداة] تم تجهيز الإجراء وهو ينتظر تأكيد المستخدم. أخبره بذلك باختصار ولا تستدعِ أداة أخرى.' });
-    } else {
-      work.push({ role: 'user', content: '[نتيجة الأداة] ' + JSON.stringify(r).slice(0, 3500) + '\n[تعليمات الرد] أجب بالعامية المصرية في جملتين أو ثلاث، واعتمد فقط على الأرقام والمعلومات الموجودة في نتيجة الأداة أعلاه. ممنوع إضافة أي معلومة من عندك أو مديح أو توصيفات عامة. لو النتيجة فيها ملخص فانقل أهم ما فيه.' });
-    }
-  }
-  return 'ما قدرتش أكمل الطلب في خطوات قليلة. جرّب تقسّمه.' + cards.map((c) => `\n\n[[modrek-confirm:${c.id}|${c.summary}]]`).join('');
+  const r = await agentLoop({
+    llm: (w) => llmOnce(env, w, 1400),
+    exec: (tool, args) => execTool(env, uid, tool, args, channel || 'site'),
+    cat, msgs: work, maxSteps: 6,
+  });
+  return r.text;
 }
 // ── chat-bot bridge (Telegram): signed calls only, identity resolved from the link table ──
 async function handleBotRoute(request, env, origin, path) {
@@ -1635,6 +1624,27 @@ export default {
     if (reqUrl.pathname === '/v1/bench' && request.method === 'POST') return handleBench(request, env, anyChat);
     // Ops: clear every provider cooldown after a burst, so the pool is not benched on stale health data.
     // Ops: run text through the real streaming path (liveSSE) and return what a user would see.
+    if (reqUrl.pathname === '/v1/ops/agentloop' && request.method === 'POST') {
+      if (!env.OPS_KEY || request.headers.get('x-ops-key') !== env.OPS_KEY) return new Response('forbidden', { status: 403 });
+      const b = await request.json().catch(() => ({}));
+      const script = Array.isArray(b.script) ? b.script : [];
+      const results = b.results || {};
+      let i = 0;
+      const cat = (b.cat || ['probe_tool']).map((n2) => ({ name: n2, params: { q: 'x' }, desc: 'probe' }));
+      const r = await agentLoop({
+        cat,
+        msgs: [{ role: 'system', content: 'probe' }, { role: 'user', content: String(b.q || 'probe') }],
+        maxSteps: Number(b.maxSteps) || 6,
+        llm: async () => String(script[Math.min(i++, script.length - 1)] || 'تمام'),
+        exec: async (tool, args) => {
+          const k = tool + ':' + JSON.stringify(args);
+          if (results[k] !== undefined) return results[k];
+          if (results[tool] !== undefined) return results[tool];
+          return { result: { ok: true, tool, args } };
+        },
+      });
+      return Response.json({ text: r.text, steps: r.steps, stopped: r.stopped || '', trace: r.trace });
+    }
     if (reqUrl.pathname === '/v1/ops/streamtest' && request.method === 'POST') {
       if (!env.OPS_KEY || request.headers.get('x-ops-key') !== env.OPS_KEY) return new Response('forbidden', { status: 403 });
       const b = await request.json().catch(() => ({}));
