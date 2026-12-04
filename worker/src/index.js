@@ -1772,6 +1772,43 @@ export default {
       if (!out.text) return jsonError(503, 'مقدرتش أقرا الصورة دلوقتي — جرّب تاني بعد شوية', origin, 'api_error');
       return jsonOk({ text: stripMetaLines(stripForeign(out.text)).trim(), model: out.model }, origin);
     }
+    // Documents: read a PDF or text file the user sends. Gemini reads PDFs natively on the free tier.
+    if (reqUrl.pathname === '/v1/doc' && request.method === 'POST') {
+      const b = await request.json().catch(() => ({}));
+      let data = String(b.file || b.image || '');
+      let mime = String(b.mime || 'application/pdf');
+      const dm = data.match(/^data:([^;]+);base64,([\s\S]*)$/);
+      if (dm) { mime = dm[1]; data = dm[2]; }
+      if (data.length < 20) return jsonError(400, 'file is required', origin, 'invalid_request_error');
+      if (data.length > 12000000) return jsonError(400, 'الملف كبير أوي — أقصى حجم ٨ ميجا', origin, 'invalid_request_error');
+      if (!env.GEMINI_API_KEY) return jsonError(503, 'قراءة الملفات مش متاحة دلوقتي', origin, 'api_error');
+      const ask = String(b.prompt || '').trim() || 'لخص الملف ده في نقاط قصيرة.';
+      const sys = 'أنت مساعد بيقرا مستندات. ردّ بالعامية المصرية. انقل الأرقام والتواريخ زي ما هي بالظبط من المستند، ولو حاجة مش موجودة فيه قول إنها مش موجودة ومتألفش.';
+      const parts = [];
+      if (/^text\//.test(mime)) {
+        let txt = '';
+        try { txt = decodeURIComponent(escape(atob(data))); } catch (e) { txt = atob(data); }
+        parts.push({ text: 'المستند:\n' + txt.slice(0, 60000) + '\n\nالسؤال: ' + ask });
+      } else {
+        parts.push({ inline_data: { mime_type: mime, data } });
+        parts.push({ text: ask });
+      }
+      const callDoc = async (model) => {
+        const r = await fetch('https://generativelanguage.googleapis.com/v1beta/models/' + model + ':generateContent', {
+          method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': env.GEMINI_API_KEY },
+          body: JSON.stringify({ systemInstruction: { parts: [{ text: sys }] }, contents: [{ role: 'user', parts }], generationConfig: { maxOutputTokens: 1200 } }),
+        });
+        if (!r.ok) return { err: r.status, body: (await r.text()).slice(0, 200) };
+        const j = await r.json().catch(() => ({}));
+        const c = j && j.candidates && j.candidates[0] && j.candidates[0].content && j.candidates[0].content.parts;
+        const t = Array.isArray(c) ? c.map((x) => x.text || '').join('').trim() : '';
+        return t ? { text: t, model } : { err: 'empty', body: '' };
+      };
+      let out = await callDoc('gemini-3.5-flash-lite');
+      if (!out.text) out = await callDoc('gemini-3.1-flash-lite');
+      if (!out.text) return jsonError(503, 'مقدرتش أقرا الملف دلوقتي — جرّب تاني بعد شوية', origin, 'api_error');
+      return jsonOk({ text: stripMetaLines(stripForeign(out.text)).trim(), model: out.model }, origin);
+    }
     if (reqUrl.pathname === '/v1/images') {
       const ipi = request.headers.get('CF-Connecting-IP') || 'unknown';
       const nowi = Date.now();
