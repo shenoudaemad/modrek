@@ -11,7 +11,6 @@ import { sharedCooldowns, markCool, isCool, describe as describeProviders } from
 import { toolCatalog, execTool, handleActionDecision, runPendingAction, listActionLog, agentLoop } from './agent.js';
 import { verifyBot, issueLinkCode, claimLinkCode, userIdForChat, unlinkChat } from './bot.js';
 import { handleAdmin, ensureAdminSchema, bumpUsage, isAdminEmail, getFlags } from './admin.js';
-import { handleActionDecision, runPendingAction } from './agent.js';
 import { fireDue, takeDueForUser, takeDueForBot, markBotDelivered, listReminders, deleteReminder, cairoLocalNow } from './reminders.js';
 // modrek-ai: Modrek AI server. Chat and image generation, no API keys needed.
 

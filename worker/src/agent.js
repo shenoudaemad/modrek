@@ -363,7 +363,9 @@ export const TOOLS = {
   },
 };
 
-Object.assign(TOOLS, EXTRA_TOOLS, MORE_TOOLS);
+const SUPPORTED_TOOL_PROVIDERS = new Set(['google', 'github', 'public']);
+const keepSupported = (o) => Object.fromEntries(Object.entries(o).filter(([, t]) => SUPPORTED_TOOL_PROVIDERS.has(t.provider)));
+Object.assign(TOOLS, keepSupported(EXTRA_TOOLS), keepSupported(MORE_TOOLS));
 
 async function gj(url, t) {
   const r = await fetch(url, { headers: { Authorization: 'Bearer ' + t }, signal: AbortSignal.timeout(10000) });

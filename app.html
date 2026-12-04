@@ -7009,7 +7009,7 @@ if(tip){var t=document.createElement('span');t.className='mz-tip';t.textContent=
 },true);
 /* live status while thinking */
 var SETS={mail:['بفتح بريدك…','بقرا آخر الرسائل…','بجهّز الرد…'],cal:['بفتح تقويمك…','بشوف المواعيد…','بظبّط الجدول…'],git:['بفتح GitHub…','بقرا المستودع…','بجمّع النتيجة…'],file:['بدوّر في ملفاتك…','بفتح الملف…','بلخّص المحتوى…'],gen:['بفكّر في طلبك…','بجمّع الأفكار…','بصيغ الرد…']};
-function pick(t){t=t||'';if(/(ايميل|إيميل|بريد|gmail|رسائل|رسالة|mail)/i.test(t))return SETS.mail;if(/(تقويم|موعد|اجتماع|calendar)/i.test(t))return SETS.cal;if(/(github|جيت|repo|مستودع)/i.test(t))return SETS.git;if(/(ملف|drive|درايف|دروب|notion|نوتيون)/i.test(t))return SETS.file;return SETS.gen}
+function pick(t){t=t||'';if(/(ايميل|إيميل|بريد|gmail|رسائل|رسالة|mail)/i.test(t))return SETS.mail;if(/(تقويم|موعد|اجتماع|calendar)/i.test(t))return SETS.cal;if(/(github|جيت|repo|مستودع)/i.test(t))return SETS.git;if(/(ملف|drive|درايف)/i.test(t))return SETS.file;return SETS.gen}
 var idx=0,last='';
 setInterval(function(){
 if(!max())return;
