@@ -103,6 +103,7 @@ export async function markCool(env, key, seconds) {
 }
 
 export function isCool(env, key) {
+  if (simDown(env, String(key || '').split(':')[0])) return true;
   const map = env && env.__cool;
   return !!(map && Number(map[key]) > Date.now());
 }
@@ -116,4 +117,53 @@ export function describe(env) {
       models: p.models.map((m) => ({ id: m.id, tier: m.tier, cooling: Number(cool[p.id + ':' + m.id]) > Date.now() })),
     })),
   };
+}
+
+
+// ── provider buckets: one key is one quota pool ───────────────────────────────
+// A free key runs out as a whole, not model by model. When a provider answers 429 the
+// whole bucket goes down together and the chain moves to the next key, so a spent pool
+// costs one failed call instead of one per model.
+const USAGE = new Map(); // pid -> { req, ok, r429, last, coolUntil, why }
+export function bucketList(env) { return PROVIDERS.filter((p) => !!env[p.keyEnv]).map((p) => p.id) }
+export function simDown(env, pid) { return String(env.SIM_DOWN || '').split(',').map((x) => x.trim()).filter(Boolean).indexOf(pid) > -1 }
+export function noteCall(env, pid, status) {
+  const u = USAGE.get(pid) || { req: 0, ok: 0, r429: 0, last: 0 };
+  u.req++; u.last = Date.now();
+  if (status === 429) u.r429++; else if (!status || status < 400) u.ok++;
+  USAGE.set(pid, u);
+}
+export async function bucketDown(env, pid, seconds, why) {
+  const p = PROVIDERS.find((x) => x.id === pid);
+  if (!p) return;
+  const until = Date.now() + Math.max(30, Number(seconds) || 60) * 1000;
+  for (const m of p.models) { const k = pid + ':' + m.id; if (env.__cool) env.__cool[k] = until; coolCacheMap[k] = until; }
+  coolCacheAt = Date.now();
+  const u = USAGE.get(pid) || { req: 0, ok: 0, r429: 0, last: 0 };
+  u.coolUntil = until; u.why = why || 'rate'; USAGE.set(pid, u);
+  try {
+    if (!env.NEWS) return;
+    if (Date.now() - lastPersistAt < 30000) return; // free KV: a burst of 429s must not burn the write budget
+    lastPersistAt = Date.now();
+    const map = await sharedCooldowns(env);
+    for (const m of p.models) map[pid + ':' + m.id] = until;
+    await env.NEWS.put(COOL_KEY, JSON.stringify(map), { expirationTtl: 7200 });
+  } catch (e) { /* never block a reply on bookkeeping */ }
+}
+export function bucketsDown(env) {
+  const now = Date.now();
+  return bucketList(env).filter((pid) => {
+    if (simDown(env, pid)) return true;
+    const p = PROVIDERS.find((x) => x.id === pid);
+    return p.models.every((m) => Number(((env && env.__cool) || {})[pid + ':' + m.id]) > now || Number(coolCacheMap[pid + ':' + m.id]) > now);
+  });
+}
+export function allBucketsCool(env) { const l = bucketList(env); return l.length > 0 && bucketsDown(env).length === l.length }
+export function bucketReport(env) {
+  const now = Date.now();
+  return bucketList(env).map((pid) => {
+    const u = USAGE.get(pid) || {};
+    const p = PROVIDERS.find((x) => x.id === pid);
+    return { id: pid, models: p.models.length, req: u.req || 0, ok: u.ok || 0, r429: u.r429 || 0, last: u.last || 0, cooling_ms: Math.max(0, (u.coolUntil || 0) - now), why: u.why || '', simulated: simDown(env, pid), down: bucketsDown(env).indexOf(pid) > -1 };
+  });
 }

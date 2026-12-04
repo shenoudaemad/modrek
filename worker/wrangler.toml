@@ -19,5 +19,6 @@ database_name = "modrek-db"
 database_id = "68db9133-cbd7-4fca-808c-d90dcb9f391f"
 
 [vars]
+SIM_DOWN = ""
 GOOGLE_CLIENT_ID = "897527312401-atn2281rhbgjhmvnurduo8ps921s3ir8.apps.googleusercontent.com"
 ADMIN_EMAILS = "shenoudaemadofficialpage@gmail.com"

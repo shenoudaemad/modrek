@@ -7,7 +7,7 @@ import { deepResearch, DEEP_RE } from './research.js';
 // Chips render only when the words ask for sources or references. Research mode and comparison do not.
 const ASKED_SRC_RE = /(مصادر|مصدر|مراجع|المراجع|روابط|لينكات|\bsources?\b|\breferences?\b)/i;
 import { PERSONA, LIGHT_PERSONA } from './persona.js';
-import { sharedCooldowns, markCool, isCool, describe as describeProviders } from './router.js';
+import { sharedCooldowns, markCool, isCool, describe as describeProviders, bucketDown, noteCall, allBucketsCool, bucketReport, simDown } from './router.js';
 import { toolCatalog, execTool, handleActionDecision, runPendingAction, listActionLog, agentLoop, blockedByScope, SCOPE_MSG, REAUTH_MSG, reauthProviders } from './agent.js';
 import { verifyBot, issueLinkCode, claimLinkCode, userIdForChat, unlinkChat } from './bot.js';
 import { handleAdmin, ensureAdminSchema, bumpUsage, isAdminEmail, getFlags } from './admin.js';
@@ -210,12 +210,14 @@ async function geminiOnce(env, model, msgs, maxTokens, stream, ac, ms, strong, p
       // A burst of 429s must not bench the whole provider for an hour: free-tier quota comes back in about a minute.
       geminiCool.set(model, Date.now() + (h.n >= 2 ? 5 : 1) * 60000);
       markCool(env, 'gemini:' + model, h.n >= 2 ? 900 : 120);
+      bucketDown(env, 'gemini', h.n >= 2 ? 900 : 120, '429').catch(() => {});
     }
     if (!r.ok) throw new Error('http ' + r.status);
     if (stream) { if (peek) { const t2 = setTimeout(() => ac.abort(), 5000); try { return await peekVisible(r.body, ac); } finally { clearTimeout(t2); } } return r.body; }
     const j = await r.json();
     const t = j && j.choices && j.choices[0] && j.choices[0].message && j.choices[0].message.content;
     if (!t) throw new Error('empty');
+    noteCall(env, 'gemini', 200);
     return { response: t, usage: j.usage };
   } catch (e) { clearTimeout(timer); throw e; }
 }
@@ -236,12 +238,13 @@ async function groqChat(env, msgs, maxTokens, stream, hard) {
         body: JSON.stringify({ model, messages: msgs, max_tokens: Math.max(maxTokens, hard ? 4000 : 1500), stream: !!stream, ...(oss ? { reasoning_effort: hard ? 'medium' : 'low' } : { reasoning_effort: 'none' }) }),
       });
       clearTimeout(timer);
-      if (r.status === 429 || r.status === 413) { groqCool.set(model, Date.now() + 60000); markCool(env, 'groq:' + model, 120); continue; }
+      if (r.status === 429 || r.status === 413) { groqCool.set(model, Date.now() + 60000); markCool(env, 'groq:' + model, 120); bucketDown(env, 'groq', 120, '429').catch(() => {}); continue; }
       if (!r.ok) continue;
       if (stream) { lastGem = { model, ms: Date.now() - t0 }; return r.body; }
       const j = await r.json();
       const t = j && j.choices && j.choices[0] && j.choices[0].message && j.choices[0].message.content;
       if (!t) continue;
+      noteCall(env, 'openrouter', 200);
       lastGem = { model, ms: Date.now() - t0 };
       return { response: t, usage: j.usage };
     } catch {}
@@ -264,7 +267,7 @@ async function orChat(env, msgs, maxTokens, stream, hard) {
         body: JSON.stringify({ model, messages: msgs, max_tokens: Math.max(maxTokens, hard ? 4000 : 1500), stream: !!stream }),
       });
       clearTimeout(timer);
-      if (r.status === 429 || r.status === 402 || r.status === 413) { orCool.set(model, Date.now() + 60000); markCool(env, 'openrouter:' + model, 120); continue; }
+      if (r.status === 429 || r.status === 402 || r.status === 413) { orCool.set(model, Date.now() + 60000); markCool(env, 'openrouter:' + model, 120); bucketDown(env, 'openrouter', 120, '429').catch(() => {}); continue; }
       if (!r.ok) continue;
       if (stream) { lastGem = { model, ms: Date.now() - t0 }; return r.body; }
       const j = await r.json();
@@ -305,7 +308,7 @@ async function fastLane(env, msgs, maxTokens, hard) {
   })();
   lastLane = ''; lastCfErr = '';
   const tasks = [pick(() => anyChat(env, msgs, maxTokens, true, hard), 'engine')];
-  if (env.AI && Date.now() > cfExhaustedUntil) tasks.push(pick(() => env.AI.run(MODEL, { messages: trimContext(msgs, CF_CTX_CHARS), max_tokens: maxTokens, stream: true }), 'cf'));
+  if (env.AI && !simDown(env, 'cloudflare') && Date.now() > cfExhaustedUntil) tasks.push(pick(() => env.AI.run(MODEL, { messages: trimContext(msgs, CF_CTX_CHARS), max_tokens: maxTokens, stream: true }), 'cf'));
   return new Promise((res) => {
     let left = tasks.length, done = false;
     const timer = setTimeout(() => { if (!done) { done = true; res(null); } }, 6500);
@@ -1975,15 +1978,17 @@ export default {
     }
     if (env.GEMINI_API_KEY || env.GROQ_API_KEY || env.OPENROUTER_API_KEY) { try { const g0 = await anyChat(env, msgs, maxTokens, wantsStream, hard); if (g0) { result = g0; cleanStray = false; } } catch {} }
     if (!result) try {
-      if (env.GEMINI_API_KEY && (Date.now() < cfExhaustedUntil || (await env.NEWS.get('cf_exhausted').catch(() => null)))) throw new Error('quota exceeded (cached)');
+      if (env.GEMINI_API_KEY && (Date.now() < cfExhaustedUntil || (await env.NEWS.get('cf_exhausted').catch(() => null)))) { bucketDown(env, 'cloudflare', 3600, 'quota').catch(() => {}); throw new Error('quota exceeded (cached)'); }
+      if (simDown(env, 'cloudflare')) throw new Error('quota exceeded (simulated)');
       result = await env.AI.run(aiModel, { messages: trimContext(msgs, CF_CTX_CHARS), max_tokens: maxTokens, stream: wantsStream });
     } catch (e) {
       const m = (e && e.message) || 'unknown';
       if (/limit|quota|exceed|usage|allocation|neurons/i.test(m)) {
         const hrs = /neuron/i.test(m) ? 3600 : 60;
-        if (!/cached/.test(m)) { cfExhaustedUntil = Date.now() + hrs * 1000; ctx.waitUntil(env.NEWS.put('cf_exhausted', '1', { expirationTtl: hrs }).catch(() => {})); }
+        if (!/cached/.test(m)) { cfExhaustedUntil = Date.now() + hrs * 1000; bucketDown(env, 'cloudflare', hrs * 3600, 'quota').catch(() => {}); ctx.waitUntil(env.NEWS.put('cf_exhausted', '1', { expirationTtl: hrs }).catch(() => {})); }
         const g = await anyChat(env, msgs, maxTokens, wantsStream, hard);
         if (g) { result = g; cleanStray = false; }
+        else if (allBucketsCool(env)) return jsonError(429, 'الموديلات المجانية مشغولة دلوقتي، جرب بعد دقيقة', origin, 'rate_limit_error');
         else return jsonError(429, 'خلص الحد اليومي المجاني — بيتجدد الساعة 00:00 UTC (٢ الفجر بتوقيت القاهرة)', origin, 'daily_limit_error');
       } else return jsonError(500, 'Modrek AI error: ' + m, origin);
     }
@@ -2023,3 +2028,4 @@ export default {
     );
   },
 };
+
