@@ -4765,6 +4765,11 @@ function clearCtxSelection() {
     ul.textContent=files.map(function(f){return f.n}).join(' · ');
     wrap.appendChild(ul);
     if(summary){var p=document.createElement('div');p.style.cssText='font-size:13px;margin-bottom:10px';p.textContent=summary;wrap.appendChild(p)}
+    var main=files.filter(function(f){return /\.html?$/i.test(f.n)})[0];
+    if(main&&main.t.indexOf('</html>')<0){var wn=document.createElement('div');
+      wn.style.cssText='font-size:12px;color:#e0b36a;margin-bottom:8px';
+      wn.textContent='الملف ممكن يكون ناقص (الإجابة اتقطعت) — قولّي «كمّل» وأنا أكمله';
+      wrap.appendChild(wn)}
     var row=document.createElement('div'); row.style.cssText='display:flex;gap:8px;flex-wrap:wrap';
     function btn(label,fn){var b=document.createElement('button');b.textContent=label;
       b.style.cssText='padding:8px 14px;border-radius:10px;border:1px solid rgba(201,168,106,.5);background:transparent;color:#f0d9a0;font-family:inherit;cursor:pointer';
@@ -4786,11 +4791,28 @@ function clearCtxSelection() {
     }
     return out;
   }
+  var MEMO={}, CID=0;
+  function wire(b){
+    var btns=b.querySelectorAll('.mz-build-card button');
+    var acts=[function(){window.mzProjOpen&&window.mzProjOpen()},
+              function(){window.mzProjOpen&&window.mzProjOpen();setTimeout(function(){window.mzProjPreview&&window.mzProjPreview()},250)},
+              function(){window.mzProjZip&&window.mzProjZip()}];
+    for(var k=0;k<btns.length&&k<acts.length;k++) btns[k].onclick=acts[k];
+  }
   function sweep(){
     var bubbles=document.querySelectorAll('.msg-bubble-ai');
     for(var i=0;i<bubbles.length;i++){
       var b=bubbles[i];
-      if(b.dataset.mzBuilt) continue;
+      if(b.dataset.mzBuilt){
+        // the chat re-renders by cloning nodes, which keeps data-* attributes but drops
+        // JS properties, so the card is remembered in a page-level map keyed by data-mz-id
+        var mid=b.dataset.mzId, rec=mid&&MEMO[mid];
+        if(rec&&!b.querySelector('.mz-build-card')&&(b.innerText||'').indexOf('<<<FILE:')>=0){
+          var c2=card(rec.files,rec.short);
+          b.innerHTML=''; b.appendChild(c2); wire(b);
+        }
+        continue;
+      }
       // wait until the reply has stopped changing before touching its markup,
       // otherwise the streaming renderer paints over the card we just put there
       var txt=b.innerText||b.textContent||'';
@@ -4813,8 +4835,12 @@ function clearCtxSelection() {
       build(files,'');
       var clean=(fenced?txt.replace(/```[a-zA-Z0-9+\-]*\n[\s\S]*?```/g,''):txt.replace(/<<<FILE:[\s\S]*?<<<END>>>/g,'').replace(/<<<FILE:[\s\S]*$/,'')).replace(/\n{3,}/g,'\n\n').trim();
       var short=clean.split('\n').filter(Boolean).slice(0,3).join('\n');
+      var memo=card(files,short);
+      if(!b.dataset.mzId) b.dataset.mzId='c'+(++CID);
+      MEMO[b.dataset.mzId]={files:files,short:short};
       b.innerHTML='';
-      b.appendChild(card(files,short));
+      b.appendChild(memo);
+      wire(b);
       if(window.showToast) try{showToast('المشروع اتبنى في لوحة المشروع')}catch(e){}
     }
   }
