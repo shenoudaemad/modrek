@@ -4,11 +4,36 @@
 // the preview runs clean or the round budget is spent.
 (function () {
   var MSG = 'https://modrek-ai.shenoudaemadofficialpage.workers.dev/v1/messages';
-  var MAX_ROUNDS = 14;
+  var TOTAL_ROUNDS = 40, CHUNK = 14;
 
   function token() { try { return JSON.parse(localStorage.getItem('modrek_session') || '{}').token || '' } catch (e) { return '' } }
   function files() { try { return window.mzProjFiles ? window.mzProjFiles() : [] } catch (e) { return [] } }
   function memory() { try { return localStorage.getItem('modrek_project_memory') || '' } catch (e) { return '' } }
+  function memFile() {
+    try {
+      var f = files().filter(function (x) { return /^(CLAUDE|MODREK|AGENTS)\.md$/i.test(x.n) })[0];
+      return f ? f.t : '';
+    } catch (e) { return '' }
+  }
+  function memGet() { var f = memFile(); return (f || memory() || '').slice(0, 4000) }
+  function memSet(t) { try { localStorage.setItem('modrek_project_memory', String(t || '').slice(0, 4000)) } catch (e) {} }
+  // checkpoints: one snapshot before every mutating tool call
+  var cps = [];
+  function snap(label) {
+    try {
+      cps.push({ label: label, files: files().map(function (f) { return { n: f.n, t: f.t } }) });
+      if (cps.length > 40) cps.shift();
+      paintUndo();
+    } catch (e) {}
+  }
+  function undo() {
+    var c = cps.pop();
+    if (!c) { line('مفيش نقطة حفظ أقدم', '#e0b36a'); return }
+    window.mzProjLoad(c.files, { open: true, preview: false });
+    line('⤺ رجعت لِـ ' + c.label, '#f0d9a0');
+    paintUndo();
+  }
+  function paintUndo() { if (undoBtn) undoBtn.textContent = 'تراجع' + (cps.length ? ' (' + cps.length + ')' : '') }
 
   // ── model calls ────────────────────────────────────────────────
   async function ask(messages, maxTokens) {
@@ -100,16 +125,30 @@
     },
     run: async function () {
       try { (window.mzAgentErrors || []).length = 0 } catch (e) {}
+      // syntax check first: the preview can swallow a parse error and look clean
+      var syn = [];
+      function check(name, code) {
+        if (/\b(import|export)\s/.test(code)) return; // modules can't be checked this way
+        try { new Function(code) } catch (e) { syn.push(name + ': ' + ((e && e.message) || e)) }
+      }
+      files().forEach(function (f) {
+        if (/\.js$/i.test(f.n)) check(f.n, f.t);
+        else if (/\.html?$/i.test(f.n)) {
+          var re = /<script(?![^>]*\bsrc=)[^>]*>([\s\S]*?)<\/script>/gi, m, i = 0;
+          while ((m = re.exec(f.t))) { i++; check(f.n + ' (script ' + i + ')', m[1]) }
+        }
+      });
       window.mzProjPreview && window.mzProjPreview();
       await new Promise(function (r) { setTimeout(r, 2200) });
-      var errs = (window.mzAgentErrors || []).slice(0, 6);
-      return errs.length ? 'أخطاء في المعاينة:\n' + errs.join('\n') : 'المعاينة اشتغلت بدون أخطاء';
+      var errs = syn.concat((window.mzAgentErrors || []).slice(0, 6));
+      return errs.length ? 'أخطاء في المعاينة:\n' + errs.slice(0, 6).join('\n') : 'المعاينة اشتغلت بدون أخطاء';
     },
+    memo: function (a) { memSet(String(a.content || '')); return 'اتحدثت ذاكرة المشروع' },
     done: function () { return 'خلصنا' }
   };
 
   // ── UI ─────────────────────────────────────────────────────────
-  var box, planEl, logEl, statusEl, runBtn;
+  var box, planEl, logEl, statusEl, runBtn, undoBtn, memBtn;
 
   function ui() {
     if (box) return box;
@@ -125,7 +164,24 @@
     close.textContent = '✕';
     close.style.cssText = 'background:none;border:0;color:#f0d9a0;font-size:20px;cursor:pointer';
     close.onclick = function () { box.style.display = 'none' };
-    head.appendChild(title); head.appendChild(close);
+    var tools = document.createElement('div');
+    tools.style.cssText = 'display:flex;gap:8px;align-items:center';
+    undoBtn = document.createElement('button');
+    undoBtn.textContent = 'تراجع';
+    undoBtn.style.cssText = 'background:#191920;border:1px solid #3a3a44;color:#f0d9a0;border-radius:8px;padding:5px 10px;font-family:inherit;font-size:12px;cursor:pointer';
+    undoBtn.onclick = undo;
+    memBtn = document.createElement('button');
+    memBtn.textContent = 'الذاكرة';
+    memBtn.style.cssText = undoBtn.style.cssText;
+    memBtn.onclick = function () {
+      var cur = memGet();
+      var v = prompt('ذاكرة المشروع (بتتقرا في أول كل تشغيل)', cur);
+      if (v == null) return;
+      memSet(v);
+      line('🧠 اتحدثت ذاكرة المشروع (' + String(v).split('\n').length + ' سطر)', '#f0d9a0');
+    };
+    tools.appendChild(undoBtn); tools.appendChild(memBtn);
+    head.appendChild(title); head.appendChild(tools); head.appendChild(close);
     statusEl = document.createElement('div');
     statusEl.style.cssText = 'font-size:12px;color:#9b9b9b;direction:rtl;text-align:right';
     planEl = document.createElement('div');
@@ -139,10 +195,10 @@
 
   var AR = /[\u0600-\u06FF]/;
   function dirOf(t) { return AR.test(String(t)) ? 'rtl' : 'ltr' }
-  function line(html, color) {
+  function line(text, color) {
     ui();
     var d = document.createElement('div');
-    d.innerHTML = html;
+    d.textContent = String(text == null ? '' : text);
     var plain = d.textContent || '';
     var dir = dirOf(plain);
     d.setAttribute('dir', dir);
@@ -190,12 +246,23 @@
   var SYS = [
     'أنت وكيل برمجة داخل مُدرِك. بتشتغل في خطوات: بتخطط الأول، وبعدين بتنفذ أداة واحدة في كل رد.',
     'ردّ دايماً بـ JSON واحد بس، بدون أي كلام براه:',
-    '{"plan":["خطوة","خطوة"],"tool":"list|read|write|edit|search|del|run|done","args":{...},"say":"سطر عربي قصير للمستخدم"}',
-    'الأدوات: list (بدون args) — read {path} — write {path,content} — edit {path,old,new} — search {query} — del {path} — run (بدون args) — done {summary}.',
+    '{"plan":["خطوة","خطوة"],"tool":"list|read|write|edit|search|del|run|memo|done","args":{...},"say":"سطر عربي قصير للمستخدم"}',
+    'الأدوات: list (بدون args) — read {path} — write {path,content} — edit {path,old,new} — search {query} — del {path} — run (بدون args) — memo {content} — done {summary}.',
+    'ممنوع أي HTML أو ماركداون في "say"؛ نص عادي قصير بس.',
     'قواعد: اكتب ملفات كاملة وصحيحة، RTL عربي، تصميم متجاوب، بدون placeholders. متستخدمش edit قبل ما تقرا الملف. استخدم run بعد أي تعديل كبير. لو المعاينة فيها أخطاء صلحها. متقولش done غير لما المشروع يشتغل.'
   ].join('\n');
 
   var running = false;
+
+  // keep a short project memory file so the next run starts with context
+  async function saveMemory(userPrompt, summary) {
+    try {
+      var cur = memory();
+      var listing = files().map(function (f) { return f.n + ' (' + f.t.split('\n').length + ' سطر)' }).join(', ');
+      var r = await ask([{ role: 'user', content: 'اكتب ذاكرة المشروع في 12 سطر بالكتير، بالمصري، بدون أي مقدمات أو ماركداون: المشروع بيعمل إيه، الملفات، التقنيات، قواعد الشغل.\n\nالطلب: ' + userPrompt + '\n\nالملفات: ' + listing + '\n\nملخص آخر تشغيل: ' + summary + '\n\nالذاكرة القديمة:\n' + (cur || '(فاضية)') }], 700);
+      if (r && r.length > 20) { memSet(r); line('🧠 اتحدثت ذاكرة المشروع', '#8f8f95') }
+    } catch (e) {}
+  }
 
   async function start(userPrompt) {
     if (running) return;
@@ -207,22 +274,31 @@
     statusEl.textContent = 'بخطط…';
     window.mzAgentErrors = [];
 
-    var mem = memory();
+    var mem = memGet();
     var ctx = 'طلب المستخدم: ' + userPrompt + '\n';
     if (mem) ctx += '\n[ذاكرة المشروع]\n' + mem + '\n';
     var fs = files();
     ctx += '\nالملفات الحالية: ' + (fs.length ? fs.map(function (f) { return f.n }).join(', ') : '(فاضي)');
 
     var msgs = [{ role: 'user', content: SYS + '\n\n' + ctx }];
-    var plan = [], doneIdx = 0, summary = '', rounds = 0, lastRun = '';
+    var plan = [], doneIdx = 0, summary = '', rounds = 0, lastRun = '', bad = 0, doneTried = false, lastErr = '', errRepeat = 0;
 
     try {
-      while (rounds < MAX_ROUNDS) {
+      while (rounds < TOTAL_ROUNDS) {
         rounds++;
-        statusEl.textContent = 'دورة ' + rounds + ' من ' + MAX_ROUNDS + '…';
+        if (rounds > 1 && (rounds - 1) % CHUNK === 0) line('↻ بكمل تلقائيًا (دورة ' + rounds + ' من ' + TOTAL_ROUNDS + ')', '#e0b36a');
+        statusEl.textContent = 'دورة ' + rounds + ' من ' + TOTAL_ROUNDS + '…';
         var reply = await ask(msgs, 2600);
         var obj = pickJson(reply);
-        if (!obj) { line('⚠️ رد غير مفهوم من الموديل، بنكمل', '#e0b36a'); msgs.push({ role: 'assistant', content: reply.slice(0, 2000) }); msgs.push({ role: 'user', content: 'رد بـ JSON واحد بس بالشكل المطلوب.' }); continue }
+        if (!obj) {
+          bad++;
+          line('⚠️ رد غير مفهوم من الموديل، بنكمل', '#e0b36a');
+          msgs.push({ role: 'assistant', content: String(reply || '').slice(0, 2000) });
+          msgs.push({ role: 'user', content: 'رد بـ JSON واحد بس بالشكل المطلوب، وكمل من المكان اللي وقفت فيه.' });
+          if (bad >= 3) { summary = 'وقفت لأن الردود بقت مش مفهومة. آخر حالة: ' + (lastRun || 'مفيش تشغيل'); break }
+          continue
+        }
+        bad = 0;
 
         if (Array.isArray(obj.plan) && obj.plan.length) { plan = obj.plan.slice(0, 8); drawPlan(plan, doneIdx) }
         var tool = String(obj.tool || '').toLowerCase();
@@ -230,6 +306,13 @@
         if (obj.say) line('› ' + String(obj.say).slice(0, 200), '#c9c9cc');
 
         if (tool === 'done') {
+          if (lastRun && lastRun.indexOf('أخطاء') === 0 && !doneTried) {
+            doneTried = true;
+            msgs.push({ role: 'assistant', content: JSON.stringify(obj) });
+            msgs.push({ role: 'user', content: 'المعاينة فيها أخطاء لسه، متقولش done قبل ما تصلحها وتشغّل run تاني.' });
+            line('↺ المعاينة فيها أخطاء، هكمل إصلاح', '#e0b36a');
+            continue
+          }
           summary = String((args && args.summary) || obj.say || 'خلصنا').slice(0, 800);
           doneIdx = plan.length;
           drawPlan(plan, doneIdx);
@@ -245,6 +328,7 @@
         else if (tool === 'del') label = 'Delete ' + (args.path || '');
         else if (tool === 'run') label = 'Run preview';
         else if (tool === 'list') label = 'List files';
+        else if (tool === 'memo') label = 'Update memory';
         var ln = line('● ' + label, '#7fb3d5');
 
         if (tool === 'del' && !confirm('الوكيل عايز يحذف ' + (args.path || '') + '. موافق؟')) {
@@ -254,10 +338,21 @@
           continue;
         }
 
+        if (tool === 'write' || tool === 'edit' || tool === 'del') snap(label);
         var out = await TOOLS[tool](args);
         if (out && out.diff) { diffBlock(out.diff); out = out.text }
         var obs = typeof out === 'string' ? out : JSON.stringify(out);
-        if (tool === 'run') lastRun = obs;
+        if (tool === 'run') {
+          lastRun = obs;
+          if (obs.indexOf('أخطاء') === 0) {
+            if (obs === lastErr) errRepeat++; else { lastErr = obs; errRepeat = 1 }
+            if (errRepeat >= 3) {
+              summary = 'وقفت: نفس الخطأ اتكرر 3 مرات ومقدرتش أصلحه. آخر خطأ: ' + obs.split('\n').slice(0, 3).join(' / ');
+              line('⚠️ نفس الخطأ اتكرر 3 مرات — وقفت عشان محرقش دورات على الفاضي', '#e0b36a');
+              break;
+            }
+          } else { lastErr = ''; errRepeat = 0 }
+        }
         obs.split('\n').slice(0, 6).forEach(function (o) { line('  ' + o, obs.indexOf('أخطاء') === 0 ? '#e06c6c' : '#8f8f95') });
         doneIdx = Math.min(plan.length, doneIdx + (tool === 'run' ? 0 : 1));
         drawPlan(plan, doneIdx);
@@ -270,6 +365,7 @@
       statusEl.textContent = 'خلص';
       line('— ' + summary, '#f0d9a0');
       try { window.mzProjOpen && window.mzProjOpen(); window.mzProjPreview && window.mzProjPreview() } catch (e) {}
+      try { await saveMemory(userPrompt, summary) } catch (e) {}
       if (window.showToast) try { showToast('الوكيل خلص') } catch (e) {}
     } catch (e) {
       statusEl.textContent = 'وقفت';
