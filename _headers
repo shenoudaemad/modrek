@@ -28,3 +28,9 @@
 /wk/*
   Content-Type: application/json
   Access-Control-Allow-Origin: *
+/kids
+  Cache-Control: no-store
+/kids/
+  Cache-Control: no-store
+/kids/*
+  Cache-Control: no-store
