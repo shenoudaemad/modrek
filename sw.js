@@ -1,5 +1,5 @@
 /* Modrek service worker: offline shell. Network first for pages, never touches API calls. */
-const V = 'modrek-v29';
+const V = 'modrek-v30';
 const SHELL = ['/app', '/offline', '/manifest.webmanifest', '/icons/icon-192.png', '/icons/icon-512.png', '/icons/apple-touch-icon.png'];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(V).then(c => Promise.all(SHELL.map(u => c.add(new Request(u, {cache: 'reload'})).catch(() => {})))).then(() => self.skipWaiting()));
@@ -24,6 +24,14 @@ self.addEventListener('fetch', e => {
         return (await c.match(u.pathname)) || (await c.match('/app')) || (await c.match('/offline')) || Response.error();
       }
     })());
+    return;
+  }
+  if (u.origin === location.origin && u.pathname.startsWith('/js/')) {
+    e.respondWith(caches.open(V).then(async c => {
+      const m = await c.match(r);
+      const net = fetch(r).then(res => { if (res.ok) c.put(r, res.clone()); return res; }).catch(() => m);
+      return m || net;
+    }));
     return;
   }
   if (u.origin === location.origin && (u.pathname.startsWith('/icons/') || u.pathname === '/manifest.webmanifest')) {
