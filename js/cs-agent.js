@@ -324,8 +324,11 @@
     var all = '';
     try { all = files().map(function (f) { return f.n + '\n' + f.t }).join('\n') } catch (e) {}
     SAT = {};
+    var STORE_REQ = /(localStorage|sessionStorage|تخزين|يحفظ|محفوظ|بقاء|يفضل|ريفريش|refresh|reload|تحديث الصفحة)/i;
+    var writesStore = /\.setItem\s*\(/.test(all), readsStore = /\.getItem\s*\(/.test(all);
     REQS.forEach(function (r, i) {
       try { if (r.re && new RegExp(r.re, 'i').test(all)) SAT[i] = true } catch (e) {}
+      if (!SAT[i] && STORE_REQ.test(String(r.t || '')) && writesStore && readsStore) SAT[i] = true;
     });
     drawReqs();
   }
@@ -338,7 +341,7 @@
     try { code = files().map(function (f) { return '// ' + f.n + '\n' + f.t }).join('\n\n') } catch (e) {}
     var ok = [];
     try {
-      var r = await ask([{ role: 'user', content: 'دي متطلبات ودي ملفات المشروع. قولي أي متطلب الكود فعلاً بيحققه، حتى لو مكتوب بطريقة مختلفة. رد بـ JSON واحد: {"ok":["نص المتطلب", ...]} وبس اللي بيتحقق فعلاً.\n\nالمتطلبات:\n' + titles.map(function (t) { return '- ' + t }).join('\n') + '\n\nالملفات:\n' + code.slice(0, 7000) }], 500);
+      var r = await ask([{ role: 'user', content: 'دي متطلبات ودي ملفات المشروع. احكم على كل متطلب من اللي الكود بيعمله وقت التشغيل، مش من كلمات إنجليزية أو أسماء متغيرات. الكود عربي أو مكتوب بأي لغة، والمهم السلوك: لو التطبيق بيحفظ القيمة في التخزين ويقراها لما يفتح الصفحة يبقى "بقاء الرقم بعد الريفريش" بيتحقق، حتى لو مفيش كلمة refresh ولا كلمة ريفريش في الكود. نفس الحكاية للإضافة والحذف والتبديل. متأكدش حاجة مش موجودة. رد بـ JSON واحد: {"ok":["نص المتطلب", ...]} وبس اللي بيتحقق فعلاً.\n\nالمتطلبات:\n' + titles.map(function (t) { return '- ' + t }).join('\n') + '\n\nالملفات:\n' + code.slice(0, 7000) }], 500);
       var o = pickJson(r);
       if (o && Array.isArray(o.ok)) ok = o.ok.map(function (x) { return String(x || '') });
     } catch (e) {}
@@ -434,7 +437,7 @@
     REQS = await extractReqs(userPrompt);
     SAT = {}; drawReqs();
     if (REQS.length) ctx += '\n\nالمتطلبات:\n' + REQS.map(function (r, i) { return i + ') ' + r.t }).join('\n');
-    var plan = [], doneIdx = 0, summary = '', rounds = 0, lastRun = '', bad = 0, doneTried = false, lastErr = '', errRepeat = 0, strongMode = false, strongFails = 0, verifyCount = 0, gaps = [], lastNoop = '', noopCount = 0, lastChangeRound = 0;
+    var plan = [], doneIdx = 0, summary = '', rounds = 0, lastRun = '', bad = 0, doneTried = false, lastErr = '', errRepeat = 0, strongMode = false, strongFails = 0, verifyCount = 0, gaps = [], lastNoop = '', noopCount = 0, lastChangeRound = 0, doneNudge = false;
     var msgs = parked ? parked.msgs.slice() : [{ role: 'user', content: SYS + '\n\n' + ctx }];
     if (parked) { rounds = parked.rounds || 0; line('↩️ بكمل من المكان اللي وقفنا فيه', '#e0b36a') }
 
@@ -443,6 +446,14 @@
         rounds++;
         if (rounds > 1 && (rounds - 1) % CHUNK === 0) line('↻ بكمل تلقائيًا (دورة ' + rounds + ' من ' + TOTAL_ROUNDS + ')', '#e0b36a');
         if (lastChangeRound && rounds - lastChangeRound >= 2 && (!lastRun || lastRun.indexOf('أخطاء') !== 0)) {
+          checkReqs();
+          var leftNow = REQS.map(function (r, i) { return SAT[i] ? null : r.t }).filter(Boolean);
+          if (!doneNudge && lastRun && lastRun.indexOf('أخطاء') !== 0 && !leftNow.length) {
+            doneNudge = true;
+            line('↺ المعاينة نضيفة وكل المتطلبات متحققة — بطلب done', '#e0b36a');
+            msgs.push({ role: 'user', content: 'المعاينة شغالة بدون أخطاء وكل المتطلبات موجودة. رد بـ JSON واحد فيه {"tool":"done","args":{"summary":"ملخص قصير بالمصري"}} وخلاص.' });
+            continue
+          }
           summary = 'وقفت: آخر دورتين مفيش أي تعديل في الملفات' + (lastRun ? ' — آخر معاينة: ' + String(lastRun).split('\n')[0] : '');
           line('⚠️ دورتين من غير أي تعديل — وقفت', '#e0b36a');
           break
