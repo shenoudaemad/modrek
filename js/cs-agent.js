@@ -36,11 +36,11 @@
   function paintUndo() { if (undoBtn) undoBtn.textContent = 'تراجع' + (cps.length ? ' (' + cps.length + ')' : '') }
 
   // ── model calls ────────────────────────────────────────────────
-  async function ask(messages, maxTokens) {
+  async function ask(messages, maxTokens, strong) {
     var r = await fetch(MSG, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + token() },
-      body: JSON.stringify({ model: 'modrek-code', max_tokens: maxTokens || 2500, stream: false, system: '', messages: messages })
+      body: JSON.stringify({ model: 'modrek-code', max_tokens: maxTokens || 2500, stream: false, system: '', strong: !!strong, messages: messages })
     });
     if (!r.ok) throw new Error('HTTP ' + r.status);
     var j = await r.json().catch(function () { return {} });
@@ -195,14 +195,18 @@
 
   var AR = /[\u0600-\u06FF]/;
   function dirOf(t) { return AR.test(String(t)) ? 'rtl' : 'ltr' }
-  function line(text, color) {
+  function line(text, color, forceDir) {
     ui();
     var d = document.createElement('div');
     d.textContent = String(text == null ? '' : text);
     var plain = d.textContent || '';
-    var dir = dirOf(plain);
+    var dir = forceDir || dirOf(plain);
     d.setAttribute('dir', dir);
     d.style.textAlign = dir === 'rtl' ? 'right' : 'left';
+    d.style.whiteSpace = 'pre-wrap';
+    d.style.wordBreak = 'normal';
+    d.style.overflowWrap = 'anywhere';
+    d.style.unicodeBidi = 'isolate';
     if (color) d.style.color = color;
     logEl.appendChild(d);
     logEl.scrollTop = logEl.scrollHeight;
@@ -281,14 +285,14 @@
     ctx += '\nالملفات الحالية: ' + (fs.length ? fs.map(function (f) { return f.n }).join(', ') : '(فاضي)');
 
     var msgs = [{ role: 'user', content: SYS + '\n\n' + ctx }];
-    var plan = [], doneIdx = 0, summary = '', rounds = 0, lastRun = '', bad = 0, doneTried = false, lastErr = '', errRepeat = 0;
+    var plan = [], doneIdx = 0, summary = '', rounds = 0, lastRun = '', bad = 0, doneTried = false, lastErr = '', errRepeat = 0, strongMode = false, strongFails = 0;
 
     try {
       while (rounds < TOTAL_ROUNDS) {
         rounds++;
         if (rounds > 1 && (rounds - 1) % CHUNK === 0) line('↻ بكمل تلقائيًا (دورة ' + rounds + ' من ' + TOTAL_ROUNDS + ')', '#e0b36a');
         statusEl.textContent = 'دورة ' + rounds + ' من ' + TOTAL_ROUNDS + '…';
-        var reply = await ask(msgs, 2600);
+        var reply = await ask(msgs, 2600, strongMode);
         var obj = pickJson(reply);
         if (!obj) {
           bad++;
@@ -303,7 +307,7 @@
         if (Array.isArray(obj.plan) && obj.plan.length) { plan = obj.plan.slice(0, 8); drawPlan(plan, doneIdx) }
         var tool = String(obj.tool || '').toLowerCase();
         var args = obj.args || {};
-        if (obj.say) line('› ' + String(obj.say).slice(0, 200), '#c9c9cc');
+        if (obj.say) line('› ' + String(obj.say).slice(0, 200), '#c9c9cc', 'rtl');
 
         if (tool === 'done') {
           if (lastRun && lastRun.indexOf('أخطاء') === 0 && !doneTried) {
@@ -329,7 +333,7 @@
         else if (tool === 'run') label = 'Run preview';
         else if (tool === 'list') label = 'List files';
         else if (tool === 'memo') label = 'Update memory';
-        var ln = line('● ' + label, '#7fb3d5');
+        var ln = line('● ' + label, '#7fb3d5', 'ltr');
 
         if (tool === 'del' && !confirm('الوكيل عايز يحذف ' + (args.path || '') + '. موافق؟')) {
           msgs.push({ role: 'assistant', content: JSON.stringify(obj) });
@@ -346,24 +350,37 @@
           lastRun = obs;
           if (obs.indexOf('أخطاء') === 0) {
             if (obs === lastErr) errRepeat++; else { lastErr = obs; errRepeat = 1 }
-            if (errRepeat >= 3) {
-              summary = 'وقفت: نفس الخطأ اتكرر 3 مرات ومقدرتش أصلحه. آخر خطأ: ' + obs.split('\n').slice(0, 3).join(' / ');
-              line('⚠️ نفس الخطأ اتكرر 3 مرات — وقفت عشان محرقش دورات على الفاضي', '#e0b36a');
-              break;
+            if (errRepeat >= 2 && !strongMode) {
+              strongMode = true;
+              line('⬆️ نفس الخطأ اتكرر — ببدّل لأقوى موديل مجاني متاح', '#e0b36a');
+            } else if (strongMode && obs === lastErr) {
+              strongFails++;
+              if (strongFails >= 3) {
+                summary = 'وقفت: جربت أقوى موديلات مجانية 3 مرات ومقدرتش أصلح الخطأ. آخر خطأ: ' + obs.split('\n').slice(0, 3).join(' / ');
+                line('⚠️ الموديلات المجانية فشلت 3 مرات — وقفت وهاقول الحقيقة', '#e0b36a');
+                break;
+              }
             }
-          } else { lastErr = ''; errRepeat = 0 }
+          } else { lastErr = ''; errRepeat = 0; strongFails = 0; strongMode = false }
         }
-        obs.split('\n').slice(0, 6).forEach(function (o) { line('  ' + o, obs.indexOf('أخطاء') === 0 ? '#e06c6c' : '#8f8f95') });
+        obs.split('\n').slice(0, 6).forEach(function (o) { line('  ' + o, obs.indexOf('أخطاء') === 0 ? '#e06c6c' : '#8f8f95', 'ltr') });
         doneIdx = Math.min(plan.length, doneIdx + (tool === 'run' ? 0 : 1));
         drawPlan(plan, doneIdx);
 
         msgs.push({ role: 'assistant', content: JSON.stringify(obj) });
-        msgs.push({ role: 'user', content: '[نتيجة ' + tool + ']\n' + obs.slice(0, 4000) + '\n\nالخطوة الجاية؟ JSON واحد.' });
+        if (strongMode && tool === 'run' && obs.indexOf('أخطاء') === 0) {
+          var badFile = (obs.split('\n')[1] || '').split(':')[0].replace(/\s*\(script.*/, '').trim();
+          var badSrc = '';
+          try { badSrc = (files().filter(function (f) { return f.n === badFile })[0] || {}).t || '' } catch (e) {}
+          msgs.push({ role: 'user', content: '[تصحيح مركّز] الملف ' + badFile + ' فيه الخطأ ده بالظبط:\n' + obs.split('\n').slice(1, 4).join('\n') + '\n\nمحتوى الملف دلوقتي:\n' + badSrc.slice(0, 3000) + '\n\nصلّح السطر الغلط بس وارجع الملف كامل بـ write، ومتغيّرش أي حاجة تانية. JSON واحد.' });
+        } else {
+          msgs.push({ role: 'user', content: '[نتيجة ' + tool + ']\n' + obs.slice(0, 4000) + '\n\nالخطوة الجاية؟ JSON واحد.' });
+        }
         if (msgs.length > 12) msgs = [msgs[0]].concat(msgs.slice(-10));
       }
       if (!summary) summary = lastRun || 'خلصت الدورات المتاحة.';
       statusEl.textContent = 'خلص';
-      line('— ' + summary, '#f0d9a0');
+      line('— ' + summary, '#f0d9a0', 'rtl');
       try { window.mzProjOpen && window.mzProjOpen(); window.mzProjPreview && window.mzProjPreview() } catch (e) {}
       try { await saveMemory(userPrompt, summary) } catch (e) {}
       if (window.showToast) try { showToast('الوكيل خلص') } catch (e) {}

@@ -1955,6 +1955,21 @@ export default {
     }
 
     let result;
+    // Opt-in strongest-model path (body.strong). The coding loop asks for it after the fast models keep
+    // failing the same error: it tries the strongest free coding models directly, in order, before the
+    // normal chain. Nothing changes for requests that do not set it.
+    if (body.strong === true && !light) {
+      const STRONG_GEMINI = ['gemini-4-hydrogen', 'gemini-3.8-flash', 'gemini-3.6-flash'];
+      for (const sm of STRONG_GEMINI) {
+        if (!env.GEMINI_API_KEY || geminiCool.get(sm) > Date.now()) continue;
+        try {
+          const ac = new AbortController();
+          const r0 = await geminiOnce(env, sm, msgs, maxTokens, wantsStream, ac, 60000, true, false, true);
+          if (r0) { result = r0; lastGem = { model: sm, ms: 0 }; cleanStray = false; break; }
+        } catch (e) { /* try the next strong model */ }
+      }
+      if (!result && env.GROQ_API_KEY) { try { const g1 = await groqChat(env, msgs, maxTokens, wantsStream, true); if (g1) { result = g1; cleanStray = false } } catch (e) {} }
+    }
     if (env.GEMINI_API_KEY || env.GROQ_API_KEY || env.OPENROUTER_API_KEY) { try { const g0 = await anyChat(env, msgs, maxTokens, wantsStream, hard); if (g0) { result = g0; cleanStray = false; } } catch {} }
     if (!result) try {
       if (env.GEMINI_API_KEY && (Date.now() < cfExhaustedUntil || (await env.NEWS.get('cf_exhausted').catch(() => null)))) throw new Error('quota exceeded (cached)');
