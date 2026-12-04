@@ -5,6 +5,7 @@ import { groundedNotes, SEARCH_RE } from './search.js';
 import { toolCatalog, execTool, handleActionDecision, runPendingAction, listActionLog } from './agent.js';
 import { verifyBot, issueLinkCode, claimLinkCode, userIdForChat, unlinkChat } from './bot.js';
 import { handleAdmin, ensureAdminSchema, bumpUsage, isAdminEmail, getFlags } from './admin.js';
+import { fireDue, takeDueForUser, takeDueForBot, listReminders, deleteReminder, cairoLocalNow } from './reminders.js';
 // modrek-ai: Modrek AI server. Chat and image generation, no API keys needed.
 
 // Speed-tuned: fast model for chat, a smaller one for light calls (titles, short helpers).
@@ -19,7 +20,7 @@ const CTX_CHAR_BUDGET = 150000; // Gemini free tier takes ~1M tokens; Workers AI
 const CF_CTX_CHARS = 12000;
 const HARD_RE = /(احسب|حل |حلل|تحليل|اثبت|أثبت|برهن|معادلة|مسألة|مسالة|خوارزمية|كود|برمج|اكتب (?:لي |لى )?(?:دالة|برنامج|سكريبت)|debug|function|algorithm|prove|solve|equation|compare|قارن|اشرح (?:بالتفصيل|لي بالتفصيل)|خطوة بخطوة|step by step|لماذا|ليه|إزاي|ازاي|استراتيجية|خطة|ملخص|لخص|راجع|\d\s*[-+*\/^=×÷]\s*\d)/i;
 function isHard(msgs) { const t = String((msgs[msgs.length - 1] || {}).content || ''); return t.length > 500 || HARD_RE.test(t); }
-const RULES_HINT = '\n[قواعد ثابتة] في أي نص عربي استخدم علامة الاستفهام العربية «؟» وممنوع «?» اللاتينية. مفيش عندك أداة تذكير أو جدولة أو منبهات، فمتوعدش المستخدم إنك هتفكّره في وقت معيّن؛ لو طلب تذكير قوله صراحة إن مُدرِك مش بيعمل تذكيرات وإنه يستخدم منبّه الموبايل.\n';
+const RULES_HINT = '\n[قواعد ثابتة] في أي نص عربي استخدم علامة الاستفهام العربية «؟» وممنوع «?» اللاتينية. لو المستخدم طلب تذكير نفّذه فوراً بأداة reminder_add ومتحوّلوش لمنبّه الموبايل؛ احسب الوقت من وقت القاهرة اللي متبعت لك، وقوله بإيه اللي اتسجل وإمتى.\n';
 const CONCISE_HINT = '\n[اللهجة إلزامية] ردّ بالعامية المصرية الطبيعية في كل إجابة، حتى في الأسئلة الصعبة والتحليلية والرأي، مثل صاحب بيتكلم مع صاحبه (إزاي، ده، مش، عشان، كده، دلوقتي، بيعمل). ممنوع الفصحى الرسمية وممنوع افتتاحيات زي: أهلاً بك، سأشرح لك، يُعتبر، يُعد، تجدر الإشارة، في الختام. ابدأ بالجواب على طول. المصطلحات التقنية تفضل زي ما هي. [قواعد الصياغة] 1) اكتب بالعامية المصرية بإملاء صحيح، وراجع كل كلمة قبل كتابتها (الهمزات، التاء المربوطة والهاء، الألف المقصورة، الضاد والظاء)، ولا تخلط أي حروف أو كلمات من لغات أخرى (صينية أو روسية أو هندية أو غيرها) داخل النص العربي. لا تضع أي كلمة إنجليزية وسط الجملة العربية، واستخدم المقابل العربي دائماً (مثل: اختبارات وليس Tests)؛ ويُستثنى فقط اسم تقني لا مقابل له. لا تبدأ النقطة بعلامة ترقيم. 2) اجعل طول الإجابة وتنظيمها على قدر السؤال: السؤال البسيط أو الاجتماعي يُجاب بجملة أو جملتين بدون عناوين ولا نقاط؛ السؤال المعلوماتي يأخذ فقرة قصيرة أو نقاطاً قليلة عند الحاجة فقط؛ والسؤال المركّب أو التحليلي يأخذ إجابة منظمة كاملة. لا تستخدم عناوين مرقمة ولا أقساماً إلا لو طلب المستخدم تفصيلاً. ابدأ بالإجابة مباشرة بدون مقدمات ولا تكرر السؤال، وأنهِ كل جملة بشكل كامل. 3) إن طُلب كود فأعطِ الكود داخل code block ثم سطراً واحداً للتوضيح بدون مقالة شرح، إلا إذا طُلب الشرح. 4) فكّر جيداً قبل الإجابة في الحسابات والمنطق والكود وتأكد من صحة الناتج. 5) ممنوع منعاً باتاً ذكر أسماء أي مصادر في إجابتك (جرائد، مواقع، قنوات، منصات، أدوات بيانات)، واستخدم المعلومات بشكل طبيعي دون إسناد. 6) الدقة أهم من الإجابة: اذكر فقط الوقائع الموجودة في البيانات الحية المرفقة أو التي أنت متأكد منها تماماً، وإن لم تكن متأكداً فقل صراحة ذلك ولا تخمّن ولا تخترع أرقاماً أو أسماء أو تفاصيل.';
 const DETAIL_HINT = '\n[اللهجة إلزامية] ردّ بالعامية المصرية الطبيعية في كل إجابة، حتى في الأسئلة الصعبة والتحليلية والرأي، مثل صاحب بيتكلم مع صاحبه (إزاي، ده، مش، عشان، كده، دلوقتي، بيعمل). ممنوع الفصحى الرسمية وممنوع افتتاحيات زي: أهلاً بك، سأشرح لك، يُعتبر، يُعد، تجدر الإشارة، في الختام. ابدأ بالجواب على طول. المصطلحات التقنية تفضل زي ما هي. [قواعد الصياغة] 1) اكتب بالعامية المصرية بإملاء صحيح، وراجع كل كلمة قبل كتابتها (الهمزات، التاء المربوطة والهاء، الألف المقصورة، الضاد والظاء)، ولا تخلط أي حروف أو كلمات من لغات أخرى (صينية أو روسية أو هندية أو غيرها) داخل النص العربي. لا تضع أي كلمة إنجليزية وسط الجملة العربية، واستخدم المقابل العربي دائماً (مثل: اختبارات وليس Tests)؛ ويُستثنى فقط اسم تقني لا مقابل له. لا تبدأ النقطة بعلامة ترقيم. 2) قدّم إجابة مفصلة وشاملة وعميقة: تمهيد قصير ثم شرح وافٍ بفقرات منظمة يغطي الموضوع من زوايا متعددة (التعريف، الخلفية والأسباب، التفاصيل، الأمثلة العملية، المزايا والعيوب، الخطوات، التنبيهات، الخلاصة) بحسب ما يناسب السؤال، مع أمثلة عند الحاجة. لا تختصر ولا تحذف تفاصيل مفيدة، وأنهِ كل جملة وفكرة بشكل كامل. 3) لا يوجد حد أقصى لعدد الكلمات. في الأسئلة الشرحية والتحليلية اكتب ما لا يقل عن 400 كلمة مقسمة إلى 5 أقسام أو أكثر، كل قسم بعنوان فرعي قصير ثم فقرة أو فقرتين شارحتين بتفصيل، وفي الأسئلة البسيطة والتحية أجب بإيجاز طبيعي. من غير حشو أو تكرار. 4) إن طُلب كود فأعطِ الكود داخل code block مع نقاط شرح قصيرة. 5) ممنوع منعاً باتاً ذكر أسماء أي مصادر في إجابتك (جرائد، مواقع، قنوات، منصات، أدوات بيانات)، واستخدم المعلومات بشكل طبيعي دون إسناد. 6) الدقة أهم من الإجابة: اذكر فقط الوقائع الموجودة في البيانات الحية المرفقة أو التي أنت متأكد منها تماماً، وإن لم تكن متأكداً فقل صراحة ذلك ولا تخمّن ولا تخترع أرقاماً أو أسماء أو تفاصيل.';
 // Stray foreign-script characters (CJK, Cyrillic, Thai, Devanagari, etc.) that small models sometimes leak into Arabic text.
@@ -1280,7 +1281,8 @@ async function groqStt(env, audio, lang) {
     let text = String((j && j.text) || '').trim();
     if (/اشترك|ترجمة|نانسي|subtitles|thanks for watching|amara\.org/i.test(text) && text.length < 60) text = '';
     // near-silence often echoes the prompt hint instead of staying empty
-    if (text.length < 20 && /^(مُ?درك|modrek|شكرا|thanks|thank you)[\s.!،؟]*$/i.test(text)) text = '';
+    { const bare = text.replace(/[\u064B-\u0652\u0670\u0640]/g, '').replace(/[\s.!،؟]+$/g, '').trim().toLowerCase();
+      if (bare.length < 20 && /^(مدرك|modrek|شكرا|thanks|thank ?you)$/.test(bare)) text = ''; }
     return text;
   } catch { return null; }
 }
@@ -1329,7 +1331,8 @@ async function handleTranscribe(request, env, origin) {
     // Whisper sometimes hallucinates subtitle credits on near-silence
     if (/اشترك|ترجمة|نانسي|subtitles|thanks for watching|amara\.org/i.test(text) && text.length < 60) text = '';
     // near-silence often echoes the prompt hint instead of staying empty
-    if (text.length < 20 && /^(مُ?درك|modrek|شكرا|thanks|thank you)[\s.!،؟]*$/i.test(text)) text = '';
+    { const bare = text.replace(/[\u064B-\u0652\u0670\u0640]/g, '').replace(/[\s.!،؟]+$/g, '').trim().toLowerCase();
+      if (bare.length < 20 && /^(مدرك|modrek|شكرا|thanks|thank ?you)$/.test(bare)) text = ''; }
     return jsonOk({ text }, origin);
   } catch (e) {
     if (/limit|quota|exceed|usage|allocation|neurons/i.test((e && e.message) || '')) {
@@ -1350,6 +1353,7 @@ function agentSystem(cat) {
     '\nلاستدعاء أداة اكتب سطراً واحداً فقط بصيغة JSON بدون أي كلام آخر: {"tool":"الاسم","args":{...}}. بعد النتيجة أجب المستخدم بالعامية المصرية باختصار. ' +
     'أدوات الإرسال والتعديل لا تُنفَّذ فوراً: تظهر للمستخدم بطاقة تأكيد، فقل له إنها تنتظر تأكيده. لا تخترع نتائج، ولا تستدعِ أداة غير مذكورة. استدعِ أداة واحدة في كل خطوة.';
 }
+const REMINDER_RE = /فكرني|فكّرني|ذكرني|ذكّرني|تذكير|تذكّر|remind me|reminder/i;
 function parseToolCall(t) {
   const m = String(t || '').match(/\{[\s\S]*"tool"[\s\S]*\}/);
   if (!m) return null;
@@ -1402,6 +1406,7 @@ async function handleBotRoute(request, env, origin, path) {
     return jsonOk({ ok: true }, origin);
   }
   const uid = chat ? await userIdForChat(env, chat) : null;
+  if (path === '/bot/reminders/due') return jsonOk({ due: await takeDueForBot(env, b.bot || 'telegram') }, origin);
   if (path === '/bot/status') return jsonOk({ linked: !!uid }, origin);
   if (path === '/bot/unlink') { await unlinkChat(env, chat); return jsonOk({ ok: true }, origin); }
   if (!uid) return jsonOk({ linked: false }, origin);
@@ -1444,6 +1449,7 @@ const AUTHDEPS = { requireAuth, signSession, verifySession, jsonOk, jsonError };
 
 export default {
   async scheduled(event, env, ctx) {
+    ctx.waitUntil(fireDue(env));
     ctx.waitUntil(refreshDigest(env));
   },
 
@@ -1505,6 +1511,13 @@ export default {
           headers: { 'Content-Type': 'application/json', ...corsHeaders(origin) },
         });
       }
+      if (u.pathname === '/reminders' || u.pathname === '/reminders/due') {
+        const ra = await requireAuth(request, env, origin);
+        if (ra.error) return ra.error;
+        const ruid = ra.user.id;
+        if (u.pathname === '/reminders') return jsonOk({ reminders: await listReminders(env, ruid) }, origin);
+        return jsonOk({ due: await takeDueForUser(env, ruid) }, origin);
+      }
       return new Response(JSON.stringify({ ok: true, service: 'modrek-ai' }), {
         headers: { 'Content-Type': 'application/json', ...corsHeaders(origin) },
       });
@@ -1536,6 +1549,12 @@ export default {
       return jsonOk(c, origin);
     }
     if (reqUrl.pathname.startsWith('/bot/')) return handleBotRoute(request, env, origin, reqUrl.pathname);
+    if (reqUrl.pathname === '/reminders/delete' && request.method === 'POST') {
+      const ra = await requireAuth(request, env, origin);
+      if (ra.error) return ra.error;
+      let rb = {}; try { rb = await request.json(); } catch (e) {}
+      return jsonOk(await deleteReminder(env, ra.user.id, rb.id), origin);
+    }
     if (reqUrl.pathname === '/memory' || reqUrl.pathname.startsWith('/memory/')) return handleMemory(request, env, origin, reqUrl.pathname);
     if (reqUrl.pathname === '/account/delete') return handleAccountDelete(request, env, origin);
     if (reqUrl.pathname === '/v1/images') {
@@ -1606,7 +1625,7 @@ export default {
     const aiModel = light ? LIGHT_MODEL : MODEL;
     if (!light) {
       const lastUser = msgs[msgs.length - 1].content;
-      const extra = (body.detail === true ? DETAIL_HINT : CONCISE_HINT) + RULES_HINT + (await newsContext(env, ctx, lastUser.slice(0, 600)));
+      const extra = (body.detail === true ? DETAIL_HINT : CONCISE_HINT) + RULES_HINT + `\n[الوقت دلوقتي في القاهرة: ${cairoLocalNow()}]` + (await newsContext(env, ctx, lastUser.slice(0, 600)));
       let memExtra = '';
       memUid = await authOptional(request, env); if (memUid) ctx.waitUntil(bumpUsage(env, memUid));
       if (memUid) { try { memExtra = memPrompt(await memList(env, memUid)); } catch {} }
@@ -1618,10 +1637,10 @@ export default {
       else msgs.unshift({ role: 'system', content: (extra + memExtra + webExtra).trim() });
     }
     const model = body.model || 'modrek-ai';
-    if (body.agent === true) {
+    if (body.agent === true || REMINDER_RE.test(String(msgs[msgs.length - 1].content || ''))) {
       const au = await authOptional(request, env);
       const lastU = String(msgs[msgs.length - 1].content || '');
-      if (au && AGENT_RE.test(lastU)) {
+      if (au && (AGENT_RE.test(lastU) || REMINDER_RE.test(lastU))) {
         const cat = toolCatalog(await listProviders(env, au));
         if (cat.length) {
           let text; try { text = await runAgent(env, au, msgs, cat); } catch (e) { text = 'حصلت مشكلة أثناء التنفيذ: ' + String((e && e.message) || e).slice(0, 200); }

@@ -5041,6 +5041,77 @@ html[data-max] .msg-group{animation:mzMaxIn .34s cubic-bezier(.2,.8,.2,1) both}
 <script>
 async function mzPw(mode){var e=document.getElementById('mzPwErr');e.textContent='';try{var r=await fetch(MODREK_API_BASE+'/auth/'+mode,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email:document.getElementById('mzPwEmail').value,password:document.getElementById('mzPwPass').value})});var j=await r.json();if(!r.ok||!j.token)throw new Error((j.error&&j.error.message)||'فشل');localStorage.setItem('modrek_session',JSON.stringify({name:j.user.name||j.user.email.split('@')[0],email:j.user.email,photo:'',plan:'مجاني',loginTime:Date.now(),method:'password',token:j.token}));location.reload()}catch(x){e.textContent='⚠️ '+(x.message||'فشل')}}
 </script>
+<script id="modrek-reminders-js">
+(function(){
+  var API='https://modrek-ai.shenoudaemadofficialpage.workers.dev';
+  function tok(){try{var s=JSON.parse(localStorage.getItem('modrek_session')||'{}');return s.token||''}catch(e){return ''}}
+  function hdr(){var t=tok();return t?{'Authorization':'Bearer '+t}:{}}
+  function chat(){return document.getElementById('chatArea')}
+  function bubble(text,sub){
+    var c=chat();if(!c)return;
+    var w=document.getElementById('welcomeScreen');if(w)w.remove();
+    var d=document.createElement('div');
+    d.className='msg-group';
+    d.innerHTML='<div class="msg-bubble-ai" style="border:1px solid rgba(217,184,102,.45);border-radius:14px;padding:12px 14px;margin:10px 0;background:rgba(217,184,102,.07)">'+
+      '<div style="font-size:12px;color:#d9b866;font-weight:700;margin-bottom:4px">⏰ تذكير'+(sub?' · '+sub:'')+'</div>'+
+      '<div style="font-size:15px;line-height:1.7"></div></div>';
+    d.querySelector('.msg-bubble-ai > div:last-child').textContent=text;
+    c.appendChild(d);c.scrollTop=c.scrollHeight;
+    try{if(typeof showToast==='function')showToast('⏰ تذكير: '+text)}catch(e){}
+    var f=document.createElement('div');
+    f.style.cssText='position:fixed;inset-inline-start:16px;bottom:96px;z-index:99999;max-width:320px;background:#1b1a24;border:1px solid rgba(217,184,102,.55);border-radius:14px;padding:12px 14px;box-shadow:0 12px 34px rgba(0,0,0,.45);color:#eee;font-family:inherit;direction:rtl';
+    f.innerHTML='<div style="font-size:12px;color:#d9b866;font-weight:700;margin-bottom:4px">⏰ تذكير</div><div style="font-size:15px;line-height:1.6"></div>';
+    f.querySelector('div:last-child').textContent=text;
+    var x=document.createElement('button');x.textContent='✕';
+    x.style.cssText='position:absolute;inset-inline-end:8px;top:6px;background:none;border:none;color:#999;font-size:14px;cursor:pointer';
+    x.onclick=function(){f.remove()};
+    f.appendChild(x);document.body.appendChild(f);
+  }
+  var busy=false;
+  async function poll(){
+    if(busy||!tok())return;busy=true;
+    try{
+      var r=await fetch(API+'/reminders/due',{headers:hdr()});
+      if(r.ok){var j=await r.json();(j.due||[]).forEach(function(x){bubble(x.text,x.due_local)})}
+    }catch(e){}
+    busy=false;
+  }
+  async function renderList(){
+    var box=document.getElementById('mzRemList');if(!box||!tok())return;
+    box.innerHTML='<div style="opacity:.6;font-size:13px">جاري التحميل…</div>';
+    try{
+      var r=await fetch(API+'/reminders',{headers:hdr()});var j=await r.json();
+      var list=j.reminders||[];
+      if(!list.length){box.innerHTML='<div style="opacity:.6;font-size:13px">مفيش تذكيرات. قول لمُدرِك: «فكرني بكرة الساعة ٥».</div>';return}
+      box.innerHTML='';
+      list.forEach(function(x){
+        var row=document.createElement('div');
+        row.style.cssText='display:flex;justify-content:space-between;gap:10px;align-items:center;padding:8px 0;border-bottom:1px solid rgba(255,255,255,.07);font-size:14px';
+        var s=document.createElement('span');s.textContent=x.text+' — '+x.due_local;
+        var b=document.createElement('button');b.textContent='مسح';
+        b.style.cssText='background:none;border:1px solid rgba(255,255,255,.2);color:inherit;border-radius:8px;padding:4px 10px;font:inherit;font-size:12px;cursor:pointer';
+        b.onclick=async function(){b.disabled=true;try{await fetch(API+'/reminders/delete',{method:'POST',headers:Object.assign({'Content-Type':'application/json'},hdr()),body:JSON.stringify({id:x.id})})}catch(e){};renderList()};
+        row.appendChild(s);row.appendChild(b);box.appendChild(row);
+      });
+    }catch(e){box.innerHTML='<div style="opacity:.6;font-size:13px">مش قادر أجيب التذكيرات دلوقتي.</div>'}
+  }
+  function section(){
+    if(document.getElementById('mzRem'))return;
+    var first=document.querySelector('.mz-sec');if(!first)return;
+    var d=document.createElement('div');d.className='mz-sec';d.id='mzRem';
+    d.innerHTML='<h4>التذكيرات</h4><div id="mzRemList"></div>';
+    first.parentNode.insertBefore(d,first);
+    renderList();
+  }
+  if(typeof window.openSettings==='function'){
+    var o=window.openSettings;window.openSettings=function(){o.apply(this,arguments);setTimeout(section,60)};
+  }
+  setTimeout(poll,4000);
+  setInterval(poll,45000);
+  document.addEventListener('visibilitychange',function(){if(!document.hidden)poll()});
+})();
+</script>
+
 </body>
 </html>
 

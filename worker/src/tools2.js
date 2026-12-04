@@ -1,3 +1,4 @@
+import { addReminder, listReminders, deleteReminder } from './reminders.js';
 // modrek-ai: extra tools (read + effect). Effect tools always go through the confirmation card and the action log.
 const UA = { 'User-Agent': 'modrek-ai' };
 const J = { 'Content-Type': 'application/json' };
@@ -210,3 +211,24 @@ export const MORE_TOOLS = {
       return { job: id, note: 'لسه بيتجهز' };
     } },
 };
+
+Object.assign(MORE_TOOLS, {
+  reminder_add: {
+    provider: 'public', effect: false,
+    desc: 'Book a reminder for the user. Work out when_local from the current Cairo time you were given: "بعد ساعة", "بكرة الساعة 5", "كل يوم الصبح" etc. Use Cairo wall time.',
+    params: { text: 'what to remind about, short', when_local: 'YYYY-MM-DDTHH:MM in Cairo time', in_minutes: 'minutes from now, alternative to when_local', repeat: 'once or daily' },
+    async run(env, uid, a) { return addReminder(env, uid, a.text, a.when_local, a.repeat, 'site', a.in_minutes); },
+  },
+  reminder_list: {
+    provider: 'public', effect: false,
+    desc: 'List the reminders the user still has open, with their Cairo time.',
+    params: {},
+    async run(env, uid) { return listReminders(env, uid); },
+  },
+  reminder_delete: {
+    provider: 'public', effect: false,
+    desc: 'Delete one of the user reminders by its id (get ids from reminder_list).',
+    params: { id: 'reminder id' },
+    async run(env, uid, a) { return deleteReminder(env, uid, a.id); },
+  },
+});
