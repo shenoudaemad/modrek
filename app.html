@@ -6275,6 +6275,7 @@ currentAbortController=new AbortController();
 try{
 var r=await request(function(m){phase=m;if(!full)bub.innerHTML=lab()});
 try{var _mm=r.headers.get('x-modrek-model');if(_mm&&window.mzSetModel)window.mzSetModel(_mm)}catch(e){}
+try{var _ms=r.headers.get('x-modrek-sources');if(_ms){JSON.parse(decodeURIComponent(_ms)).forEach(function(x){if(x&&x.url&&!src.some(function(y){return y.url===x.url}))src.push({url:x.url,title:x.title})})}}catch(e){}
 phase=prof().wait;
 var rd=r.body.getReader(),dc=new TextDecoder(),buf='';
 for(;;){var x=await rd.read();if(x.done)break;buf+=dc.decode(x.value,{stream:true});var ls=buf.split('\n');buf=ls.pop();

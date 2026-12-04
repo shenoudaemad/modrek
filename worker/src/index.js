@@ -44,11 +44,19 @@ const STRAY_RE = /[\u00C0-\u024F\u1E00-\u1EFF\u0400-\u052F\u0590-\u05FF\u0900-\u
 const RATE_LIMIT = 30; // requests per minute per IP, best-effort per isolate
 const rateBuckets = new Map();
 
+function srcHeader(list) {
+  try {
+    const clean = (list || []).filter((x) => x && x.url).slice(0, 5).map((x) => ({ title: String(x.title || '').slice(0, 120), url: String(x.url) }));
+    if (!clean.length) return {};
+    return { 'X-Modrek-Sources': encodeURIComponent(JSON.stringify(clean)) };
+  } catch { return {}; }
+}
 function corsHeaders(origin) {
   const h = {
     'Access-Control-Allow-Methods': 'POST, PUT, GET, OPTIONS',
     'Access-Control-Allow-Headers':
       'content-type, authorization, x-api-key, anthropic-version, anthropic-beta, anthropic-dangerous-direct-browser-access',
+    'Access-Control-Expose-Headers': 'x-modrek-model, x-modrek-first-ms, x-modrek-attempt, x-modrek-lane, x-modrek-sources',
     'Access-Control-Max-Age': '86400',
   };
   if (origin && ALLOWED_ORIGINS.has(origin)) h['Access-Control-Allow-Origin'] = origin;
@@ -1894,6 +1902,7 @@ export default {
     const maxTokens = body.detail === true ? Math.min(reqMax, 2600) : Math.min(reqMax, MAX_OUTPUT_TOKENS);
     const wantsStream = body.stream === true;
     let memUid = null;
+    let webSources = [];
     let noLive = false;
     if (!light) { try { env.__cool = await sharedCooldowns(env); } catch (e) {} }
     const aiModel = light ? LIGHT_MODEL : MODEL;
@@ -1909,10 +1918,11 @@ export default {
       memUid = await authOptional(request, env); if (memUid) ctx.waitUntil(bumpUsage(env, memUid));
       if (memUid) { try { memExtra = memPrompt(await memList(env, memUid)); } catch {} }
       let webExtra = '';
+      webSources = [];
       // A message about how he feels is not a research question: searching first cost 6.7s of silence
       // on messages like "تعبان ومش عارف أبدأ منين". Only search when the message is actually about facts.
       const feeling = /(تعبان|تعبت|مضايق|زعلان|زهقان|حاسس|حاسسني|مبسوط|خايف|قلقان|مش عارف|مش قادر|محتار|فرحان|مكتئب|مليت|طفشت)/.test(lastUser);
-      if (SEARCH_RE.test(lastUser) && !feeling && !(body.agent === true && AGENT_RE.test(lastUser))) { try { webExtra = await groundedNotes(env, lastUser, msgs); } catch {} }
+      if (SEARCH_RE.test(lastUser) && !feeling && !(body.agent === true && AGENT_RE.test(lastUser))) { try { const gr = await groundedNotes(env, lastUser, msgs); webExtra = (gr && gr.notes) || ''; webSources = (gr && gr.sources) || []; } catch {} }
       if (String(webExtra || '').trim().length >= 80) webExtra += '\n[قاعدة الأرقام] انقل أي رقم من البيانات الحية زي ما هو بالظبط. ممنوع تألف نطاق أو تحسب متوسط من عندك، وممنوع تجمع رقمين مختلفين في جملة واحدة. لو مفيش رقم واضح في البيانات، قول إنك مش شايف سعر حديث دلوقتي.';
       if (SEARCH_RE.test(lastUser) && String(webExtra || '').trim().length < 80) webExtra += '\n[مفيش نتائج مؤكدة] البحث مجابش نتايج موثوقة. قول إنك مش متأكد ومتألفش أسماء أو أرقام أو نتايج؛ ولو ينفع اسأله يوضح أكتر.';
       noLive = !feeling && SEARCH_RE.test(lastUser) && String(webExtra || '').trim().length < 80;
@@ -1953,7 +1963,7 @@ export default {
         }
         return new Response(liveSSE(st, model, false), {
           headers: {
-            'X-Modrek-Model': lastGem.model || 'cloudflare', 'X-Modrek-First-Ms': String(lastGem.ms), 'X-Modrek-Attempt': String(lastAttempt), 'X-Modrek-Lane': 'race:' + lastLane, 'X-Modrek-CFErr': lastCfErr,
+            'X-Modrek-Model': lastGem.model || 'cloudflare', 'X-Modrek-First-Ms': String(lastGem.ms), 'X-Modrek-Attempt': String(lastAttempt), 'X-Modrek-Lane': 'race:' + lastLane, 'X-Modrek-CFErr': lastCfErr, ...srcHeader(webSources),
             'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-cache, no-transform', 'X-Accel-Buffering': 'no',
             ...corsHeaders(origin),
           },
@@ -1984,7 +1994,7 @@ export default {
     if (wantsStream) {
       return new Response(liveSSE(result, model, cleanStray), {
         headers: {
-          'X-Modrek-Model': lastGem.model || 'cloudflare', 'X-Modrek-First-Ms': String(lastGem.ms), 'X-Modrek-Attempt': String(lastAttempt),
+          'X-Modrek-Model': lastGem.model || 'cloudflare', 'X-Modrek-First-Ms': String(lastGem.ms), 'X-Modrek-Attempt': String(lastAttempt), ...srcHeader(webSources),
           'Content-Type': 'text/event-stream; charset=utf-8',
           'Cache-Control': 'no-cache, no-transform',
           'X-Accel-Buffering': 'no',
@@ -2008,7 +2018,7 @@ export default {
           output_tokens: (usage && usage.completion_tokens) || 0,
         },
       }),
-      { headers: { 'Content-Type': 'application/json', 'X-Modrek-Model': lastGem.model || 'cloudflare', ...corsHeaders(origin) } }
+      { headers: { 'Content-Type': 'application/json', 'X-Modrek-Model': lastGem.model || 'cloudflare', ...srcHeader(webSources), ...corsHeaders(origin) } }
     );
   },
 };
