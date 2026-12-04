@@ -5246,7 +5246,19 @@ window.mzSetModel=function(name){
 /* A small multi-file project panel: files live on the device, run as HTML/JS, and download as one ZIP. */
 (function(){
   var K='modrek_project_v1';
-  function load(){try{return JSON.parse(localStorage.getItem(K)||'null')||{files:[{n:'index.html',t:'<!doctype html>\n<h1>أهلاً</h1>'}]}}catch(e){return {files:[{n:'index.html',t:'<!doctype html>\n<h1>أهلاً</h1>'}]}}}
+  var DEF={files:[{n:'index.html',t:'<!doctype html>\n<h1>أهلاً</h1>'}]};
+  function norm(p){
+    if(!p||!Array.isArray(p.files)||!p.files.length) return {files:DEF.files.slice()};
+    var out=[];
+    p.files.forEach(function(f,i){
+      if(!f||typeof f!=='object') return;
+      var n=f.n||f.name||('file'+(i+1)+'.html');
+      var t=(f.t!=null)?f.t:(f.content!=null?f.content:'');
+      out.push({n:String(n),t:String(t)});
+    });
+    return out.length?{files:out}:{files:DEF.files.slice()};
+  }
+  function load(){try{return norm(JSON.parse(localStorage.getItem(K)||'null'))}catch(e){return {files:DEF.files.slice()}}}
   function save(p){try{localStorage.setItem(K,JSON.stringify(p))}catch(e){}}
   var P=load(), cur=0, box=null, ed=null, list=null, pv=null;
   function el(t,c,x){var e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e}
@@ -5269,7 +5281,9 @@ window.mzSetModel=function(name){
   function draw(){
     build(); list.innerHTML='';
     P.files.forEach(function(f,i){
-      var r=el('div','mz-proj-r'+(i===cur?' on':'')); r.appendChild(el('span',null,f.n));
+      var r=el('div','mz-proj-r'+(i===cur?' on':'')); var nm=el('span','mz-proj-n',f.n);
+      nm.ondblclick=function(ev){ev.stopPropagation();var v=prompt('اسم الملف',f.n);if(!v)return;f.n=v;save(P);draw()};
+      r.appendChild(nm);
       var d=el('button','mz-proj-d','×'); d.onclick=function(ev){ev.stopPropagation();if(P.files.length<2)return;P.files.splice(i,1);cur=0;save(P);draw()};
       r.appendChild(d); r.onclick=function(){cur=i;draw()}; list.appendChild(r);
     });
@@ -5309,7 +5323,12 @@ window.mzSetModel=function(name){
    +'.mz-proj-r.on{background:#1e1e24;color:#f0d9a0}.mz-proj-d{background:none;border:0;color:#888;cursor:pointer}'
    +'.mz-proj-e{flex:1;background:#111114;color:#eee;border:1px solid #2a2a30;border-radius:10px;padding:10px;font:13px/1.6 ui-monospace,monospace;direction:ltr;text-align:left;resize:none}'
    +'.mz-proj-fo{display:flex;gap:8px}.mz-proj-fo button{flex:1;padding:10px;border-radius:10px;border:1px solid #3a3a44;background:#191920;color:#f0d9a0;font-family:inherit;font-size:13px;cursor:pointer}'
-   +'.mz-proj-p{height:38%;border:1px solid #2a2a30;border-radius:10px;background:#fff}';
+   +'.mz-proj-p{height:38%;border:1px solid #2a2a30;border-radius:10px;background:#fff;width:100%}'
+   +'.mz-proj-n{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;direction:ltr;text-align:left}'
+   +'@media (max-width:640px){.mz-proj{padding:10px;gap:8px}.mz-proj-b{flex-direction:column;gap:8px}'
+   +'.mz-proj-f{width:auto;max-height:112px;flex:0 0 auto;display:flex;flex-direction:row;flex-wrap:nowrap;gap:6px;overflow-x:auto;overflow-y:hidden;padding:6px}'
+   +'.mz-proj-r{flex:0 0 auto;gap:8px;border:1px solid #2a2a30;max-width:56vw}.mz-proj-r.on{border-color:#f0d9a0}'
+   +'.mz-proj-e{min-height:0}.mz-proj-p{height:34%}.mz-proj-fo button{padding:11px 6px;font-size:12px}}';
   document.head.appendChild(st);
 })();
 </script>
