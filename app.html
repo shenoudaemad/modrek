@@ -4980,10 +4980,10 @@ return{is:is,hit:hit,locked:locked,msg:msg}})();
 var API='https://modrek-ai.shenoudaemadofficialpage.workers.dev';
 function tok(){try{return authToken()}catch(e){return ''}}
 function call(path,method,body){var t=tok();if(!t)return Promise.reject(new Error('login'));return fetch(API+path,{method:method||'GET',headers:Object.assign({'Authorization':'Bearer '+t},body?{'Content-Type':'application/json'}:{}),body:body?JSON.stringify(body):undefined}).then(function(r){return r.json().catch(function(){return{}}).then(function(j){if(!r.ok)throw new Error((j.error&&j.error.message)||'error');return j})})}
-var NAMES={google:'Google (Gmail وCalendar وDrive)',github:'GitHub'};
+var NAMES={google:'Google',github:'GitHub'};
 function fill(o){var box=o.querySelector('#mzConn');if(!box)return;box.textContent='جاري التحميل…';
 call('/connections').then(function(j){box.innerHTML='';Object.keys(Object.assign({google:1,github:1},j.available||{})).forEach(function(p){var c=(j.connections||[]).filter(function(x){return x.provider===p})[0],row=document.createElement('div');row.className='mz-acc';
-var l=document.createElement('div');l.textContent=NAMES[p]||(j.names||{})[p]||p;if(c){var s=document.createElement('small');s.textContent=c.account_label||'';l.appendChild(s)}
+var l=document.createElement('div');l.textContent=NAMES[p]||(j.names||{})[p]||p;if(p==='google'){var gd=document.createElement('small');gd.textContent='بريد وتقويم ودرايف';l.appendChild(gd)}if(c){var s=document.createElement('small');s.textContent=c.account_label||'';l.appendChild(s)}
 var b=document.createElement('button');b.className='mz-btn'+(c?' bad':'');
 if(c){b.textContent='فصل';b.onclick=function(){b.disabled=true;call('/connections/disconnect','POST',{provider:p}).then(function(){fill(o)}).catch(function(){b.disabled=false;showToast('معرفناش نفصل الحساب')})}}
 else if(!(j.available||{})[p]){b.textContent='غير مفعّل بعد';b.disabled=true}
