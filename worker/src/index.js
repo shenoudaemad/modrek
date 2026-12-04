@@ -1132,6 +1132,8 @@ async function handleBotRoute(request, env, origin, path) {
     const cat = toolCatalog(await listProviders(env, uid));
     if (!cat.length) return jsonOk({ linked: true, tools: 0, text: '', cards: [] }, origin);
     const msgs = Array.isArray(b.messages) ? b.messages.slice(-12) : [];
+    const lastU = String((msgs[msgs.length - 1] || {}).content || '');
+    if (!AGENT_RE.test(lastU)) return jsonOk({ linked: true, handled: false, tools: cat.length, text: '', cards: [] }, origin);
     let out;
     try { out = await runAgent(env, uid, msgs, cat, 'telegram'); } catch (e) { out = 'حصلت مشكلة أثناء التنفيذ: ' + String((e && e.message) || e).slice(0, 200); }
     const cards = [];
