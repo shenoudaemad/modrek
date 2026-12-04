@@ -5442,7 +5442,7 @@ async function mzPw(mode){var e=document.getElementById('mzPwErr');e.textContent
           <span class="me-feat-badge">Modrek AI</span>
         </div>
         <div class="me-feat-desc">تحليل الصور، الرسوم البيانية، الكود المكتوب بخط اليد. Modrek يرى ويفهم كل ما ترفعه</div>
-        <button class="me-feat-btn" onclick="showNanoToast('🖼️ رفع صورة للتحليل — قريباً!')">👁️ تحليل صورة</button>
+        <button class="me-feat-btn" onclick="pickImage()">👁️ تحليل صورة</button>
       </div>
 
     </div>
@@ -5847,7 +5847,8 @@ function activateCoT() {
 function openPersonaSelector() { switchMeTab('tools'); }
 
 function openRagUpload() {
-  showNanoToast('📎 ميزة RAG قريباً!');
+  // RAG is not built yet, so the button sends the user to what does work: upload a document and ask about it.
+  pickDoc();
 }
 
 // ── AI Tools ──
