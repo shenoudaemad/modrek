@@ -3155,7 +3155,11 @@ async function modrekDeleteAccount() {
       <!-- Popup Features Menu -->
       <div id="featMenu" style="display:none;position:absolute;bottom:90px;right:24px;background:var(--surface);border:1px solid var(--border);border-radius:16px;padding:12px;z-index:50;box-shadow:0 8px 32px rgba(0,0,0,0.4);min-width:220px;animation:msgIn 0.2s ease">
         <div style="font-size:10px;color:var(--muted);letter-spacing:1.5px;text-transform:uppercase;padding:4px 8px 10px;font-weight:700">الأدوات</div>
-        <button class="feat-popup-btn" onclick="pickDoc();closeFeatMenu()">
+        <button class="feat-popup-btn" onclick="window.mzProjOpen&&mzProjOpen();closeFeatMenu()">
+          <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M3 7h6l2 2h10v10H3z"/></svg>
+          مشروع متعدد الملفات
+        </button>
+<button class="feat-popup-btn" onclick="pickDoc();closeFeatMenu()">
           <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M21.44 11.05l-9.19 9.19a6 6 0 01-8.49-8.49l9.19-9.19a4 4 0 015.66 5.66l-9.2 9.19a2 2 0 01-2.83-2.83l8.49-8.48"/></svg>
           رفع ملف
         </button>
@@ -5236,6 +5240,77 @@ window.mzSetModel=function(name){
     fetch('https://modrek-ai.shenoudaemadofficialpage.workers.dev/v1/now',{cache:'no-store'}).then(function(r){return r.ok?r.json():null}).then(function(j){ if(j&&j.model) window.mzSetModel(j.model) }).catch(function(){});
   }catch(e){} }
   if(document.readyState==='complete') now(); else addEventListener('load', now);
+})();
+</script>
+<script id="modrek-project">
+/* A small multi-file project panel: files live on the device, run as HTML/JS, and download as one ZIP. */
+(function(){
+  var K='modrek_project_v1';
+  function load(){try{return JSON.parse(localStorage.getItem(K)||'null')||{files:[{n:'index.html',t:'<!doctype html>\n<h1>أهلاً</h1>'}]}}catch(e){return {files:[{n:'index.html',t:'<!doctype html>\n<h1>أهلاً</h1>'}]}}}
+  function save(p){try{localStorage.setItem(K,JSON.stringify(p))}catch(e){}}
+  var P=load(), cur=0, box=null, ed=null, list=null, pv=null;
+  function el(t,c,x){var e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e}
+  function build(){
+    if(box) return box;
+    box=el('div','mz-proj'); box.id='mzProj';
+    var head=el('div','mz-proj-h'); head.appendChild(el('b',null,'مشروع'));
+    var x=el('button','mz-proj-x','×'); x.onclick=close; head.appendChild(x); box.appendChild(head);
+    var body=el('div','mz-proj-b'); list=el('div','mz-proj-f'); ed=el('textarea','mz-proj-e'); ed.spellcheck=false;
+    ed.oninput=function(){P.files[cur].t=ed.value; save(P)};
+    body.appendChild(list); body.appendChild(ed); box.appendChild(body);
+    var foot=el('div','mz-proj-fo');
+    var a=el('button',null,'+ ملف'); a.onclick=function(){var n=prompt('اسم الملف','file'+(P.files.length+1)+'.html');if(!n)return;P.files.push({n:n,t:''});cur=P.files.length-1;save(P);draw()};
+    var p=el('button',null,'معاينة'); p.onclick=preview;
+    var z=el('button',null,'تنزيل ZIP'); z.onclick=zipAll;
+    foot.appendChild(a);foot.appendChild(p);foot.appendChild(z); box.appendChild(foot);
+    pv=el('iframe','mz-proj-p'); pv.setAttribute('sandbox','allow-scripts allow-forms'); pv.hidden=true; box.appendChild(pv);
+    document.body.appendChild(box); return box;
+  }
+  function draw(){
+    build(); list.innerHTML='';
+    P.files.forEach(function(f,i){
+      var r=el('div','mz-proj-r'+(i===cur?' on':'')); r.appendChild(el('span',null,f.n));
+      var d=el('button','mz-proj-d','×'); d.onclick=function(ev){ev.stopPropagation();if(P.files.length<2)return;P.files.splice(i,1);cur=0;save(P);draw()};
+      r.appendChild(d); r.onclick=function(){cur=i;draw()}; list.appendChild(r);
+    });
+    ed.value=P.files[cur]?P.files[cur].t:''; pv.hidden=true;
+  }
+  function open(){build(); draw(); box.classList.add('on')}
+  function close(){if(box)box.classList.remove('on')}
+  function preview(){
+    var html=P.files.filter(function(f){return /\.html?$/i.test(f.n)})[0];
+    if(!html){alert('محتاج ملف .html عشان تعاين');return}
+    var css=P.files.filter(function(f){return /\.css$/i.test(f.n)}).map(function(f){return '<style>'+f.t+'</style>'}).join('');
+    var js=P.files.filter(function(f){return /\.js$/i.test(f.n)}).map(function(f){return '<script>'+f.t+'<\/script>'}).join('');
+    pv.hidden=false; pv.srcdoc=html.t.replace(/<\/head>/i, css+'</head>')+js;
+  }
+  var CT=(function(){var t=[],c,i,k;for(i=0;i<256;i++){c=i;for(k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;t[i]=c>>>0}return t})();
+  function crc(d){var c=0xFFFFFFFF;for(var i=0;i<d.length;i++)c=CT[(c^d[i])&255]^(c>>>8);return(c^0xFFFFFFFF)>>>0}
+  function zipAll(){
+    var en=new TextEncoder(),parts=[],cd=[],off=0,csz=0;
+    P.files.forEach(function(f){
+      var n=en.encode(f.n),d=en.encode(f.t),c=crc(d),h=new DataView(new ArrayBuffer(30));
+      h.setUint32(0,0x04034b50,true);h.setUint16(4,20,true);h.setUint16(6,0x0800,true);h.setUint16(12,0x21,true);h.setUint32(14,c,true);h.setUint32(18,d.length,true);h.setUint32(22,d.length,true);h.setUint16(26,n.length,true);
+      parts.push(h.buffer,n,d);
+      var g=new DataView(new ArrayBuffer(46));g.setUint32(0,0x02014b50,true);g.setUint16(4,20,true);g.setUint16(6,20,true);g.setUint16(8,0x0800,true);g.setUint16(14,0x21,true);g.setUint32(16,c,true);g.setUint32(20,d.length,true);g.setUint32(24,d.length,true);g.setUint16(28,n.length,true);g.setUint32(42,off,true);
+      cd.push(g.buffer,n); off+=30+n.length+d.length; csz+=46+n.length;
+    });
+    var e=new DataView(new ArrayBuffer(22));e.setUint32(0,0x06054b50,true);e.setUint16(8,P.files.length,true);e.setUint16(10,P.files.length,true);e.setUint32(12,csz,true);e.setUint32(16,off,true);
+    var b=new Blob(parts.concat(cd,[e.buffer]),{type:'application/zip'});
+    var a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='modrek-project.zip';document.body.appendChild(a);a.click();setTimeout(function(){URL.revokeObjectURL(a.href);a.remove()},800);
+  }
+  window.mzProjOpen=open;
+  var st=document.createElement('style');
+  st.textContent='.mz-proj{position:fixed;inset:0;z-index:900;background:rgba(10,10,12,.96);display:none;flex-direction:column;padding:12px;gap:10px}'
+   +'.mz-proj.on{display:flex}.mz-proj-h{display:flex;justify-content:space-between;align-items:center;color:#f0d9a0;font-size:15px}'
+   +'.mz-proj-x{background:none;border:0;color:#f0d9a0;font-size:22px;cursor:pointer}'
+   +'.mz-proj-b{flex:1;display:flex;gap:10px;min-height:0}.mz-proj-f{width:34%;overflow:auto;border:1px solid #2a2a30;border-radius:10px;padding:6px}'
+   +'.mz-proj-r{display:flex;justify-content:space-between;align-items:center;padding:8px;border-radius:8px;color:#ddd;font-size:13px;cursor:pointer}'
+   +'.mz-proj-r.on{background:#1e1e24;color:#f0d9a0}.mz-proj-d{background:none;border:0;color:#888;cursor:pointer}'
+   +'.mz-proj-e{flex:1;background:#111114;color:#eee;border:1px solid #2a2a30;border-radius:10px;padding:10px;font:13px/1.6 ui-monospace,monospace;direction:ltr;text-align:left;resize:none}'
+   +'.mz-proj-fo{display:flex;gap:8px}.mz-proj-fo button{flex:1;padding:10px;border-radius:10px;border:1px solid #3a3a44;background:#191920;color:#f0d9a0;font-family:inherit;font-size:13px;cursor:pointer}'
+   +'.mz-proj-p{height:38%;border:1px solid #2a2a30;border-radius:10px;background:#fff}';
+  document.head.appendChild(st);
 })();
 </script>
 </body>
