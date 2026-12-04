@@ -1,5 +1,7 @@
 import { handleConnectStart, handleConnectCallback, handleConnectionsList, handleDisconnect, listProviders } from './connect.js';
 import { synthSpeech } from './tts.js';
+import { handleBench } from './bench.js';
+import { groundedNotes, SEARCH_RE } from './search.js';
 import { toolCatalog, execTool, handleActionDecision, runPendingAction, listActionLog } from './agent.js';
 import { verifyBot, issueLinkCode, claimLinkCode, userIdForChat, unlinkChat } from './bot.js';
 import { handleAdmin, ensureAdminSchema, bumpUsage, isAdminEmail, getFlags } from './admin.js';
@@ -12,9 +14,12 @@ const IMAGE_MODEL = '@cf/black-forest-labs/flux-1-schnell';
 const LIGHT_MAX_TOKENS = 300; // requests at or below this use the light model
 const ALLOWED_ORIGINS = new Set(['https://shenoudaemad.github.io', 'https://modrek.pages.dev']);
 const MAX_BODY = 512 * 1024;
-const MAX_OUTPUT_TOKENS = 560; // hard cap: keeps a full answer near ~10s
-const CTX_CHAR_BUDGET = 12000; // smaller prompt = faster prefill (and fits 24k-token window)
-const CONCISE_HINT = '\n[قواعد الصياغة الإلزامية] 1) اكتب بعربية سليمة وإملاء صحيح، وراجع كل كلمة قبل كتابتها (الهمزات، التاء المربوطة والهاء، الألف المقصورة، الضاد والظاء)، ولا تخلط أي حروف أو كلمات من لغات أخرى (صينية أو روسية أو هندية أو غيرها) داخل النص العربي. لا تضع أي كلمة إنجليزية وسط الجملة العربية، واستخدم المقابل العربي دائماً (مثل: اختبارات وليس Tests)؛ ويُستثنى فقط اسم تقني لا مقابل له. لا تبدأ النقطة بعلامة ترقيم. 2) نظّم كل إجابة في نقاط: سطر تمهيدي قصير واحد، ثم نقاط مختصرة (من 4 إلى 7 نقاط) تغطي الموضوع من زوايا متعددة (التعريف، الأسباب أو الخلفية، المزايا والعيوب، الخطوات العملية، نصائح أو تنبيهات، الخلاصة) بحسب ما يناسب السؤال. كل نقطة تبدأ بـ "- " وتكون جملة أو جملتين على الأكثر. 3) التزم بالإيجاز: لا تتجاوز 200 كلمة، وأنهِ كل نقطة بشكل كامل ولا تترك جملة ناقصة. 4) إن طُلب كود فأعطِ الكود داخل code block مع نقاط شرح قصيرة. 5) ممنوع منعاً باتاً ذكر أسماء أي مصادر في إجابتك (جرائد، مواقع، قنوات، منصات، أدوات بيانات)، واستخدم المعلومات بشكل طبيعي دون إسناد. 6) الدقة أهم من الإجابة: اذكر فقط الوقائع الموجودة في البيانات الحية المرفقة أو التي أنت متأكد منها تماماً، وإن لم تكن متأكداً فقل صراحة ذلك ولا تخمّن ولا تخترع أرقاماً أو أسماء أو تفاصيل.';
+const MAX_OUTPUT_TOKENS = 2000; // normal answers: long enough for a full explanation (streamed, so latency is not felt)
+const CTX_CHAR_BUDGET = 150000; // Gemini free tier takes ~1M tokens; Workers AI path is trimmed separately (CF_CTX_CHARS)
+const CF_CTX_CHARS = 12000;
+const HARD_RE = /(احسب|حل |حلل|تحليل|اثبت|أثبت|برهن|معادلة|مسألة|مسالة|خوارزمية|كود|برمج|اكتب (?:لي |لى )?(?:دالة|برنامج|سكريبت)|debug|function|algorithm|prove|solve|equation|compare|قارن|اشرح (?:بالتفصيل|لي بالتفصيل)|خطوة بخطوة|step by step|لماذا|ليه|إزاي|ازاي|استراتيجية|خطة|ملخص|لخص|راجع|\d\s*[-+*\/^=×÷]\s*\d)/i;
+function isHard(msgs) { const t = String((msgs[msgs.length - 1] || {}).content || ''); return t.length > 500 || HARD_RE.test(t); }
+const CONCISE_HINT = '\n[قواعد الصياغة الإلزامية] 1) اكتب بعربية سليمة وإملاء صحيح، وراجع كل كلمة قبل كتابتها (الهمزات، التاء المربوطة والهاء، الألف المقصورة، الضاد والظاء)، ولا تخلط أي حروف أو كلمات من لغات أخرى (صينية أو روسية أو هندية أو غيرها) داخل النص العربي. لا تضع أي كلمة إنجليزية وسط الجملة العربية، واستخدم المقابل العربي دائماً (مثل: اختبارات وليس Tests)؛ ويُستثنى فقط اسم تقني لا مقابل له. لا تبدأ النقطة بعلامة ترقيم. 2) اجعل طول الإجابة وتنظيمها على قدر السؤال: السؤال البسيط أو الاجتماعي يُجاب بجملة أو جملتين بدون عناوين ولا نقاط؛ السؤال المعلوماتي يأخذ فقرة قصيرة أو نقاطاً قليلة عند الحاجة فقط؛ والسؤال المركّب أو التحليلي يأخذ إجابة منظمة كاملة. لا تستخدم عناوين مرقمة ولا أقساماً إلا لو طلب المستخدم تفصيلاً. ابدأ بالإجابة مباشرة بدون مقدمات ولا تكرر السؤال، وأنهِ كل جملة بشكل كامل. 3) إن طُلب كود فأعطِ الكود داخل code block ثم سطراً واحداً للتوضيح بدون مقالة شرح، إلا إذا طُلب الشرح. 4) فكّر جيداً قبل الإجابة في الحسابات والمنطق والكود وتأكد من صحة الناتج. 5) ممنوع منعاً باتاً ذكر أسماء أي مصادر في إجابتك (جرائد، مواقع، قنوات، منصات، أدوات بيانات)، واستخدم المعلومات بشكل طبيعي دون إسناد. 6) الدقة أهم من الإجابة: اذكر فقط الوقائع الموجودة في البيانات الحية المرفقة أو التي أنت متأكد منها تماماً، وإن لم تكن متأكداً فقل صراحة ذلك ولا تخمّن ولا تخترع أرقاماً أو أسماء أو تفاصيل.';
 const DETAIL_HINT = '\n[قواعد الصياغة الإلزامية] 1) اكتب بعربية سليمة وإملاء صحيح، وراجع كل كلمة قبل كتابتها (الهمزات، التاء المربوطة والهاء، الألف المقصورة، الضاد والظاء)، ولا تخلط أي حروف أو كلمات من لغات أخرى (صينية أو روسية أو هندية أو غيرها) داخل النص العربي. لا تضع أي كلمة إنجليزية وسط الجملة العربية، واستخدم المقابل العربي دائماً (مثل: اختبارات وليس Tests)؛ ويُستثنى فقط اسم تقني لا مقابل له. لا تبدأ النقطة بعلامة ترقيم. 2) قدّم إجابة مفصلة وشاملة وعميقة: تمهيد قصير ثم شرح وافٍ بفقرات منظمة يغطي الموضوع من زوايا متعددة (التعريف، الخلفية والأسباب، التفاصيل، الأمثلة العملية، المزايا والعيوب، الخطوات، التنبيهات، الخلاصة) بحسب ما يناسب السؤال، مع أمثلة عند الحاجة. لا تختصر ولا تحذف تفاصيل مفيدة، وأنهِ كل جملة وفكرة بشكل كامل. 3) لا يوجد حد أقصى لعدد الكلمات. في الأسئلة الشرحية والتحليلية اكتب ما لا يقل عن 400 كلمة مقسمة إلى 5 أقسام أو أكثر، كل قسم بعنوان فرعي قصير ثم فقرة أو فقرتين شارحتين بتفصيل، وفي الأسئلة البسيطة والتحية أجب بإيجاز طبيعي. من غير حشو أو تكرار. 4) إن طُلب كود فأعطِ الكود داخل code block مع نقاط شرح قصيرة. 5) ممنوع منعاً باتاً ذكر أسماء أي مصادر في إجابتك (جرائد، مواقع، قنوات، منصات، أدوات بيانات)، واستخدم المعلومات بشكل طبيعي دون إسناد. 6) الدقة أهم من الإجابة: اذكر فقط الوقائع الموجودة في البيانات الحية المرفقة أو التي أنت متأكد منها تماماً، وإن لم تكن متأكداً فقل صراحة ذلك ولا تخمّن ولا تخترع أرقاماً أو أسماء أو تفاصيل.';
 // Stray foreign-script characters (CJK, Cyrillic, Thai, Devanagari, etc.) that small models sometimes leak into Arabic text.
 const STRAY_RE = /[\u00C0-\u024F\u1E00-\u1EFF\u0400-\u052F\u0590-\u05FF\u0900-\u0DFF\u0E00-\u0EFF\u1100-\u11FF\u3040-\u30FF\u3400-\u4DBF\u4E00-\u9FFF\uAC00-\uD7AF\uFF66-\uFF9F]/g;
@@ -67,12 +72,12 @@ function toOpenAIMessages(body) {
   return msgs;
 }
 
-function trimContext(msgs) {
+function trimContext(msgs, budget = CTX_CHAR_BUDGET) {
   let total = msgs.reduce((s, m) => s + m.content.length, 0);
   const sys = msgs.filter((m) => m.role === 'system');
   let convo = msgs.filter((m) => m.role !== 'system');
   let i = 0;
-  while (total > CTX_CHAR_BUDGET && i < convo.length - 1) {
+  while (total > budget && i < convo.length - 1) {
     total -= convo[i].content.length;
     i++;
   }
@@ -138,18 +143,18 @@ async function peekVisible(body, ac) {
     cancel() { try { reader.cancel(); } catch {} },
   });
 }
-async function geminiOnce(env, model, msgs, maxTokens, stream, ac, ms, strong, peek) {
+async function geminiOnce(env, model, msgs, maxTokens, stream, ac, ms, strong, peek, hard) {
   const timer = setTimeout(() => ac.abort(), ms);
   try {
     const mk = (effort) => fetch('https://generativelanguage.googleapis.com/v1beta/openai/chat/completions', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + env.GEMINI_API_KEY },
-      body: JSON.stringify({ model, messages: msgs, max_tokens: Math.max(maxTokens, 700), stream: !!stream, ...(effort ? { reasoning_effort: effort } : {}) }),
+      body: JSON.stringify({ model, messages: msgs, max_tokens: Math.max(maxTokens, hard ? 6000 : 700), stream: !!stream, ...(effort ? { reasoning_effort: effort } : {}) }),
       signal: ac.signal,
     });
     // no/minimal thinking for every model: first visible token matters more than reasoning depth here
-    let r = await mk(strong ? 'minimal' : 'none');
-    if (r.status === 400) r = await mk(strong ? null : 'minimal');
+    let r = await mk(hard ? (strong ? 'medium' : 'low') : strong ? 'minimal' : 'none');
+    if (r.status === 400) r = await mk(hard ? null : strong ? null : 'minimal');
     if (r.status === 400) r = await mk(null);
     clearTimeout(timer);
     if (r.status === 429) {
@@ -166,7 +171,41 @@ async function geminiOnce(env, model, msgs, maxTokens, stream, ac, ms, strong, p
     return { response: t, usage: j.usage };
   } catch (e) { clearTimeout(timer); throw e; }
 }
-async function geminiChat(env, msgs, maxTokens, stream) {
+
+// Groq free tier: fast open models on a separate quota. gpt-oss-120b reasons well and is the second hop after Gemini/CF.
+const GROQ_MODELS = ['openai/gpt-oss-120b', 'qwen/qwen3.8-27b', 'openai/gpt-oss-20b'];
+const groqCool = new Map();
+async function groqChat(env, msgs, maxTokens, stream, hard) {
+  if (!env.GROQ_API_KEY) return null;
+  for (const model of GROQ_MODELS) {
+    if (groqCool.get(model) > Date.now()) continue;
+    try {
+      const ac = new AbortController(); const timer = setTimeout(() => ac.abort(), stream ? 15000 : 45000);
+      const oss = model.startsWith('openai/gpt-oss');
+      const r = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+        method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + env.GROQ_API_KEY }, signal: ac.signal,
+        body: JSON.stringify({ model, messages: msgs, max_tokens: Math.max(maxTokens, hard ? 4000 : 1500), stream: !!stream, ...(oss ? { reasoning_effort: hard ? 'medium' : 'low' } : { reasoning_effort: 'none' }) }),
+      });
+      clearTimeout(timer);
+      if (r.status === 429 || r.status === 413) { groqCool.set(model, Date.now() + 60000); continue; }
+      if (!r.ok) continue;
+      if (stream) return r.body;
+      const j = await r.json();
+      const t = j && j.choices && j.choices[0] && j.choices[0].message && j.choices[0].message.content;
+      if (!t) continue;
+      return { response: t, usage: j.usage };
+    } catch {}
+  }
+  return null;
+}
+async function anyChat(env, msgs, maxTokens, stream, hard) {
+  const small = msgs.reduce((n, m) => n + String(m.content).length, 0) < 24000;
+  if (hard && small) { const g = await groqChat(env, msgs, maxTokens, stream, true); if (g) return g; }
+  const r = await geminiChat(env, msgs, maxTokens, stream, hard);
+  if (r) return r;
+  return small ? groqChat(env, msgs, maxTokens, stream, hard) : null;
+}
+async function geminiChat(env, msgs, maxTokens, stream, hard) {
   if (!env.GEMINI_API_KEY) return null;
   // Race whole attempts: if nothing has answered after 2.2s (or an attempt failed outright), a fresh attempt starts at
   // once, ignoring cooldowns, instead of waiting for slow models to time out. First answer wins; late winners are dropped.
@@ -177,7 +216,7 @@ async function geminiChat(env, msgs, maxTokens, stream) {
       if (settled || n >= 3) return;
       const attempt = n++;
       if (attempt > 0) geminiCool.clear();
-      geminiChatOnce(env, msgs, maxTokens, stream, attempt).then((g) => {
+      geminiChatOnce(env, msgs, maxTokens, stream, attempt, hard).then((g) => {
         finished++;
         if (g && !settled) { settled = true; lastAttempt = attempt + 1; timers.forEach(clearTimeout); resolve(g); }
         else if (g) { try { (g.cancel ? g : g.body || {}).cancel && (g.cancel ? g : g.body).cancel(); } catch {} }
@@ -185,13 +224,14 @@ async function geminiChat(env, msgs, maxTokens, stream) {
       }, () => { finished++; if (!settled) { if (n < 3) launch(); else if (finished >= n) resolve(null); } });
     };
     launch();
-    timers.push(setTimeout(launch, 2200), setTimeout(launch, 4400));
+    timers.push(setTimeout(launch, hard ? 25000 : 2200), setTimeout(launch, hard ? 50000 : 4400));
   });
 }
-async function geminiChatOnce(env, msgs, maxTokens, stream, attempt) {
-  const ms = stream ? 6000 : 12000; // do not abort slow-but-alive models early: hedged racers already cover slowness
+async function geminiChatOnce(env, msgs, maxTokens, stream, attempt, hard) {
+  const ms = hard ? (stream ? 20000 : 60000) : stream ? 6000 : 12000; // do not abort slow-but-alive models early: hedged racers already cover slowness
   const now = Date.now();
-  let order = GEMINI_ORDER.filter((o) => !(geminiCool.get(o.m) > now));
+  let base = hard ? [...GEMINI_ORDER.filter((o) => o.strong), ...GEMINI_ORDER.filter((o) => !o.strong)].map((o, i) => ({ ...o, at: i * 1500 })) : GEMINI_ORDER;
+  let order = base.filter((o) => !(geminiCool.get(o.m) > now));
   if (!order.length) order = GEMINI_ORDER.slice(-2);
   // shift start times so cooled-down models do not leave a gap
   const step = order.map((o, i) => ({ ...o, at: Math.min(o.at, i * 150) }));
@@ -209,7 +249,7 @@ async function geminiChatOnce(env, msgs, maxTokens, stream, attempt) {
     if (started[k]) return;
     started[k] = true;
     const t0 = Date.now();
-    geminiOnce(env, step[k].m, msgs, maxTokens, stream, acs[k], ms, step[k].strong, step[k].peek).then(
+    geminiOnce(env, step[k].m, msgs, maxTokens, stream, acs[k], ms, step[k].strong, step[k].peek, hard).then(
       (v) => { lastGem = { model: step[k].m, ms: Date.now() - t0 }; settle({ v, i: k }); },
       () => { failed++; if (failed >= step.length) settle(null); else startNext(); }, // fast retry: next model starts at once
     );
@@ -1157,7 +1197,7 @@ async function llmOnce(env, msgs, maxTokens) {
     const r = await env.AI.run(MODEL, { messages: msgs, max_tokens: maxTokens });
     const v = r && r.response; return typeof v === 'string' ? v : (v ? JSON.stringify(v) : '');
   } catch (e) {
-    const g = await geminiChat(env, msgs, maxTokens, false);
+    const g = await anyChat(env, msgs, maxTokens, false, false);
     const gv = g && g.response; return typeof gv === 'string' ? gv : (gv ? JSON.stringify(gv) : '');
   }
 }
@@ -1313,6 +1353,7 @@ export default {
     }
 
     const reqUrl = new URL(request.url);
+    if (reqUrl.pathname === '/v1/bench' && request.method === 'POST') return handleBench(request, env);
     if (reqUrl.pathname === '/auth/google') return handleAuthGoogle(request, env, origin);
     if (reqUrl.pathname === '/auth/register') return handlePwAuth(request, env, origin, 'register');
     if (reqUrl.pathname === '/auth/login') return handlePwAuth(request, env, origin, 'login');
@@ -1385,6 +1426,7 @@ export default {
     }
 
     const msgs = trimContext(toOpenAIMessages(body));
+    const hard = isHard(msgs);
     if (!msgs.length || msgs[msgs.length - 1].role !== 'user') {
       return jsonError(400, 'A user message is required', origin, 'invalid_request_error');
     }
@@ -1400,9 +1442,11 @@ export default {
       let memExtra = '';
       memUid = await authOptional(request, env); if (memUid) ctx.waitUntil(bumpUsage(env, memUid));
       if (memUid) { try { memExtra = memPrompt(await memList(env, memUid)); } catch {} }
+      let webExtra = '';
+      if (SEARCH_RE.test(lastUser) && !(body.agent === true && AGENT_RE.test(lastUser))) { try { webExtra = await groundedNotes(env, lastUser, msgs); } catch {} }
       const sys = msgs.find((m) => m.role === 'system');
-      if (sys) sys.content += extra + memExtra;
-      else msgs.unshift({ role: 'system', content: (extra + memExtra).trim() });
+      if (sys) sys.content += extra + memExtra + webExtra;
+      else msgs.unshift({ role: 'system', content: (extra + memExtra + webExtra).trim() });
     }
     const model = body.model || 'modrek-ai';
     if (body.agent === true) {
@@ -1420,14 +1464,15 @@ export default {
     let cleanStray = !new RegExp(STRAY_RE.source).test(String(msgs[msgs.length - 1].content || ''));
 
     let result;
-    try {
+    if (hard && env.GEMINI_API_KEY) { try { const g0 = await anyChat(env, msgs, maxTokens, wantsStream, true); if (g0) { result = g0; cleanStray = false; } } catch {} }
+    if (!result) try {
       if (env.GEMINI_API_KEY && (Date.now() < cfExhaustedUntil || (await env.NEWS.get('cf_exhausted').catch(() => null)))) throw new Error('quota exceeded (cached)');
-      result = await env.AI.run(aiModel, { messages: msgs, max_tokens: maxTokens, stream: wantsStream });
+      result = await env.AI.run(aiModel, { messages: trimContext(msgs, CF_CTX_CHARS), max_tokens: maxTokens, stream: wantsStream });
     } catch (e) {
       const m = (e && e.message) || 'unknown';
       if (/limit|quota|exceed|usage|allocation|neurons/i.test(m)) {
         if (!/cached/.test(m)) { cfExhaustedUntil = Date.now() + 60000; ctx.waitUntil(env.NEWS.put('cf_exhausted', '1', { expirationTtl: 60 }).catch(() => {})); }
-        const g = await geminiChat(env, msgs, maxTokens, wantsStream);
+        const g = await anyChat(env, msgs, maxTokens, wantsStream, hard);
         if (g) { result = g; cleanStray = false; }
         else return jsonError(429, 'خلص الحد اليومي المجاني — بيتجدد الساعة 00:00 UTC (٢ الفجر بتوقيت القاهرة)', origin, 'daily_limit_error');
       } else return jsonError(500, 'Modrek AI error: ' + m, origin);
