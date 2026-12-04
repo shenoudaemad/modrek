@@ -231,6 +231,13 @@
       var row = document.createElement('div');
       row.textContent = (ok ? '✓ ' : '○ ') + (r && r.t ? r.t : String(r));
       row.style.color = ok ? '#7fbf7f' : '#d8d8da';
+      if (r && r.re) {
+        var pat = document.createElement('span');
+        pat.textContent = '  /' + r.re + '/';
+        pat.setAttribute('dir', 'ltr');
+        pat.style.cssText = 'color:#6f6f77;font:11px ui-monospace,monospace;unicode-bidi:isolate';
+        row.appendChild(pat);
+      }
       reqEl.appendChild(row);
     });
   }
