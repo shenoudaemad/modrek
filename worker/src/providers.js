@@ -9,6 +9,14 @@ async function jpost(url, init) {
   return { ok: r.ok, j };
 }
 
+
+const b64url = (buf) => btoa(String.fromCharCode(...new Uint8Array(buf))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+async function pkceVerifier(e, st) {
+  const k = await crypto.subtle.importKey('raw', new TextEncoder().encode(String(e.CANVA_OAUTH_CLIENT_SECRET) + '|pkce'), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  return b64url(await crypto.subtle.sign('HMAC', k, new TextEncoder().encode(String(st)))) + b64url(await crypto.subtle.sign('HMAC', k, new TextEncoder().encode('2' + st))).slice(0, 20);
+}
+async function pkceChallenge(v) { return b64url(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(v))); }
+
 export const PROVIDERS = {
   notion: {
     name: 'Notion', idKey: 'NOTION_OAUTH_CLIENT_ID', secKey: 'NOTION_OAUTH_CLIENT_SECRET',
@@ -98,6 +106,24 @@ export const PROVIDERS = {
       let label = 'Instagram';
       try { const a = await fetch('https://graph.instagram.com/me?fields=username&access_token=' + encodeURIComponent(tok), { signal: AbortSignal.timeout(8000) }); if (a.ok) label = '@' + ((await a.json()).username || ''); } catch {}
       return { access: tok, expires_in: ll.ok ? ll.j.expires_in : 3600, label };
+    },
+  },
+  canva: {
+    name: 'Canva', idKey: 'CANVA_OAUTH_CLIENT_ID', secKey: 'CANVA_OAUTH_CLIENT_SECRET',
+    async authUrl(e, st, cb) {
+      const ch = await pkceChallenge(await pkceVerifier(e, st));
+      return 'https://www.canva.com/api/oauth/authorize?response_type=code&code_challenge_method=s256&code_challenge=' + ch + '&client_id=' + encodeURIComponent(e.CANVA_OAUTH_CLIENT_ID) + '&scope=' + encodeURIComponent('profile:read design:meta:read design:content:read design:content:write asset:read asset:write folder:read folder:write') + '&redirect_uri=' + encodeURIComponent(cb) + '&state=' + encodeURIComponent(st);
+    },
+    async exchange(e, code, cb, st) {
+      const { ok, j } = await jpost('https://api.canva.com/rest/v1/oauth/token', { method: 'POST', headers: { Authorization: basic(e.CANVA_OAUTH_CLIENT_ID, e.CANVA_OAUTH_CLIENT_SECRET), 'Content-Type': 'application/x-www-form-urlencoded' }, body: form({ grant_type: 'authorization_code', code, code_verifier: await pkceVerifier(e, st), redirect_uri: cb }) });
+      if (!ok || !j.access_token) return null;
+      let label = 'Canva';
+      try { const a = await fetch('https://api.canva.com/rest/v1/users/me/profile', { headers: { Authorization: 'Bearer ' + j.access_token }, signal: AbortSignal.timeout(8000) }); if (a.ok) label = ((await a.json()).profile || {}).display_name || label; } catch {}
+      return { access: j.access_token, refresh: j.refresh_token, expires_in: j.expires_in, scope: j.scope, label };
+    },
+    async refresh(e, rt) {
+      const { ok, j } = await jpost('https://api.canva.com/rest/v1/oauth/token', { method: 'POST', headers: { Authorization: basic(e.CANVA_OAUTH_CLIENT_ID, e.CANVA_OAUTH_CLIENT_SECRET), 'Content-Type': 'application/x-www-form-urlencoded' }, body: form({ grant_type: 'refresh_token', refresh_token: rt }) });
+      return ok && j.access_token ? { access: j.access_token, expires_in: j.expires_in, refresh: j.refresh_token } : null;
     },
   },
 };

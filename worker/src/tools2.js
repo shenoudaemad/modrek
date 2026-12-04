@@ -142,4 +142,24 @@ export const MORE_TOOLS = {
   instagram_reply: { provider: 'instagram', effect: true, desc: 'Reply to an Instagram comment. Needs confirmation.', params: { comment_id: 'comment id', text: 'reply' },
     summary: (a) => `رد على تعليق Instagram ${a.comment_id}:\n${short(a.text, 300)}`,
     async run(env, uid, a, t) { await call(`https://graph.instagram.com/${gid(a.comment_id)}/replies`, t, { method: 'POST', headers: FORM, body: new URLSearchParams({ message: String(a.text) }) }); return { replied: true }; } },
+  // ── Canva (free Connect APIs; brand-template autofill is Enterprise-only, so it is not included) ──
+  canva_designs: { provider: 'canva', effect: false, desc: 'List or search the user Canva designs.', params: { query: 'optional search text' },
+    async run(env, uid, a, t) { const j = await call('https://api.canva.com/rest/v1/designs?limit=15' + (a.query ? '&query=' + encodeURIComponent(String(a.query)) : ''), t); return (j.items || []).map((d) => ({ id: d.id, title: d.title, edit: d.urls && d.urls.edit_url, view: d.urls && d.urls.view_url })); } },
+  canva_folder: { provider: 'canva', effect: false, desc: 'List items in a Canva folder ("root" for the top level).', params: { folder_id: 'folder id or root' },
+    async run(env, uid, a, t) { const j = await call(`https://api.canva.com/rest/v1/folders/${gid(a.folder_id || 'root')}/items?limit=30`, t); return (j.items || []).map((x) => ({ type: x.type, id: (x.design || x.folder || x.image || {}).id, name: (x.design || x.folder || x.image || {}).title || (x.folder || {}).name || (x.image || {}).name })); } },
+  canva_create_design: { provider: 'canva', effect: true, desc: 'Create a new blank Canva design from a preset (doc, whiteboard, presentation) with a title. Needs confirmation.', params: { preset: 'doc | whiteboard | presentation', title: 'design title' },
+    summary: (a) => `إنشاء تصميم Canva جديد (${a.preset}): ${a.title}`,
+    async run(env, uid, a, t) { const p = ['doc', 'whiteboard', 'presentation'].includes(String(a.preset)) ? String(a.preset) : 'presentation'; const j = await call('https://api.canva.com/rest/v1/designs', t, { method: 'POST', headers: J, body: JSON.stringify({ design_type: { type: 'preset', name: p }, title: String(a.title || 'تصميم جديد').slice(0, 255) }) }); const d = j.design || {}; return { id: d.id, edit: d.urls && d.urls.edit_url }; } },
+  canva_upload_asset: { provider: 'canva', effect: true, desc: 'Upload an image/file to the user Canva library from a public https URL. Needs confirmation.', params: { name: 'asset name', url: 'public https url' },
+    summary: (a) => `رفع ملف إلى مكتبة Canva: ${a.name}\n${a.url}`,
+    async run(env, uid, a, t) { const j = await call('https://api.canva.com/rest/v1/url-asset-uploads', t, { method: 'POST', headers: J, body: JSON.stringify({ name: String(a.name || 'asset').slice(0, 50), url: String(a.url) }) }); return { job: j.job && j.job.id, status: j.job && j.job.status }; } },
+  canva_export: { provider: 'canva', effect: true, desc: 'Export a Canva design as png, pdf or jpg and return download links. Needs confirmation.', params: { design_id: 'design id', format: 'png | pdf | jpg' },
+    summary: (a) => `تصدير تصميم Canva ${a.design_id} بصيغة ${a.format || 'pdf'}`,
+    async run(env, uid, a, t) {
+      const f = ['png', 'pdf', 'jpg'].includes(String(a.format)) ? String(a.format) : 'pdf';
+      const j = await call('https://api.canva.com/rest/v1/exports', t, { method: 'POST', headers: J, body: JSON.stringify({ design_id: gid(a.design_id), format: { type: f } }) });
+      const id = j.job && j.job.id; if (!id) throw new Error('no export job');
+      for (let i = 0; i < 8; i++) { await new Promise((r) => setTimeout(r, 2000)); const s = await call('https://api.canva.com/rest/v1/exports/' + id, t); if (s.job.status === 'success') return { urls: s.job.urls }; if (s.job.status === 'failed') throw new Error('export failed'); }
+      return { job: id, note: 'لسه بيتجهز' };
+    } },
 };

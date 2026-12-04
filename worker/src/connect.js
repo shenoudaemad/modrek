@@ -142,7 +142,7 @@ export async function handleConnectStart(request, env, origin, provider, deps) {
       '&state=' + encodeURIComponent(state);
   } else if (PROVIDERS[provider]) {
     if (!providerEnabled(env, provider)) return deps.jsonError(503, 'ربط ' + PROVIDERS[provider].name + ' غير مفعّل بعد', origin, 'config_error');
-    url = PROVIDERS[provider].authUrl(env, state, cbUrl(request, provider));
+    url = await PROVIDERS[provider].authUrl(env, state, cbUrl(request, provider));
   } else {
     return deps.jsonError(404, 'مزوّد غير معروف', origin, 'invalid_request_error');
   }
@@ -236,7 +236,7 @@ export async function handleConnectCallback(request, env, provider, deps) {
     }
     if (PROVIDERS[provider]) {
       const P = PROVIDERS[provider];
-      const r = await P.exchange(env, code, cbUrl(request, provider));
+      const r = await P.exchange(env, code, cbUrl(request, provider), state);
       if (!r) return donePage(provider, false, P.name);
       const prev = await env.DB.prepare('SELECT refresh_enc FROM connections WHERE user_id = ? AND provider = ?').bind(uid, provider).first();
       const refresh = r.refresh ? await encText(env, r.refresh) : (prev && prev.refresh_enc) || null;
