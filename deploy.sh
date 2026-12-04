@@ -3,6 +3,6 @@
 # Needs CLOUDFLARE_API_TOKEN (Pages edit permission) and CLOUDFLARE_ACCOUNT_ID in the environment.
 set -euo pipefail
 d=$(mktemp -d)
-cp index.html app.html privacy.html terms.html robots.txt sitemap.xml googleab0f49d5eb715839.html offline.html manifest.webmanifest sw.js pwa.js favicon.ico apple-touch-icon.png _headers _redirects "$d"/
+cp app.html privacy.html terms.html robots.txt sitemap.xml googleab0f49d5eb715839.html offline.html manifest.webmanifest sw.js pwa.js favicon.ico apple-touch-icon.png _headers _redirects "$d"/
 cp -r icons wk "$d"/
 npx wrangler@4 pages deploy "$d" --project-name modrek --branch main --commit-dirty=true

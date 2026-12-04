@@ -2553,7 +2553,7 @@ a.mz-chip:hover{filter:brightness(1.25)}
         سجّل دخولك بحساب Google لحفظ محادثاتك وإعداداتك والوصول إليها من أي جهاز
       </p>
       <p class="login-terms">
-        بتسجيل دخولك توافق على <a href="terms.html" target="_blank" rel="noopener">شروط الاستخدام</a> و<a href="privacy.html" target="_blank" rel="noopener">سياسة الخصوصية</a>
+        بتسجيل دخولك توافق على <a href="/terms" target="_blank" rel="noopener">شروط الاستخدام</a> و<a href="/privacy" target="_blank" rel="noopener">سياسة الخصوصية</a>
       </p>
     </div>
 
@@ -3051,7 +3051,7 @@ async function modrekDeleteAccount() {
     </div>
 
     <div class="sidebar-footer">
-      <div class="sidebar-text" style="display:flex;gap:12px;justify-content:center;font-size:12px;padding:2px 0 6px"><a href="terms.html" target="_blank" rel="noopener" style="color:var(--muted);text-decoration:none">شروط الاستخدام</a><a href="privacy.html" target="_blank" rel="noopener" style="color:var(--muted);text-decoration:none">سياسة الخصوصية</a></div>
+      <div class="sidebar-text" style="display:flex;gap:12px;justify-content:center;font-size:12px;padding:2px 0 6px"><a href="/terms" target="_blank" rel="noopener" style="color:var(--muted);text-decoration:none">شروط الاستخدام</a><a href="/privacy" target="_blank" rel="noopener" style="color:var(--muted);text-decoration:none">سياسة الخصوصية</a></div>
             <div class="user-card" onclick="showUserMenu()" title="إعدادات الحساب" style="cursor:pointer">
         <div class="avatar" id="sidebarUserAvatar" style="background:linear-gradient(135deg,#4285f4,#2b5fd9)">م</div>
         <div class="user-info sidebar-text">
@@ -3117,7 +3117,18 @@ async function modrekDeleteAccount() {
     <!-- Chat Area -->
     <div class="chat-area" id="chatArea">
       <!-- Welcome -->
-
+      <div class="welcome" id="welcomeScreen">
+        <div style="margin-bottom:8px"><img src="data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAUEBAQEAwUEBAQGBQUGCA0ICAcHCBALDAkNExAUExIQEhIUFx0ZFBYcFhISGiMaHB4fISEhFBkkJyQgJh0gISD/2wBDAQUGBggHCA8ICA8gFRIVICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICD/wAARCABgAG0DASIAAhEBAxEB/8QAGwABAAIDAQEAAAAAAAAAAAAAAAQGAwcIAQX/xAApEAACAQQCAQMEAgMAAAAAAAAAAQIDBAURBiESIkFhBxMxUTJCI5Gx/8QAGAEBAQEBAQAAAAAAAAAAAAAAAAMCBAX/xAAiEQEAAwABAgcBAAAAAAAAAAAAAQIDEQQyEhNRYYGRsdH/2gAMAwEAAhEDEQA/AOMgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACfjsbO+lKc6sbe3p/wA6s/b4S/s9bel7Js1Ws2niGbWisc2QAWefGaFWKdreKm468nV3Ja1F+W4rrSktrv4bK9cW1a0rujXpuE0k9P3T/DXwb0yvn3QnntTTtlhBYeLcNz3MMlKxwttGdSNvXuXKrNU4eFGHnU1J9Npa6XfaK/p/oks8AAAAAAAAAAAuGEgqmFp06UJ7nOSn4yjHye1/Z/h/w62ulv32qeSbW8r2jmqUk4VF4zpyW4zXyi+GkZ25lDfOdK8Q2fxrKVcfGvUk/vznb1af2/OpTanJf46lNpqKcX1qTWu/JMkYO24LmvqPxLGc5uqFrbVqlSOXubeoreitxk6fqS9Dc9eUklHttJdyes73N3d3LcZOlvuTi9Ny129/L3/s+Y229t9nb1PWV0p4Kx8uLDoppp5tp49vv+/no6s4Tib7hvjc8o5twephsHhMnZ2lPGZalWuJyuIyaj4R9VRub6633r9IwT4LxTG53iltecX4jqXE8XWy1pnsvLF1FcVJVHUnD1puq4xW9716euzmGzvbvHX9C/sLmra3dvNVKVajJwnTkntSi12mn7mTJ5XJZrKV8pmL+4yF9cS86txc1HUqVH+3J9s8t6jpfDfST6f4DnvJ8jV5LwrkOIjRqrjlje8hpaq15SX2411CSelHyX57aRrX664riWK5XhaXGaGHtbqriaNXLW2FuncWtC8cpeUYS3LXpUet/wDTU+zwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAP/9k=" style="height:110px;width:auto;object-fit:contain;border-radius:16px;filter:drop-shadow(0 0 30px rgba(66,133,244,0.7));animation:logoPulse 3s ease-in-out infinite"></div>
+        <div>
+          <h1>مرحباً بك في <span class="gradient-text">مُدرِك</span></h1>
+          <p style="margin-top:12px">ذكاء اصطناعي متكامل يفهم العربية ويتحدثها بطلاقة. اسألني أي شيء، اطلب مني أي مهمة، دعني أساعدك.</p>
+          <div style="margin-top:20px;padding:12px 24px;border-radius:14px;background:linear-gradient(135deg,rgba(66,133,244,0.08),rgba(43,95,217,0.08));border:1px solid rgba(66,133,244,0.15);display:inline-block;text-align:center">
+            <div style="font-size:10px;color:var(--muted);letter-spacing:2px;text-transform:uppercase;margin-bottom:5px">Developed by</div>
+            <div style="font-size:17px;font-weight:900;background:linear-gradient(90deg,#4285f4,#9168c0,#2b5fd9,#4285f4);background-size:200%;-webkit-background-clip:text;-webkit-text-fill-color:transparent;letter-spacing:4px;animation:gradientFlow 4s linear infinite">SHENOUDA EMAD</div>
+            <div style="font-size:10px;color:var(--muted);margin-top:6px;letter-spacing:1px">© 2026 Shenouda Emad · Modrek · All Rights Reserved</div>
+          </div>
+        </div>
+      </div>
     </div>
 
     <!-- Input Area -->
@@ -3426,7 +3437,18 @@ async function modrekDeleteAccount() {
 
   function newChat() {
     const chat = document.getElementById('chatArea');
-    chat.innerHTML = '';
+    chat.innerHTML = `      <div class="welcome" id="welcomeScreen">
+        <div style="margin-bottom:8px"><img src="data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAUEBAQEAwUEBAQGBQUGCA0ICAcHCBALDAkNExAUExIQEhIUFx0ZFBYcFhISGiMaHB4fISEhFBkkJyQgJh0gISD/2wBDAQUGBggHCA8ICA8gFRIVICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICD/wAARCABgAG0DASIAAhEBAxEB/8QAGwABAAIDAQEAAAAAAAAAAAAAAAQGAwcIAQX/xAApEAACAQQCAQMEAgMAAAAAAAAAAQIDBAURBiESIkFhBxMxUTJCI5Gx/8QAGAEBAQEBAQAAAAAAAAAAAAAAAAMCBAX/xAAiEQEAAwABAgcBAAAAAAAAAAAAAQIDEQQyEhNRYYGRsdH/2gAMAwEAAhEDEQA/AOMgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACfjsbO+lKc6sbe3p/wA6s/b4S/s9bel7Js1Ws2niGbWisc2QAWefGaFWKdreKm468nV3Ja1F+W4rrSktrv4bK9cW1a0rujXpuE0k9P3T/DXwb0yvn3QnntTTtlhBYeLcNz3MMlKxwttGdSNvXuXKrNU4eFGHnU1J9Npa6XfaK/p/oks8AAAAAAAAAAAuGEgqmFp06UJ7nOSn4yjHye1/Z/h/w62ulv32qeSbW8r2jmqUk4VF4zpyW4zXyi+GkZ25lDfOdK8Q2fxrKVcfGvUk/vznb1af2/OpTanJf46lNpqKcX1qTWu/JMkYO24LmvqPxLGc5uqFrbVqlSOXubeoreitxk6fqS9Dc9eUklHttJdyes73N3d3LcZOlvuTi9Ny129/L3/s+Y229t9nb1PWV0p4Kx8uLDoppp5tp49vv+/no6s4Tib7hvjc8o5twephsHhMnZ2lPGZalWuJyuIyaj4R9VRub6633r9IwT4LxTG53iltecX4jqXE8XWy1pnsvLF1FcVJVHUnD1puq4xW9716euzmGzvbvHX9C/sLmra3dvNVKVajJwnTkntSi12mn7mTJ5XJZrKV8pmL+4yF9cS86txc1HUqVH+3J9s8t6jpfDfST6f4DnvJ8jV5LwrkOIjRqrjlje8hpaq15SX2411CSelHyX57aRrX664riWK5XhaXGaGHtbqriaNXLW2FuncWtC8cpeUYS3LXpUet/wDTU+zwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAP/9k=" style="height:110px;width:auto;object-fit:contain;border-radius:16px;filter:drop-shadow(0 0 30px rgba(66,133,244,0.7));animation:logoPulse 3s ease-in-out infinite"></div>
+        <div>
+          <h1>مرحباً بك في <span class="gradient-text">مُدرِك</span></h1>
+          <p style="margin-top:12px">ذكاء اصطناعي متكامل يفهم العربية ويتحدثها بطلاقة. اسألني أي شيء، اطلب مني أي مهمة، دعني أساعدك.</p>
+          <div style="margin-top:20px;padding:12px 24px;border-radius:14px;background:linear-gradient(135deg,rgba(66,133,244,0.08),rgba(43,95,217,0.08));border:1px solid rgba(66,133,244,0.15);display:inline-block;text-align:center">
+            <div style="font-size:10px;color:var(--muted);letter-spacing:2px;text-transform:uppercase;margin-bottom:5px">Developed by</div>
+            <div style="font-size:17px;font-weight:900;background:linear-gradient(90deg,#4285f4,#9168c0,#2b5fd9,#4285f4);background-size:200%;-webkit-background-clip:text;-webkit-text-fill-color:transparent;letter-spacing:4px;animation:gradientFlow 4s linear infinite">SHENOUDA EMAD</div>
+            <div style="font-size:10px;color:var(--muted);margin-top:6px;letter-spacing:1px">© 2026 Shenouda Emad · Modrek · All Rights Reserved</div>
+          </div>
+        </div>
+      </div>`;
     showToast('✨ محادثة جديدة!');
   }
 
@@ -7026,16 +7048,7 @@ new MutationObserver(function(ms){ms.forEach(function(m){if(m.type==='attributes
 chat.addEventListener('error',function(e){setTimeout(function(){fix(e.target)},0)},true);
 })();
 </script>
-<script id="modrek-ux-4-js">
-(function(){var chat=document.getElementById('chatArea'),f=document.getElementById('inputField');if(!chat||!f)return;
-var P=[['\ud83d\udca1 \u0627\u0634\u0631\u062d\u0644\u064a \u0625\u0632\u0627\u064a \u0627\u0644\u0630\u0643\u0627\u0621 \u0627\u0644\u0627\u0635\u0637\u0646\u0627\u0639\u064a \u0628\u064a\u0634\u062a\u063a\u0644 \u0628\u0628\u0633\u0627\u0637\u0629','\u0627\u0634\u0631\u062d\u0644\u064a \u0625\u0632\u0627\u064a \u0627\u0644\u0630\u0643\u0627\u0621 \u0627\u0644\u0627\u0635\u0637\u0646\u0627\u0639\u064a \u0628\u064a\u0634\u062a\u063a\u0644 \u0628\u0628\u0633\u0627\u0637\u0629'],
-['\ud83d\udcda \u0627\u0639\u0645\u0644\u064a \u062c\u062f\u0648\u0644 \u0645\u0630\u0627\u0643\u0631\u0629 \u0644\u0623\u0633\u0628\u0648\u0639','\u0627\u0639\u0645\u0644\u064a \u062c\u062f\u0648\u0644 \u0645\u0630\u0627\u0643\u0631\u0629 \u0644\u0623\u0633\u0628\u0648\u0639 \u0642\u0628\u0644 \u0627\u0644\u0627\u0645\u062a\u062d\u0627\u0646\u0627\u062a'],
-['\ud83d\udcbb \u0627\u0643\u062a\u0628\u0644\u064a \u0643\u0648\u062f \u0628\u0627\u064a\u062b\u0648\u0646','\u0627\u0643\u062a\u0628\u0644\u064a \u0643\u0648\u062f \u0628\u0627\u064a\u062b\u0648\u0646 \u064a\u062d\u0633\u0628 \u0645\u062a\u0648\u0633\u0637 \u0642\u0627\u064a\u0645\u0629 \u0623\u0631\u0642\u0627\u0645 \u0645\u0639 \u0634\u0631\u062d'],
-['\u2709\ufe0f \u0627\u0643\u062a\u0628\u0644\u064a \u0625\u064a\u0645\u064a\u0644 \u0631\u0633\u0645\u064a','\u0627\u0643\u062a\u0628\u0644\u064a \u0625\u064a\u0645\u064a\u0644 \u0631\u0633\u0645\u064a \u0645\u062e\u062a\u0635\u0631 \u0623\u0637\u0644\u0628 \u0641\u064a\u0647 \u0625\u062c\u0627\u0632\u0629 \u0645\u0646 \u0627\u0644\u0634\u063a\u0644']];
-function add(){var w=document.getElementById('welcomeScreen');if(!w||w.querySelector('.mz-starters'))return;var d=document.createElement('div');d.className='mz-starters';P.forEach(function(p){var b=document.createElement('button');b.type='button';b.textContent=p[0];b.onclick=function(){f.value=p[1];f.dispatchEvent(new Event('input',{bubbles:true}));if(typeof sendMessage==='function')sendMessage()};d.appendChild(b)});(w.lastElementChild||w).appendChild(d)}
-new MutationObserver(add).observe(chat,{childList:true,subtree:true});add();
-})();
-</script>
+
 <script id="modrek-ux-5-js">
 (function(){var o=window.mzPw;if(typeof o!=='function')return;
 var busy=false;
