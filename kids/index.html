@@ -80,8 +80,7 @@
 <main class="wrap">
   <section class="player" id="player" aria-label="حكاية مصر">
     <div class="stage" id="stage">
-      <div class="stage-map"><svg class="map" id="map" viewBox="0 -40 1010 1030" role="group" aria-labelledby="map-title" preserveAspectRatio="xMidYMid meet">
-        <defs>
+      <div class="stage-map"><svg class="map" id="map" viewBox="0 0 1010 1030" role="group" aria-labelledby="map-title" preserveAspectRatio="xMidYMid meet"><defs>
           <linearGradient id="sea" x1="0" y1="0" x2="0.4" y2="1">
             <stop offset="0" stop-color="#a9dcf7"/>
             <stop offset="0.5" stop-color="#8fd4f7"/>
@@ -108,83 +107,12 @@
             <feGaussianBlur stdDeviation="6" result="b"/>
             <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
           </filter>
-        </defs>
-
-        <rect x="0" y="-40" width="1010" height="1030" fill="url(#sea)"/>
-
-        <!-- مصر -->
-        <path class="land" filter="url(#landShadow)" d="M52 22
-          C110 26 200 34 300 42 C350 48 400 54 434 57
-          C470 52 520 42 585 36 C600 40 615 46 624 51
-          L630 110 L642 174
-          C660 210 675 235 690 262 C715 320 735 375 745 432
-          C760 490 775 530 795 590 C815 660 840 730 862 786
-          L888 824 L972 910 L900 918 L760 928 L600 931 L400 931 L200 930 L40 928
-          L44 600 L48 300 Z"/>
-        <path class="sand-tex" d="M52 22
-          C110 26 200 34 300 42 C350 48 400 54 434 57
-          C470 52 520 42 585 36 C600 40 615 46 624 51
-          L630 110 L642 174
-          C660 210 675 235 690 262 C715 320 735 375 745 432
-          C760 490 775 530 795 590 C815 660 840 730 862 786
-          L888 824 L972 910 L900 918 L760 928 L600 931 L400 931 L200 930 L40 928
-          L44 600 L48 300 Z"/>
-        <!-- سيناء -->
-        <path class="land" filter="url(#landShadow)" d="M624 51 L780 56 L832 220 L786 370 L740 320 L690 262 L642 174 Z"/>
-        <path class="sand-tex" d="M624 51 L780 56 L832 220 L786 370 L740 320 L690 262 L642 174 Z"/>
-
-        <!-- مناطق -->
-        <path class="region region--desert" data-region="desert" tabindex="0" role="button" aria-label="المدن الصحراوية" d="M52 22 C150 30 300 42 434 57 C452 100 462 150 468 200 C474 260 470 330 478 400 C490 480 500 560 512 640 C522 720 534 800 545 860 L545 931 L40 928 L44 600 L48 300 Z"/>
-        <path class="region region--border" data-region="border" tabindex="0" role="button" aria-label="المدن الحدودية" d="M40 18 L130 26 L104 84 L40 70 Z M400 860 L760 888 L972 910 L900 918 L760 928 L400 931 Z M624 51 L780 56 L832 220 L786 370 L740 320 L690 262 L642 174 Z"/>
-        <path class="region region--lower" data-region="lower" tabindex="0" role="button" aria-label="الوجه البحري" d="M434 57 C480 50 530 42 585 36 C596 78 580 130 552 160 L539 167 C505 135 465 95 434 57 Z"/>
-        <path class="region region--upper" data-region="upper" tabindex="0" role="button" aria-label="الوجه القبلي" fill="none" d="M539 167 C537 190 534 215 528 259 C522 285 512 310 500 352 C505 375 520 400 534 439 C540 455 552 470 575 498 C595 508 620 515 658 536 C656 545 652 555 651 581 C650 620 662 670 672 732"/>
-
-        <path class="canal" d="M624 51 L642 174"/>
-        <!-- بحور -->
-
-        <!-- النيل -->
-        <g class="nile" filter="url(#nileGlow)">
-          
-          <path class="nile-main" d="M570 899 C610 840 660 780 672 732 C662 670 650 620 651 581 C652 555 656 545 658 536 C620 515 595 508 575 498 C552 470 540 455 534 439 C520 400 505 375 500 352 C512 310 522 285 528 259 C534 215 537 190 539 167"/>
-          <path class="nile-branch" d="M539 167 C500 130 460 92 434 57"/>
-          <path class="nile-branch" d="M539 167 C560 128 578 80 592 40"/>
-        </g>
-
-        <!-- مدن -->
-        <g class="cities" aria-hidden="true">
-          <circle class="dot" data-city="cairo" cx="539" cy="167" r="7"/>
-          <circle class="dot" data-city="alex" cx="434" cy="57" r="7"/>
-          <circle class="dot" data-city="mansoura" cx="550" cy="72" r="5.5"/>
-          <circle class="dot" data-city="tanta" cx="520" cy="96" r="5.5"/>
-          <circle class="dot" data-city="damietta" cx="585" cy="36" r="5.5"/>
-          <circle class="dot" data-city="portsaid" cx="624" cy="51" r="5.5"/>
-          <circle class="dot" data-city="zagazig" cx="560" cy="115" r="5.5"/>
-          <circle class="dot" data-city="banha" cx="534" cy="127" r="5.5"/>
-          <circle class="dot" data-city="benisuef" cx="528" cy="259" r="5.5"/>
-          <circle class="dot" data-city="minya" cx="500" cy="352" r="5.5"/>
-          <circle class="dot" data-city="asyut" cx="534" cy="439" r="5.5"/>
-          <circle class="dot" data-city="sohag" cx="575" cy="498" r="5.5"/>
-          <circle class="dot" data-city="qena" cx="658" cy="536" r="5.5"/>
-          <circle class="dot" data-city="luxor" cx="651" cy="581" r="5.5"/>
-          <circle class="dot" data-city="aswan" cx="672" cy="732" r="7"/>
-          <circle class="dot" data-city="siwa" cx="82" cy="247" r="5.5"/>
-          <circle class="dot" data-city="bahariya" cx="350" cy="328" r="5.5"/>
-          <circle class="dot" data-city="farafra" cx="278" cy="450" r="5.5"/>
-          <circle class="dot" data-city="dakhla" cx="358" cy="597" r="5.5"/>
-          <circle class="dot" data-city="kharga" cx="484" cy="604" r="5.5"/>
-          <circle class="dot" data-city="sallum" cx="52" cy="26" r="5.5"/>
-          <circle class="dot" data-city="abusimbel" cx="570" cy="899" r="5.5"/>
-          <circle class="dot" data-city="halaib" cx="966" cy="908" r="5.5"/>
-          <circle class="dot" data-city="shalateen" cx="888" cy="824" r="5.5"/>
-          <circle class="dot" data-city="rafah" cx="780" cy="58" r="5.5"/>
-          <circle class="dot" data-city="taba" cx="830" cy="218" r="5.5"/>
-          <circle class="dot" data-city="sharm" cx="786" cy="370" r="6"/>
-        </g>
-      </svg></div>
+        <clipPath id="clipEg"><path d="M954 915 L553 915 L557 902 L555 899 L550 898 L547 899 L540 914 L536 915 L77 915 L77 320 L56 235 L69 214 L76 188 L69 164 L67 141 L89 115 L95 125 L106 127 L144 118 L244 138 L265 152 L272 153 L287 153 L297 161 L337 165 L379 183 L385 183 L405 175 L442 150 L451 147 L464 148 L476 131 L489 130 L515 122 L512 126 L489 135 L499 136 L509 133 L521 131 L525 120 L527 119 L535 121 L559 131 L566 132 L586 124 L592 128 L605 141 L600 141 L587 129 L585 135 L578 145 L595 151 L602 162 L610 159 L615 153 L610 145 L613 145 L639 164 L678 155 L683 162 L696 158 L717 158 L735 154 L757 142 L781 215 L791 236 L809 295 L796 312 L788 355 L775 388 L772 416 L758 437 L745 432 L724 414 L712 396 L699 385 L687 371 L678 337 L674 329 L659 311 L648 292 L642 269 L636 254 L630 258 L631 264 L621 283 L624 291 L636 303 L639 308 L642 320 L641 336 L643 341 L652 352 L661 371 L683 400 L696 413 L705 420 L709 426 L709 450 L720 472 L728 478 L731 485 L739 530 L746 538 L766 581 L784 609 L830 710 L851 736 L874 754 L863 753 L856 755 L853 767 L855 795 L857 809 L867 836 L883 853 L907 862 L920 882 L951 906 Z"/></clipPath></defs><rect width="1010" height="1030" fill="url(#sea)"/><path class="land" filter="url(#landShadow)" d="M954 915 L553 915 L557 902 L555 899 L550 898 L547 899 L540 914 L536 915 L77 915 L77 320 L56 235 L69 214 L76 188 L69 164 L67 141 L89 115 L95 125 L106 127 L144 118 L244 138 L265 152 L272 153 L287 153 L297 161 L337 165 L379 183 L385 183 L405 175 L442 150 L451 147 L464 148 L476 131 L489 130 L515 122 L512 126 L489 135 L499 136 L509 133 L521 131 L525 120 L527 119 L535 121 L559 131 L566 132 L586 124 L592 128 L605 141 L600 141 L587 129 L585 135 L578 145 L595 151 L602 162 L610 159 L615 153 L610 145 L613 145 L639 164 L678 155 L683 162 L696 158 L717 158 L735 154 L757 142 L781 215 L791 236 L809 295 L796 312 L788 355 L775 388 L772 416 L758 437 L745 432 L724 414 L712 396 L699 385 L687 371 L678 337 L674 329 L659 311 L648 292 L642 269 L636 254 L630 258 L631 264 L621 283 L624 291 L636 303 L639 308 L642 320 L641 336 L643 341 L652 352 L661 371 L683 400 L696 413 L705 420 L709 426 L709 450 L720 472 L728 478 L731 485 L739 530 L746 538 L766 581 L784 609 L830 710 L851 736 L874 754 L863 753 L856 755 L853 767 L855 795 L857 809 L867 836 L883 853 L907 862 L920 882 L951 906 Z"/><path class="sand-tex" d="M954 915 L553 915 L557 902 L555 899 L550 898 L547 899 L540 914 L536 915 L77 915 L77 320 L56 235 L69 214 L76 188 L69 164 L67 141 L89 115 L95 125 L106 127 L144 118 L244 138 L265 152 L272 153 L287 153 L297 161 L337 165 L379 183 L385 183 L405 175 L442 150 L451 147 L464 148 L476 131 L489 130 L515 122 L512 126 L489 135 L499 136 L509 133 L521 131 L525 120 L527 119 L535 121 L559 131 L566 132 L586 124 L592 128 L605 141 L600 141 L587 129 L585 135 L578 145 L595 151 L602 162 L610 159 L615 153 L610 145 L613 145 L639 164 L678 155 L683 162 L696 158 L717 158 L735 154 L757 142 L781 215 L791 236 L809 295 L796 312 L788 355 L775 388 L772 416 L758 437 L745 432 L724 414 L712 396 L699 385 L687 371 L678 337 L674 329 L659 311 L648 292 L642 269 L636 254 L630 258 L631 264 L621 283 L624 291 L636 303 L639 308 L642 320 L641 336 L643 341 L652 352 L661 371 L683 400 L696 413 L705 420 L709 426 L709 450 L720 472 L728 478 L731 485 L739 530 L746 538 L766 581 L784 609 L830 710 L851 736 L874 754 L863 753 L856 755 L853 767 L855 795 L857 809 L867 836 L883 853 L907 862 L920 882 L951 906 Z"/><g clip-path="url(#clipEg)"><path class="region region--desert" data-region="desert" tabindex="0" role="button" aria-label="الصحرا الغربية" d="M4 86 L447 86 L462 418 L491 625 L550 915 L4 915 Z"/><path class="region region--lower" data-region="lower" tabindex="0" role="button" aria-label="الوجه البحري" d="M425 103 L628 103 L628 153 L558 219 L539 248 L513 227 L454 178 Z"/><path class="region region--border" data-region="border" tabindex="0" role="button" aria-label="سيناء" d="M624 86 L890 86 L890 467 L720 467 L624 235 Z"/></g><path class="region region--border" data-region="border" tabindex="0" role="button" aria-label="المدن الحدودية" d="M55 122 a34 34 0 1 0 68 0 a34 34 0 1 0 -68 0 M533 886 a34 34 0 1 0 68 0 a34 34 0 1 0 -68 0 M908 896 a30 30 0 1 0 60 0 a30 30 0 1 0 -60 0 M830 821 a30 30 0 1 0 60 0 a30 30 0 1 0 -60 0"/><path class="region region--upper" data-region="upper" tabindex="0" role="button" aria-label="الوجه القبلي" fill="none" d="M661 741 C658 719 644 637 642 608 C640 580 659 582 648 570 C636 558 591 551 572 537 C553 523 546 507 534 486 C522 464 503 435 502 409 C501 382 522 356 528 329 C534 302 537 262 539 249"/><g class="nile" filter="url(#nileGlow)"><path class="lake" d="M661 745 C659 756 654 792 650 815 C646 838 641 870 639 881"/><path class="nile-main" d="M661 741 C658 719 644 637 642 608 C640 580 659 582 648 570 C636 558 591 551 572 537 C553 523 546 507 534 486 C522 464 503 435 502 409 C501 382 522 356 528 329 C534 302 537 262 539 249"/><path class="nile-branch" d="M536 240 C532 231 527 204 517 186 C507 168 483 140 477 130"/><path class="nile-branch" d="M543 240 C544 227 542 185 549 166 C555 147 576 134 581 128"/></g><path class="canal" d="M617 148 C619 158 628 193 631 211 C635 228 635 247 635 255"/><g class="cities" aria-hidden="true"><circle class="dot" data-city="cairo" cx="539" cy="249" r="8"/><circle class="dot" data-city="alex" cx="441" cy="153" r="8"/><circle class="dot" data-city="mansoura" cx="549" cy="166" r="6"/><circle class="dot" data-city="tanta" cx="521" cy="187" r="6"/><circle class="dot" data-city="damietta" cx="581" cy="134" r="6"/><circle class="dot" data-city="portsaid" cx="617" cy="148" r="6"/><circle class="dot" data-city="zagazig" cx="558" cy="203" r="6"/><circle class="dot" data-city="banha" cx="534" cy="214" r="6"/><circle class="dot" data-city="benisuef" cx="528" cy="329" r="6"/><circle class="dot" data-city="minya" cx="502" cy="409" r="6"/><circle class="dot" data-city="asyut" cx="534" cy="486" r="6"/><circle class="dot" data-city="sohag" cx="572" cy="537" r="6"/><circle class="dot" data-city="qena" cx="648" cy="570" r="6"/><circle class="dot" data-city="luxor" cx="642" cy="608" r="6"/><circle class="dot" data-city="aswan" cx="661" cy="741" r="8"/><circle class="dot" data-city="siwa" cx="116" cy="318" r="6"/><circle class="dot" data-city="bahariya" cx="362" cy="389" r="6"/><circle class="dot" data-city="farafra" cx="297" cy="495" r="6"/><circle class="dot" data-city="dakhla" cx="373" cy="625" r="6"/><circle class="dot" data-city="kharga" cx="488" cy="629" r="6"/><circle class="dot" data-city="sallum" cx="89" cy="122" r="6"/><circle class="dot" data-city="abusimbel" cx="567" cy="886" r="6"/><circle class="dot" data-city="halaib" cx="938" cy="896" r="6"/><circle class="dot" data-city="shalateen" cx="860" cy="821" r="6"/><circle class="dot" data-city="rafah" cx="760" cy="144" r="6"/><circle class="dot" data-city="taba" cx="808" cy="294" r="6"/><circle class="dot" data-city="sharm" cx="767" cy="425" r="6"/></g></svg></div>
       <div class="stage-guide" id="stage-guide"><svg viewBox="0 0 120 150" aria-hidden="true"><use href="#g-happy" id="guide-use"/></svg></div>
       <div class="stage-badge" id="stage-badge"><svg class="ic ic--badge" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-star" id="badge-use"/></svg></div>
       <div class="stage-chips" id="stage-chips"></div>
     </div>
+    <div class="scene-pic" id="scene-pic" aria-hidden="true"></div>
     <div class="bar" role="progressbar" aria-label="تقدّم الحكاية"><div class="bar-fill" id="bar-fill"></div></div>
     <div class="controls">
       <button class="ctl" id="prev" type="button" aria-label="اللي فات"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><use href="#i-prev"/></svg></button>

@@ -240,3 +240,9 @@ svg.map{overflow:visible}
   .stage-badge{width:46px;height:46px}
   .q-tiles{gap:8px}
 }
+
+.lake{fill:none;stroke:#3d9be0;stroke-width:9;stroke-linecap:round;opacity:.9}
+.scene-pic{border-radius:20px;overflow:hidden;border:2px solid var(--line);background:#dff2ff;margin:12px 0 4px;aspect-ratio:360/160;position:relative}
+.scene-pic svg{display:block;width:100%;height:100%}
+.scene-pic .scene-in{animation:sceneIn 420ms var(--ease) both}
+@keyframes sceneIn{from{opacity:0;transform:scale(1.04)}to{opacity:1;transform:none}}
