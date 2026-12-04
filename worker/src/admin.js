@@ -83,11 +83,21 @@ export async function handleAdmin(request, env, origin, deps, path) {
   if (path === '/admin/user') {
     const id = String(body.id || '');
     const action = String(body.action || '');
-    if (!id || !['disable', 'enable', 'delete'].includes(action)) return jsonError(400, 'bad request', origin, 'invalid_request_error');
+    if (!id || !['disable', 'enable', 'delete', 'rename'].includes(action)) return jsonError(400, 'bad request', origin, 'invalid_request_error');
     const t = await env.DB.prepare('SELECT id, email FROM users WHERE id = ?').bind(id).first();
     if (!t) return jsonError(404, 'المستخدم غير موجود', origin, 'not_found_error');
     if (isAdminEmail(env, t.email)) return jsonError(403, 'لا يمكن تعديل حساب مدير', origin, 'permission_error');
-    if (action === 'disable' || action === 'enable') {
+    if (action === 'rename') {
+      const row = await env.DB.prepare('SELECT google_sub FROM users WHERE id = ?').bind(id).first();
+      if (!row || !String(row.google_sub).startsWith('pw:')) return jsonError(400, 'الاسم والإيميل بيتغيروا لحسابات الباسورد بس', origin, 'invalid_request_error');
+      const ne = String(body.email || '').trim().toLowerCase().slice(0, 200);
+      const nn = String(body.name || '').trim().slice(0, 60);
+      if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(ne) || !nn) return jsonError(400, 'bad request', origin, 'invalid_request_error');
+      if (isAdminEmail(env, ne)) return jsonError(403, 'غير مسموح', origin, 'permission_error');
+      const dup = await env.DB.prepare('SELECT id FROM users WHERE lower(email) = ? AND id <> ?').bind(ne, id).first();
+      if (dup) return jsonError(409, 'الإيميل مستخدم', origin, 'invalid_request_error');
+      await env.DB.prepare('UPDATE users SET email = ?, name = ?, google_sub = ? WHERE id = ?').bind(ne, nn, 'pw:' + ne, id).run();
+    } else if (action === 'disable' || action === 'enable') {
       await env.DB.prepare('UPDATE users SET disabled = ? WHERE id = ?').bind(action === 'disable' ? 1 : 0, id).run();
     } else {
       const stmts = ['DELETE FROM user_data WHERE user_id = ?', 'DELETE FROM user_memory WHERE user_id = ?', 'DELETE FROM connections WHERE user_id = ?', 'DELETE FROM pending_actions WHERE user_id = ?', 'DELETE FROM usage_daily WHERE user_id = ?', 'DELETE FROM users WHERE id = ?'];
