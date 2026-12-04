@@ -69,6 +69,7 @@ hr{border:none;border-top:1px solid var(--border);margin:34px 0}
 <ul>
 <li><b>الردود النصية:</b> Google Gemini وGroq وOpenRouter وCloudflare Workers AI. بنستخدم أول واحد متاح وبنكمّل على اللي بعده لو فيه عطل أو حد استخدام. الرسالة وسياق المحادثة والذاكرة بيروحوا للموديل اللي بيرد.</li>
 <li><b>البحث في الويب:</b> نص سؤالك (أول 380 حرف تقريباً) بيتبعت لـ Tavily، وفي حالات تانية لبحث جوجل عن طريق Gemini، لما سؤالك يحتاج معلومات جديدة.</li>
+<li><b>أدوات الطقس والعملة وويكيبيديا والإشعارات:</b> اسم المدينة بيروح لـ Open-Meteo، وطلب تحويل العملة لـ open.er-api.com، وموضوع البحث لويكيبيديا. ولو طلبت إشعار على موبايلك، عنوانه ونصه بيتبعتوا لخدمة ntfy.sh على قناة خاصة بيك، وأي حد يعرف اسم القناة يقدر يشوف الإشعارات.</li>
 <li><b>الصور:</b> وصف الصورة بيتبعت لـ Cloudflare Workers AI، أو لـ Hugging Face أو Pollinations لو الأولى مشغولة.</li>
 <li><b>الصوت:</b> التسجيل الصوتي بيتحوّل لنص عن طريق Groq أو Cloudflare. والقراءة بالصوت بتبعت نص الرد لـ Gemini أو لخدمة الصوت بتاعة مايكروسوفت.</li>
 <li><b>الدخول:</b> جوجل لتسجيل الدخول بجوجل، والاستضافة وقاعدة البيانات على Cloudflare.</li>
@@ -114,6 +115,7 @@ hr{border:none;border-top:1px solid var(--border);margin:34px 0}
 <ul>
 <li>Text replies: Google Gemini, Groq, OpenRouter and Cloudflare Workers AI (first available, with fallback). Your message, recent context and memory go to the model that answers.</li>
 <li>Web search: your question text goes to Tavily, or to Google Search via Gemini.</li>
+<li>Weather, currency, Wikipedia and push tools: the city name goes to Open-Meteo, currency conversion goes to open.er-api.com, the topic goes to Wikipedia. If you ask for a phone notification, its title and text are sent to ntfy.sh on a private topic name; anyone who knows that topic name can read the notifications.</li>
 <li>Images: prompts go to Cloudflare Workers AI, or Hugging Face or Pollinations as fallback.</li>
 <li>Voice: recordings go to Groq or Cloudflare for transcription; read-aloud sends the reply text to Gemini or Microsoft's speech service.</li>
 <li>Sign-in: Google. Hosting and database: Cloudflare.</li>

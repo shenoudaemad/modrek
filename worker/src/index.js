@@ -1378,7 +1378,7 @@ async function runAgent(env, uid, msgs, cat, channel) {
       cards.push(r.pending);
       work.push({ role: 'user', content: '[نتيجة الأداة] تم تجهيز الإجراء وهو ينتظر تأكيد المستخدم. أخبره بذلك باختصار ولا تستدعِ أداة أخرى.' });
     } else {
-      work.push({ role: 'user', content: '[نتيجة الأداة] ' + JSON.stringify(r).slice(0, 3500) });
+      work.push({ role: 'user', content: '[نتيجة الأداة] ' + JSON.stringify(r).slice(0, 3500) + '\n[تعليمات الرد] أجب بالعامية المصرية في جملتين أو ثلاث، واعتمد فقط على الأرقام والمعلومات الموجودة في نتيجة الأداة أعلاه. ممنوع إضافة أي معلومة من عندك أو مديح أو توصيفات عامة. لو النتيجة فيها ملخص فانقل أهم ما فيه.' });
     }
   }
   return 'ما قدرتش أكمل الطلب في خطوات قليلة. جرّب تقسّمه.' + cards.map((c) => `\n\n[[modrek-confirm:${c.id}|${c.summary}]]`).join('');
