@@ -1,6 +1,7 @@
 // modrek-ai: agent tools. Read tools run inline. Side-effect tools are stored as pending actions
 // and only run after the user confirms in the UI. No secret is ever returned or logged.
 import { EXTRA_TOOLS } from './providers.js';
+import { MORE_TOOLS } from './tools2.js';
 import { getAccessToken, listProviders, ensureConnSchema } from './connect.js';
 
 const UA = { 'User-Agent': 'modrek-ai' };
@@ -362,7 +363,7 @@ export const TOOLS = {
   },
 };
 
-Object.assign(TOOLS, EXTRA_TOOLS);
+Object.assign(TOOLS, EXTRA_TOOLS, MORE_TOOLS);
 
 async function gj(url, t) {
   const r = await fetch(url, { headers: { Authorization: 'Bearer ' + t }, signal: AbortSignal.timeout(10000) });

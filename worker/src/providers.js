@@ -24,7 +24,7 @@ export const PROVIDERS = {
   },
   slack: {
     name: 'Slack', idKey: 'SLACK_OAUTH_CLIENT_ID', secKey: 'SLACK_OAUTH_CLIENT_SECRET',
-    authUrl: (e, st, cb) => 'https://slack.com/oauth/v2/authorize?client_id=' + encodeURIComponent(e.SLACK_OAUTH_CLIENT_ID) + '&user_scope=' + encodeURIComponent('channels:read,channels:history,chat:write,users:read,groups:read,im:read') + '&redirect_uri=' + encodeURIComponent(cb) + '&state=' + encodeURIComponent(st),
+    authUrl: (e, st, cb) => 'https://slack.com/oauth/v2/authorize?client_id=' + encodeURIComponent(e.SLACK_OAUTH_CLIENT_ID) + '&user_scope=' + encodeURIComponent('channels:read,channels:history,chat:write,users:read,groups:read,im:read,im:write,reactions:write') + '&redirect_uri=' + encodeURIComponent(cb) + '&state=' + encodeURIComponent(st),
     async exchange(e, code, cb) {
       const { j } = await jpost('https://slack.com/api/oauth.v2.access', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: form({ code, client_id: e.SLACK_OAUTH_CLIENT_ID, client_secret: e.SLACK_OAUTH_CLIENT_SECRET, redirect_uri: cb }) });
       const tok = j.authed_user && j.authed_user.access_token; if (!j.ok || !tok) return null;
@@ -48,7 +48,7 @@ export const PROVIDERS = {
   },
   spotify: {
     name: 'Spotify', idKey: 'SPOTIFY_OAUTH_CLIENT_ID', secKey: 'SPOTIFY_OAUTH_CLIENT_SECRET',
-    authUrl: (e, st, cb) => 'https://accounts.spotify.com/authorize?response_type=code&client_id=' + encodeURIComponent(e.SPOTIFY_OAUTH_CLIENT_ID) + '&scope=' + encodeURIComponent('user-read-playback-state user-read-currently-playing user-top-read user-read-recently-played') + '&redirect_uri=' + encodeURIComponent(cb) + '&state=' + encodeURIComponent(st),
+    authUrl: (e, st, cb) => 'https://accounts.spotify.com/authorize?response_type=code&client_id=' + encodeURIComponent(e.SPOTIFY_OAUTH_CLIENT_ID) + '&scope=' + encodeURIComponent('user-read-playback-state user-modify-playback-state user-read-currently-playing user-top-read user-read-recently-played playlist-read-private playlist-modify-private') + '&redirect_uri=' + encodeURIComponent(cb) + '&state=' + encodeURIComponent(st),
     async exchange(e, code, cb) {
       const { ok, j } = await jpost('https://accounts.spotify.com/api/token', { method: 'POST', headers: { Authorization: basic(e.SPOTIFY_OAUTH_CLIENT_ID, e.SPOTIFY_OAUTH_CLIENT_SECRET), 'Content-Type': 'application/x-www-form-urlencoded' }, body: form({ grant_type: 'authorization_code', code, redirect_uri: cb }) });
       if (!ok || !j.access_token) return null;
@@ -74,7 +74,7 @@ export const PROVIDERS = {
   },
   facebook: {
     name: 'Facebook (صفحاتك)', idKey: 'FACEBOOK_OAUTH_CLIENT_ID', secKey: 'FACEBOOK_OAUTH_CLIENT_SECRET',
-    authUrl: (e, st, cb) => 'https://www.facebook.com/v21.0/dialog/oauth?response_type=code&client_id=' + encodeURIComponent(e.FACEBOOK_OAUTH_CLIENT_ID) + '&scope=' + encodeURIComponent('public_profile,pages_show_list,pages_read_engagement,pages_manage_posts') + '&redirect_uri=' + encodeURIComponent(cb) + '&state=' + encodeURIComponent(st),
+    authUrl: (e, st, cb) => 'https://www.facebook.com/v21.0/dialog/oauth?response_type=code&client_id=' + encodeURIComponent(e.FACEBOOK_OAUTH_CLIENT_ID) + '&scope=' + encodeURIComponent('public_profile,pages_show_list,pages_read_engagement,pages_manage_posts,pages_manage_engagement') + '&redirect_uri=' + encodeURIComponent(cb) + '&state=' + encodeURIComponent(st),
     async exchange(e, code, cb) {
       let { ok, j } = await jpost('https://graph.facebook.com/v21.0/oauth/access_token?' + form({ client_id: e.FACEBOOK_OAUTH_CLIENT_ID, client_secret: e.FACEBOOK_OAUTH_CLIENT_SECRET, redirect_uri: cb, code }), {});
       if (!ok || !j.access_token) return null;
@@ -88,7 +88,7 @@ export const PROVIDERS = {
   },
   instagram: {
     name: 'Instagram (Business/Creator)', idKey: 'INSTAGRAM_OAUTH_CLIENT_ID', secKey: 'INSTAGRAM_OAUTH_CLIENT_SECRET',
-    authUrl: (e, st, cb) => 'https://www.instagram.com/oauth/authorize?force_reauth=true&response_type=code&client_id=' + encodeURIComponent(e.INSTAGRAM_OAUTH_CLIENT_ID) + '&scope=' + encodeURIComponent('instagram_business_basic,instagram_business_content_publish') + '&redirect_uri=' + encodeURIComponent(cb) + '&state=' + encodeURIComponent(st),
+    authUrl: (e, st, cb) => 'https://www.instagram.com/oauth/authorize?force_reauth=true&response_type=code&client_id=' + encodeURIComponent(e.INSTAGRAM_OAUTH_CLIENT_ID) + '&scope=' + encodeURIComponent('instagram_business_basic,instagram_business_content_publish,instagram_business_manage_comments') + '&redirect_uri=' + encodeURIComponent(cb) + '&state=' + encodeURIComponent(st),
     async exchange(e, code, cb) {
       const { ok, j } = await jpost('https://api.instagram.com/oauth/access_token', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: form({ client_id: e.INSTAGRAM_OAUTH_CLIENT_ID, client_secret: e.INSTAGRAM_OAUTH_CLIENT_SECRET, grant_type: 'authorization_code', redirect_uri: cb, code }) });
       const short = ok && (j.access_token || (j.data && j.data[0] && j.data[0].access_token));

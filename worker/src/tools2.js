@@ -1,0 +1,145 @@
+// modrek-ai: extra tools (read + effect). Effect tools always go through the confirmation card and the action log.
+const UA = { 'User-Agent': 'modrek-ai' };
+const J = { 'Content-Type': 'application/json' };
+const FORM = { 'Content-Type': 'application/x-www-form-urlencoded' };
+async function call(url, t, init = {}, raw) {
+  const r = await fetch(url, { ...init, headers: { Authorization: 'Bearer ' + t, ...UA, ...(init.headers || {}) }, signal: AbortSignal.timeout(15000) });
+  if (raw) { if (!r.ok) throw new Error('http ' + r.status); return r; }
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error('http ' + r.status + (j && (j.error && (j.error.message || j.error) || j.message) ? ' ' + String(j.error && (j.error.message || j.error) || j.message).slice(0, 120) : ''));
+  return j;
+}
+const gid = (v) => { const s = String(v || '').trim(); if (!/^[\w-]+$/.test(s)) throw new Error('bad id'); return s; };
+const repoOf = (v) => { const s = String(v || ''); if (!/^[\w.-]+\/[\w.-]+$/.test(s)) throw new Error('bad repo'); return s; };
+const GH = { Accept: 'application/vnd.github+json' };
+const b64u = (s) => btoa(unescape(encodeURIComponent(s))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+const dec64 = (s) => decodeURIComponent(escape(atob(String(s || '').replace(/-/g, '+').replace(/_/g, '/').replace(/\s/g, ''))));
+const hdr = (d, n) => ((d.payload && d.payload.headers) || []).find((x) => x.name.toLowerCase() === n.toLowerCase())?.value || '';
+function bodyText(p) {
+  if (!p) return '';
+  if (p.mimeType === 'text/plain' && p.body && p.body.data) return dec64(p.body.data);
+  for (const x of p.parts || []) { const s = bodyText(x); if (s) return s; }
+  return '';
+}
+const mime = (to, subject, body, extra = '') => b64u(`To: ${to}\r\nSubject: =?UTF-8?B?${btoa(unescape(encodeURIComponent(subject)))}?=\r\nContent-Type: text/plain; charset=UTF-8\r\n${extra}\r\n${body}`);
+const short = (s, n = 300) => String(s || '').slice(0, n);
+
+export const MORE_TOOLS = {
+  // ── Gmail ──
+  gmail_read: { provider: 'google', effect: false, desc: 'Read one Gmail message (headers + text body) by id from gmail_search.', params: { id: 'message id' },
+    async run(env, uid, a, t) { const d = await call(`https://gmail.googleapis.com/gmail/v1/users/me/messages/${gid(a.id)}?format=full`, t); return { id: d.id, thread: d.threadId, from: hdr(d, 'From'), to: hdr(d, 'To'), subject: hdr(d, 'Subject'), date: hdr(d, 'Date'), body: short(bodyText(d.payload) || d.snippet, 6000) }; } },
+  gmail_mark_read: { provider: 'google', effect: true, desc: 'Mark a Gmail message read or unread. Needs confirmation.', params: { id: 'message id', read: 'true or false' },
+    summary: (a) => `تعليم رسالة Gmail ${a.id} كـ ${String(a.read) === 'false' ? 'غير مقروءة' : 'مقروءة'}`,
+    async run(env, uid, a, t) { const read = String(a.read) !== 'false'; await call(`https://gmail.googleapis.com/gmail/v1/users/me/messages/${gid(a.id)}/modify`, t, { method: 'POST', headers: J, body: JSON.stringify(read ? { removeLabelIds: ['UNREAD'] } : { addLabelIds: ['UNREAD'] }) }); return { id: a.id, read }; } },
+  gmail_draft: { provider: 'google', effect: true, desc: 'Save a Gmail draft (not sent). Needs confirmation.', params: { to: 'recipient email', subject: 'subject', body: 'plain text body' },
+    summary: (a) => `حفظ مسودة Gmail إلى ${a.to}\nالموضوع: ${a.subject}\n${short(a.body, 300)}`,
+    async run(env, uid, a, t) { const j = await call('https://gmail.googleapis.com/gmail/v1/users/me/drafts', t, { method: 'POST', headers: J, body: JSON.stringify({ message: { raw: mime(String(a.to), String(a.subject || ''), String(a.body || '')) } }) }); return { draft: j.id }; } },
+  gmail_reply: { provider: 'google', effect: true, desc: 'Reply to an existing Gmail message in its thread. Needs confirmation.', params: { id: 'message id to reply to', body: 'reply text' },
+    summary: (a) => `رد على رسالة Gmail ${a.id}:\n${short(a.body, 400)}`,
+    async run(env, uid, a, t) {
+      const d = await call(`https://gmail.googleapis.com/gmail/v1/users/me/messages/${gid(a.id)}?format=metadata&metadataHeaders=From&metadataHeaders=Reply-To&metadataHeaders=Subject&metadataHeaders=Message-ID`, t);
+      const to = hdr(d, 'Reply-To') || hdr(d, 'From'); let sub = hdr(d, 'Subject'); if (!/^re:/i.test(sub)) sub = 'Re: ' + sub; const mid = hdr(d, 'Message-ID');
+      const j = await call('https://gmail.googleapis.com/gmail/v1/users/me/messages/send', t, { method: 'POST', headers: J, body: JSON.stringify({ threadId: d.threadId, raw: mime(to, sub, String(a.body || ''), mid ? `In-Reply-To: ${mid}\r\nReferences: ${mid}\r\n` : '') }) });
+      return { sent: j.id, to };
+    } },
+  // ── Calendar ──
+  calendar_get: { provider: 'google', effect: false, desc: 'Read one calendar event by id (from calendar_list).', params: { event_id: 'event id' },
+    async run(env, uid, a, t) { const e = await call(`https://www.googleapis.com/calendar/v3/calendars/primary/events/${gid(a.event_id)}`, t); return { id: e.id, title: e.summary, start: e.start, end: e.end, location: e.location, description: short(e.description, 800), attendees: (e.attendees || []).map((x) => x.email) }; } },
+  // ── Drive ──
+  drive_read: { provider: 'google', effect: false, desc: 'Read the text of a Drive file (Docs export as text, plain text files as-is) by id from drive_search.', params: { file_id: 'file id' },
+    async run(env, uid, a, t) {
+      const id = gid(a.file_id); const m = await call(`https://www.googleapis.com/drive/v3/files/${id}?fields=name,mimeType`, t);
+      const url = m.mimeType.startsWith('application/vnd.google-apps') ? `https://www.googleapis.com/drive/v3/files/${id}/export?mimeType=text/plain` : `https://www.googleapis.com/drive/v3/files/${id}?alt=media`;
+      if (!m.mimeType.startsWith('application/vnd.google-apps') && !/^text\/|json|xml|csv/.test(m.mimeType)) return { name: m.name, note: 'ملف غير نصي، مش هقدر أقرأه' };
+      const r = await call(url, t, {}, true); return { name: m.name, text: short(await r.text(), 8000) };
+    } },
+  drive_rename: { provider: 'google', effect: true, desc: 'Rename a Drive file or folder. Needs confirmation.', params: { file_id: 'file id', name: 'new name' },
+    summary: (a) => `تغيير اسم ملف في درايف ${a.file_id} إلى: ${a.name}`,
+    async run(env, uid, a, t) { return await call(`https://www.googleapis.com/drive/v3/files/${gid(a.file_id)}?fields=id,name,webViewLink`, t, { method: 'PATCH', headers: J, body: JSON.stringify({ name: String(a.name) }) }); } },
+  drive_move: { provider: 'google', effect: true, desc: 'Move a Drive file into another folder. Needs confirmation.', params: { file_id: 'file id', folder_id: 'destination folder id' },
+    summary: (a) => `نقل ملف درايف ${a.file_id} إلى مجلد ${a.folder_id}`,
+    async run(env, uid, a, t) { const id = gid(a.file_id); const m = await call(`https://www.googleapis.com/drive/v3/files/${id}?fields=parents`, t); return await call(`https://www.googleapis.com/drive/v3/files/${id}?addParents=${gid(a.folder_id)}&removeParents=${(m.parents || []).join(',')}&fields=id,name,webViewLink`, t, { method: 'PATCH', headers: J, body: '{}' }); } },
+  drive_share: { provider: 'google', effect: true, desc: 'Share a Drive file with one person by email (reader or writer). Needs confirmation.', params: { file_id: 'file id', email: 'person email', role: 'reader or writer' },
+    summary: (a) => `مشاركة ملف درايف ${a.file_id} مع ${a.email} (${a.role === 'writer' ? 'تعديل' : 'قراءة'})`,
+    async run(env, uid, a, t) { await call(`https://www.googleapis.com/drive/v3/files/${gid(a.file_id)}/permissions?sendNotificationEmail=true`, t, { method: 'POST', headers: J, body: JSON.stringify({ type: 'user', role: a.role === 'writer' ? 'writer' : 'reader', emailAddress: String(a.email) }) }); return { shared: a.email }; } },
+  // ── GitHub ──
+  github_file_read: { provider: 'github', effect: false, desc: 'Read a text file from a GitHub repo.', params: { repo: 'owner/name', path: 'file path', ref: 'optional branch' },
+    async run(env, uid, a, t) { const j = await call(`https://api.github.com/repos/${repoOf(a.repo)}/contents/${String(a.path || '').split('/').map(encodeURIComponent).join('/')}${a.ref ? '?ref=' + encodeURIComponent(a.ref) : ''}`, t, { headers: GH }); if (Array.isArray(j)) return j.map((x) => ({ name: x.name, type: x.type })); return { path: j.path, text: short(dec64(j.content), 8000) }; } },
+  github_issues_list: { provider: 'github', effect: false, desc: 'List open issues or PRs of a repo.', params: { repo: 'owner/name', state: 'open or closed' },
+    async run(env, uid, a, t) { const j = await call(`https://api.github.com/repos/${repoOf(a.repo)}/issues?state=${a.state === 'closed' ? 'closed' : 'open'}&per_page=15`, t, { headers: GH }); return j.map((x) => ({ number: x.number, title: x.title, pr: !!x.pull_request, by: x.user && x.user.login, url: x.html_url })); } },
+  github_search_code: { provider: 'github', effect: false, desc: 'Search code in one repo.', params: { repo: 'owner/name', query: 'text' },
+    async run(env, uid, a, t) { const j = await call(`https://api.github.com/search/code?q=${encodeURIComponent(String(a.query) + ' repo:' + repoOf(a.repo))}&per_page=8`, t, { headers: GH }); return (j.items || []).map((x) => ({ path: x.path, url: x.html_url })); } },
+  github_issue_edit: { provider: 'github', effect: true, desc: 'Edit the title or body of an issue or PR. Needs confirmation.', params: { repo: 'owner/name', number: 'number', title: 'optional new title', body: 'optional new body' },
+    summary: (a) => `تعديل ${a.repo}#${a.number}${a.title ? '\nالعنوان: ' + a.title : ''}${a.body ? '\n' + short(a.body, 300) : ''}`,
+    async run(env, uid, a, t) { const p = {}; if (a.title) p.title = String(a.title); if (a.body) p.body = String(a.body); const j = await call(`https://api.github.com/repos/${repoOf(a.repo)}/issues/${Number(a.number)}`, t, { method: 'PATCH', headers: { ...GH, ...J }, body: JSON.stringify(p) }); return { url: j.html_url }; } },
+  github_pr_merge: { provider: 'github', effect: true, desc: 'Merge a pull request (squash). Needs confirmation.', params: { repo: 'owner/name', number: 'PR number' },
+    summary: (a) => `دمج Pull Request ${a.repo}#${a.number} (squash)`,
+    async run(env, uid, a, t) { const j = await call(`https://api.github.com/repos/${repoOf(a.repo)}/pulls/${Number(a.number)}/merge`, t, { method: 'PUT', headers: { ...GH, ...J }, body: JSON.stringify({ merge_method: 'squash' }) }); return { merged: !!j.merged }; } },
+  github_repo_delete: { provider: 'github', effect: true, desc: 'PERMANENTLY delete a GitHub repository. Needs confirmation.', params: { repo: 'owner/name' },
+    summary: (a) => `⚠️ حذف مستودع GitHub نهائيًا: ${a.repo} (مفيش رجوع)`,
+    async run(env, uid, a, t) { await call(`https://api.github.com/repos/${repoOf(a.repo)}`, t, { method: 'DELETE', headers: GH }, true); return { deleted: a.repo }; } },
+  // ── Notion ──
+  notion_read_page: { provider: 'notion', effect: false, desc: 'Read the text of a Notion page by id.', params: { page_id: 'page id' },
+    async run(env, uid, a, t) { const j = await call(`https://api.notion.com/v1/blocks/${gid(a.page_id)}/children?page_size=60`, t, { headers: { 'Notion-Version': '2022-06-28' } }); return (j.results || []).map((b) => ({ id: b.id, type: b.type, text: ((b[b.type] || {}).rich_text || []).map((x) => x.plain_text).join('') })).filter((b) => b.text); } },
+  notion_append: { provider: 'notion', effect: true, desc: 'Append text paragraphs to a Notion page. Needs confirmation.', params: { page_id: 'page id', content: 'text' },
+    summary: (a) => `إضافة نص لصفحة Notion ${a.page_id}:\n${short(a.content, 400)}`,
+    async run(env, uid, a, t) { await call(`https://api.notion.com/v1/blocks/${gid(a.page_id)}/children`, t, { method: 'PATCH', headers: { 'Notion-Version': '2022-06-28', ...J }, body: JSON.stringify({ children: String(a.content || '').split('\n').filter(Boolean).slice(0, 50).map((l) => ({ object: 'block', type: 'paragraph', paragraph: { rich_text: [{ type: 'text', text: { content: l.slice(0, 1900) } }] } })) }) }); return { appended: true }; } },
+  notion_archive: { provider: 'notion', effect: true, desc: 'Archive (delete) a Notion page or block. Needs confirmation.', params: { page_id: 'page id' },
+    summary: (a) => `حذف (أرشفة) صفحة Notion ${a.page_id}`,
+    async run(env, uid, a, t) { await call(`https://api.notion.com/v1/pages/${gid(a.page_id)}`, t, { method: 'PATCH', headers: { 'Notion-Version': '2022-06-28', ...J }, body: JSON.stringify({ archived: true }) }); return { archived: true }; } },
+  // ── Slack ──
+  slack_users: { provider: 'slack', effect: false, desc: 'List Slack workspace members.', params: {},
+    async run(env, uid, a, t) { const j = await call('https://slack.com/api/users.list?limit=100', t); if (!j.ok) throw new Error(j.error); return j.members.filter((m) => !m.deleted && !m.is_bot).map((m) => ({ id: m.id, name: m.real_name || m.name })); } },
+  slack_dm: { provider: 'slack', effect: true, desc: 'Send a direct message to a Slack user id. Needs confirmation.', params: { user: 'user id from slack_users', text: 'message' },
+    summary: (a) => `رسالة خاصة على Slack إلى ${a.user}:\n${short(a.text, 400)}`,
+    async run(env, uid, a, t) { const o = await call('https://slack.com/api/conversations.open', t, { method: 'POST', headers: J, body: JSON.stringify({ users: String(a.user) }) }); if (!o.ok) throw new Error(o.error); const j = await call('https://slack.com/api/chat.postMessage', t, { method: 'POST', headers: J, body: JSON.stringify({ channel: o.channel.id, text: String(a.text || '') }) }); if (!j.ok) throw new Error(j.error); return { sent: true }; } },
+  slack_react: { provider: 'slack', effect: true, desc: 'Add an emoji reaction to a Slack message. Needs confirmation.', params: { channel: 'channel id', ts: 'message ts', emoji: 'emoji name without colons' },
+    summary: (a) => `إضافة تفاعل :${a.emoji}: على رسالة Slack في ${a.channel}`,
+    async run(env, uid, a, t) { const j = await call('https://slack.com/api/reactions.add', t, { method: 'POST', headers: J, body: JSON.stringify({ channel: a.channel, timestamp: a.ts, name: String(a.emoji).replace(/:/g, '') }) }); if (!j.ok) throw new Error(j.error); return { reacted: true }; } },
+  slack_delete: { provider: 'slack', effect: true, desc: 'Delete one of the user own Slack messages. Needs confirmation.', params: { channel: 'channel id', ts: 'message ts' },
+    summary: (a) => `حذف رسالة Slack في ${a.channel} (ts ${a.ts})`,
+    async run(env, uid, a, t) { const j = await call('https://slack.com/api/chat.delete', t, { method: 'POST', headers: J, body: JSON.stringify({ channel: a.channel, ts: a.ts }) }); if (!j.ok) throw new Error(j.error); return { deleted: true }; } },
+  // ── Dropbox ──
+  dropbox_list: { provider: 'dropbox', effect: false, desc: 'List a Dropbox folder ("" for root).', params: { path: 'folder path' },
+    async run(env, uid, a, t) { const j = await call('https://api.dropboxapi.com/2/files/list_folder', t, { method: 'POST', headers: J, body: JSON.stringify({ path: String(a.path || ''), limit: 30 }) }); return (j.entries || []).map((x) => ({ name: x.name, path: x.path_display, type: x['.tag'] })); } },
+  dropbox_read: { provider: 'dropbox', effect: false, desc: 'Read a text file from Dropbox.', params: { path: 'file path' },
+    async run(env, uid, a, t) { const r = await call('https://content.dropboxapi.com/2/files/download', t, { method: 'POST', headers: { 'Dropbox-API-Arg': JSON.stringify({ path: String(a.path) }) } }, true); return { text: short(await r.text(), 8000) }; } },
+  dropbox_upload: { provider: 'dropbox', effect: true, desc: 'Create or overwrite a text file in Dropbox. Needs confirmation.', params: { path: 'full path e.g. /notes/a.txt', content: 'text' },
+    summary: (a) => `رفع ملف نصي لـ Dropbox: ${a.path} (${String(a.content || '').length} حرف)`,
+    async run(env, uid, a, t) { const r = await call('https://content.dropboxapi.com/2/files/upload', t, { method: 'POST', headers: { 'Dropbox-API-Arg': JSON.stringify({ path: String(a.path), mode: 'add', autorename: true }), 'Content-Type': 'application/octet-stream' }, body: new TextEncoder().encode(String(a.content || '')) }); const j = await r.json(); return { path: j.path_display }; } },
+  dropbox_mkdir: { provider: 'dropbox', effect: true, desc: 'Create a Dropbox folder. Needs confirmation.', params: { path: 'folder path' },
+    summary: (a) => `إنشاء مجلد في Dropbox: ${a.path}`,
+    async run(env, uid, a, t) { const j = await call('https://api.dropboxapi.com/2/files/create_folder_v2', t, { method: 'POST', headers: J, body: JSON.stringify({ path: String(a.path) }) }); return { path: j.metadata && j.metadata.path_display }; } },
+  dropbox_move: { provider: 'dropbox', effect: true, desc: 'Move or rename a Dropbox file/folder. Needs confirmation.', params: { from: 'path', to: 'path' },
+    summary: (a) => `نقل في Dropbox: ${a.from} ← ${a.to}`,
+    async run(env, uid, a, t) { const j = await call('https://api.dropboxapi.com/2/files/move_v2', t, { method: 'POST', headers: J, body: JSON.stringify({ from_path: String(a.from), to_path: String(a.to), autorename: true }) }); return { path: j.metadata && j.metadata.path_display }; } },
+  dropbox_delete: { provider: 'dropbox', effect: true, desc: 'Delete a Dropbox file/folder. Needs confirmation.', params: { path: 'path' },
+    summary: (a) => `حذف من Dropbox: ${a.path}`,
+    async run(env, uid, a, t) { await call('https://api.dropboxapi.com/2/files/delete_v2', t, { method: 'POST', headers: J, body: JSON.stringify({ path: String(a.path) }) }); return { deleted: a.path }; } },
+  // ── Spotify ──
+  spotify_search: { provider: 'spotify', effect: false, desc: 'Search Spotify tracks.', params: { query: 'text' },
+    async run(env, uid, a, t) { const j = await call(`https://api.spotify.com/v1/search?type=track&limit=6&q=${encodeURIComponent(String(a.query))}`, t); return j.tracks.items.map((x) => ({ uri: x.uri, track: x.name, artists: x.artists.map((y) => y.name) })); } },
+  spotify_playlists: { provider: 'spotify', effect: false, desc: 'List the user playlists.', params: {},
+    async run(env, uid, a, t) { const j = await call('https://api.spotify.com/v1/me/playlists?limit=20', t); return j.items.map((x) => ({ id: x.id, name: x.name, tracks: x.tracks && x.tracks.total })); } },
+  spotify_create_playlist: { provider: 'spotify', effect: true, desc: 'Create a private Spotify playlist. Needs confirmation.', params: { name: 'playlist name', description: 'optional' },
+    summary: (a) => `إنشاء قائمة تشغيل على Spotify: ${a.name}`,
+    async run(env, uid, a, t) { const j = await call('https://api.spotify.com/v1/me/playlists', t, { method: 'POST', headers: J, body: JSON.stringify({ name: String(a.name), description: String(a.description || ''), public: false }) }); return { id: j.id, url: j.external_urls && j.external_urls.spotify }; } },
+  spotify_add_tracks: { provider: 'spotify', effect: true, desc: 'Add tracks (spotify:track:... uris, comma separated) to a playlist. Needs confirmation.', params: { playlist_id: 'playlist id', uris: 'comma separated track uris' },
+    summary: (a) => `إضافة أغاني لقائمة Spotify ${a.playlist_id}: ${short(a.uris, 200)}`,
+    async run(env, uid, a, t) { await call(`https://api.spotify.com/v1/playlists/${gid(a.playlist_id)}/tracks`, t, { method: 'POST', headers: J, body: JSON.stringify({ uris: String(a.uris).split(',').map((x) => x.trim()).filter(Boolean).slice(0, 50) }) }); return { added: true }; } },
+  // ── LinkedIn ──
+  linkedin_profile: { provider: 'linkedin', effect: false, desc: 'The connected LinkedIn profile name/email.', params: {},
+    async run(env, uid, a, t) { const j = await call('https://api.linkedin.com/v2/userinfo', t); return { name: j.name, email: j.email }; } },
+  // ── Facebook ──
+  facebook_page_posts: { provider: 'facebook', effect: false, desc: 'Recent posts of a managed Facebook Page.', params: { page_id: 'page id' },
+    async run(env, uid, a, t) { const pg = await call(`https://graph.facebook.com/v21.0/${gid(a.page_id)}?fields=access_token`, t); const j = await call(`https://graph.facebook.com/v21.0/${gid(a.page_id)}/posts?limit=8&fields=id,message,created_time`, pg.access_token); return j.data || []; } },
+  facebook_delete_post: { provider: 'facebook', effect: true, desc: 'Delete a post on a managed Facebook Page. Needs confirmation.', params: { page_id: 'page id', post_id: 'post id' },
+    summary: (a) => `حذف منشور فيسبوك ${a.post_id} من الصفحة ${a.page_id}`,
+    async run(env, uid, a, t) { const pg = await call(`https://graph.facebook.com/v21.0/${gid(a.page_id)}?fields=access_token`, t); await call(`https://graph.facebook.com/v21.0/${String(a.post_id).replace(/[^\w_]/g, '')}`, pg.access_token, { method: 'DELETE' }); return { deleted: a.post_id }; } },
+  // ── Instagram ──
+  instagram_comments: { provider: 'instagram', effect: false, desc: 'Recent comments on an Instagram post by media id.', params: { media_id: 'media id from instagram_media' },
+    async run(env, uid, a, t) { const j = await call(`https://graph.instagram.com/${gid(a.media_id)}/comments?fields=id,text,username&limit=10`, t); return j.data || []; } },
+  instagram_reply: { provider: 'instagram', effect: true, desc: 'Reply to an Instagram comment. Needs confirmation.', params: { comment_id: 'comment id', text: 'reply' },
+    summary: (a) => `رد على تعليق Instagram ${a.comment_id}:\n${short(a.text, 300)}`,
+    async run(env, uid, a, t) { await call(`https://graph.instagram.com/${gid(a.comment_id)}/replies`, t, { method: 'POST', headers: FORM, body: new URLSearchParams({ message: String(a.text) }) }); return { replied: true }; } },
+};
