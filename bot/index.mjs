@@ -369,10 +369,13 @@ async function handleUpdate(update, env, ctx) {
     }
     const hist = await history(env, chatId);
     const messages = [...hist, { role: "user", content: text }].slice(-HIST_KEEP);
-    const reply = await ask(env, messages, mode, TIERS[tier].id);
+    const mem = await memFacts(env, chatId);
+    if (ctx && typeof ctx.waitUntil === "function") ctx.waitUntil(botCall(env, "/bot/memory/extract", { chat_id: String(chatId), text }).catch(() => {}));
+    const reply = await ask(env, messages, mode, TIERS[tier].id, mem);
     const clean = await condense(env, messages, stripMarkers(reply));
     await save(env, chatId, [...messages, { role: "assistant", content: clean }]);
     await sendLong(env, chatId, clean, buttonsFor(clean));
+    if (await voiceOn(env, chatId)) await sendVoiceReply(env, chatId, clean);
   } finally {
     stopTyping();
   }
@@ -435,7 +438,46 @@ async function react(env, chatId, messageId, text) {
 __name(react, "react");
 __name2(react, "react");
 __name22(react, "react");
-async function ask(env, messages, mode, modelId) {
+
+async function botCall(env, path, payload) {
+  const body = JSON.stringify(payload || {});
+  const ts = String(Math.floor(Date.now() / 1e3));
+  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(String(env.BOT_SECRET || "")), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const sig = [...new Uint8Array(await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(ts + "." + body)))].map((b) => b.toString(16).padStart(2, "0")).join("");
+  const base = String(env.ENGINE_URL || ENGINE_DEFAULT).replace(/\/$/, "");
+  const r = await fetch(base + path, { method: "POST", headers: { "content-type": "application/json", "x-mz-bot": ts + "." + sig }, body });
+  return r.json().catch(() => ({}));
+}
+
+async function voiceOn(env, chatId) {
+  try { return (await env.TG.get("v:" + chatId)) === "1"; } catch (e) { return false; }
+}
+async function sendVoiceReply(env, chatId, text) {
+  try {
+    const clean = String(text || "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim().slice(0, 600);
+    if (!clean) return false;
+    const base = String(env.ENGINE_URL || ENGINE_DEFAULT).replace(/\/$/, "");
+    const r = await fetch(base + "/v1/tts", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text: clean, lang: "ar" }) });
+    if (!r.ok) return false;
+    const buf = await r.arrayBuffer();
+    if (buf.byteLength < 800) return false;
+    const type = r.headers.get("content-type") || "audio/mpeg";
+    const ext = /ogg/i.test(type) ? "ogg" : /wav/i.test(type) ? "wav" : "mp3";
+    const fd = new FormData();
+    fd.append("chat_id", String(chatId));
+    fd.append("voice", new Blob([buf], { type }), "modrek." + ext);
+    const up = await fetch(TG_API + "/bot" + env.TG_TOKEN + "/sendVoice", { method: "POST", body: fd });
+    const uj = await up.json().catch(() => ({}));
+    return !!(uj && uj.ok);
+  } catch (e) { return false; }
+}
+async function memFacts(env, chatId) {
+  try {
+    const j = await botCall(env, "/bot/memory", { chat_id: String(chatId) });
+    return Array.isArray(j.facts) ? j.facts : [];
+  } catch (e) { return []; }
+}
+async function ask(env, messages, mode, modelId, mem) {
   const m = MODES[mode] || MODES[DEFAULT_MODE];
   const body = {
     model: modelId || "modrek-ai",
@@ -446,6 +488,8 @@ async function ask(env, messages, mode, modelId) {
     system: BASE_SYS + m.persona,
     messages
   };
+  mem = Array.isArray(mem) ? mem : [];
+  if (mem.length) body.system += "\n[ذاكرة المستخدم — معلومات تعرفها عنه من محادثات سابقة على الموقع أو هنا. استخدمها طبيعي، متقولهاش حرفياً، ومتقلش إن عندك ذاكرة إلا لو سأل.]\n" + mem.slice(0, 30).map(function (f) { return "- " + f }).join("\n");
   const r = await engineFetch(env, "/v1/messages", body);
   try {
     console.log("ask mode=" + mode + " model=" + (r.headers.get("X-Modrek-Model") || "?") + " status=" + r.status);
@@ -550,6 +594,20 @@ __name22(redeemInvite, "redeemInvite");
 async function command(env, chatId, text) {
   const [cmd, arg] = text.split(/\s+/);
   const c = cmd.slice(1).split("@")[0].toLowerCase();
+  if (c === "voice") {
+    if (!await allowed(env, chatId)) { await tg(env, "sendMessage", { chat_id: chatId, text: REFUSAL }); return; }
+    const v = String(arg || "").toLowerCase();
+    const on = v === "on" || v === "1" || v === "تشغيل";
+    const off = v === "off" || v === "0" || v === "ايقاف" || v === "إيقاف";
+    if (!on && !off) {
+      const cur = await voiceOn(env, chatId);
+      await tg(env, "sendMessage", { chat_id: chatId, text: "الرد الصوتي: " + (cur ? "شغال" : "مقفول") + "\n/voice on — أرد عليك برسالة صوتية كمان\n/voice off — نص بس" });
+      return;
+    }
+    try { await env.TG.put("v:" + chatId, on ? "1" : "0"); } catch (e) {}
+    await tg(env, "sendMessage", { chat_id: chatId, text: on ? "تمام، هبعتلك الرد صوت كمان." : "تمام، نص بس." });
+    return;
+  }
   if (c === "model") {
     if (!await allowed(env, chatId)) { await tg(env, "sendMessage", { chat_id: chatId, text: REFUSAL }); return; }
     const v = String(arg || "").toLowerCase();

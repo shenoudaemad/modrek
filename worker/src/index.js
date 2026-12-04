@@ -1566,6 +1566,8 @@ async function handleBotRoute(request, env, origin, path) {
   const uid = chat ? await userIdForChat(env, chat) : null;
   if (path === '/bot/reminders/due') return jsonOk({ due: await takeDueForBot(env, b.bot || 'telegram') }, origin);
   if (path === '/bot/reminders/ack') return jsonOk(await markBotDelivered(env, b.ids), origin);
+  if (path === '/bot/memory') return jsonOk({ facts: uid ? (await memList(env, uid)).map((f) => f.fact) : [] }, origin);
+  if (path === '/bot/memory/extract') { try { if (uid) await extractMemory(env, uid, String(b.text || '').slice(0, 800)); } catch (e) {} return jsonOk({ ok: true }, origin); }
   if (path === '/bot/status') return jsonOk({ linked: !!uid }, origin);
   if (path === '/bot/unlink') { await unlinkChat(env, chat); return jsonOk({ ok: true }, origin); }
   if (!uid) return jsonOk({ linked: false }, origin);

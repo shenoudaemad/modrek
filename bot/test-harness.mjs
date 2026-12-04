@@ -30,8 +30,20 @@ globalThis.fetch = async (url, init = {}) => {
   }
   if (u.includes('/v1/messages')) {
     const body = JSON.parse(init.body || '{}');
-    calls.push({ method: 'ENGINE', model: body.model, build: !!body.build, max_tokens: body.max_tokens });
+    calls.push({ method: 'ENGINE', model: body.model, build: !!body.build, max_tokens: body.max_tokens, hasMemory: /ذاكرة المستخدم/.test(body.system || ''), sysHead: (body.system||'').slice(-120) });
     return new Response(JSON.stringify({ content: [{ type: 'text', text: FILES_REPLY }] }), { headers: { 'content-type': 'application/json' } });
+  }
+  if (u.includes('/bot/memory/extract')) {
+    calls.push({ method: 'MEM_EXTRACT' });
+    return new Response(JSON.stringify({ ok: true }), { headers: { 'content-type': 'application/json' } });
+  }
+  if (u.includes('/v1/tts')) {
+    calls.push({ method: 'TTS' });
+    return new Response(new Uint8Array(2048), { headers: { 'content-type': 'audio/mpeg' } });
+  }
+  if (u.includes('/bot/memory')) {
+    calls.push({ method: 'MEM_READ' });
+    return new Response(JSON.stringify({ facts: ['بيشتغل على مشروع اسمه مدرك', 'بيسكن في الإسكندرية'] }), { headers: { 'content-type': 'application/json' } });
   }
   if (u.includes('/v1/vision')) {
     calls.push({ method: 'VISION' });
@@ -60,4 +72,7 @@ show('project request: اعملي موقع لمطعم', await send('اعملي �
 show('/model max', await send('/model max'));
 show('/model (show current)', await send('/model'));
 show('normal question', await send('ايه أسرع طريقة أتعلم بيها بايثون؟'));
+show('/voice on', await send('/voice on'));
+show('question with voice on', await send('قولي حاجة قصيرة'));
+show('/voice', await send('/voice'));
 console.log('\nKV mdl:42 =', kv.get('mdl:42'));
