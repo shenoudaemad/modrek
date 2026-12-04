@@ -1742,6 +1742,13 @@ export default {
       const j = await r.json().catch(() => ({}));
       return Response.json({ status: r.status, ids: (j.data || []).map((m) => m.id) });
     }
+    if (reqUrl.pathname === '/v1/ops/search' && request.method === 'POST') {
+      if (!env.OPS_KEY || request.headers.get('x-ops-key') !== env.OPS_KEY) return new Response('forbidden', { status: 403 });
+      const b = await request.json().catch(() => ({}));
+      globalThis.__serr = null;
+      const g = await groundedNotes(env, String(b.q || 'سعر الدولار النهاردة'), []);
+      return Response.json({ notes: String((g && g.notes) || '').slice(0, 700), sources: (g && g.sources) || [], err: globalThis.__serr || null, tavily: !!env.TAVILY_API_KEY, gemini: !!env.GEMINI_API_KEY });
+    }
     if (reqUrl.pathname === '/v1/ops/uncool' && request.method === 'POST') {
       if (!env.OPS_KEY || request.headers.get('x-ops-key') !== env.OPS_KEY) return new Response('forbidden', { status: 403 });
       geminiCool.clear(); groqCool.clear(); orCool.clear();
@@ -1923,7 +1930,7 @@ export default {
       // on messages like "تعبان ومش عارف أبدأ منين". Only search when the message is actually about facts.
       const feeling = /(تعبان|تعبت|مضايق|زعلان|زهقان|حاسس|حاسسني|مبسوط|خايف|قلقان|مش عارف|مش قادر|محتار|فرحان|مكتئب|مليت|طفشت)/.test(lastUser);
       if (SEARCH_RE.test(lastUser) && !feeling && !(body.agent === true && AGENT_RE.test(lastUser))) { try { const gr = await groundedNotes(env, lastUser, msgs); webExtra = (gr && gr.notes) || ''; webSources = (gr && gr.sources) || []; } catch {} }
-      if (String(webExtra || '').trim().length >= 80) webExtra += '\n[قاعدة الأرقام] انقل أي رقم من البيانات الحية زي ما هو بالظبط. ممنوع تألف نطاق أو تحسب متوسط من عندك، وممنوع تجمع رقمين مختلفين في جملة واحدة. لو مفيش رقم واضح في البيانات، قول إنك مش شايف سعر حديث دلوقتي.';
+      if (String(webExtra || '').trim().length >= 80) webExtra += '\n[قاعدة الأرقام] انقل أي رقم من البيانات الحية زي ما هو بالظبط. ممنوع تألف نطاق أو تحسب متوسط من عندك، وممنوع تجمع رقمين مختلفين في جملة واحدة. لو مفيش رقم واضح في البيانات، قول إنك مش شايف سعر حديث دلوقتي. ولو البيانات الحية كلها بتواريخ أقدم من النهاردة، اذكر الرقم مع تاريخه وقل إنه آخر رقم متاح، وممنوع تقدّمه على إنه رقم النهاردة أو رقم دلوقتي.';
       if (SEARCH_RE.test(lastUser) && String(webExtra || '').trim().length < 80) webExtra += '\n[مفيش نتائج مؤكدة] البحث مجابش نتايج موثوقة. قول إنك مش متأكد ومتألفش أسماء أو أرقام أو نتايج؛ ولو ينفع اسأله يوضح أكتر.';
       noLive = !feeling && SEARCH_RE.test(lastUser) && String(webExtra || '').trim().length < 80;
       if (noLive && typeof msgs[msgs.length - 1].content === 'string') {
