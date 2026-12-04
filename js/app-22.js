@@ -238,7 +238,7 @@ async function runSmartCompose() {
       })
     });
     const data = await res.json();
-    result.innerHTML = '<div style="direction:rtl;line-height:1.8">' + (data.content?.[0]?.text || '').replace(/\n/g, '<br>') + '</div><div style="display:flex;gap:6px;margin-top:10px"><button onclick="copyToClipboard(document.getElementById(\'scResult\').innerText)" style="flex:1;padding:7px;border-radius:8px;border:none;background:linear-gradient(135deg,var(--accent),var(--accent3));color:#fff;font-family:inherit;font-size:11px;font-weight:700;cursor:pointer">📋 نسخ</button><button onclick="document.getElementById(\'inputField\').value=document.getElementById(\'scResult\').innerText.split(\'نسخ\')[0].trim()" style="flex:1;padding:7px;border-radius:8px;border:1px solid var(--border);background:transparent;color:var(--muted);font-family:inherit;font-size:11px;cursor:pointer">→ المحادثة</button></div>';
+    result.innerHTML = '<div style="direction:rtl;line-height:1.8">' + (data.content?.[0]?.text || '').replace(/\n/g, '<br>') + '</div><div style="display:flex;gap:6px;margin-top:10px"><button data-onclick="copyToClipboard(document.getElementById(\'scResult\').innerText)" style="flex:1;padding:7px;border-radius:8px;border:none;background:linear-gradient(135deg,var(--accent),var(--accent3));color:#fff;font-family:inherit;font-size:11px;font-weight:700;cursor:pointer">📋 نسخ</button><button data-onclick="document.getElementById(\'inputField\').value=document.getElementById(\'scResult\').innerText.split(\'نسخ\')[0].trim()" style="flex:1;padding:7px;border-radius:8px;border:1px solid var(--border);background:transparent;color:var(--muted);font-family:inherit;font-size:11px;cursor:pointer">→ المحادثة</button></div>';
   } catch(e) { result.innerHTML = '<span style="color:var(--danger)">⚠️ خطأ</span>'; }
 }
 
@@ -270,7 +270,7 @@ async function runPromptEnhancer() {
     });
     const data = await res.json();
     const enhanced = data.content?.[0]?.text || '';
-    result.innerHTML = '<div style="direction:rtl;line-height:1.8;color:var(--text)"><strong style="color:var(--success);font-size:11px">✅ البرومبت المحسّن:</strong><br><br>' + enhanced.replace(/\n/g,'<br>') + '</div><div style="display:flex;gap:6px;margin-top:10px"><button onclick="document.getElementById(\'inputField\').value=\'' + enhanced.replace(/'/g,"\\'").replace(/\n/g,' ') + '\'" style="flex:1;padding:7px;border-radius:8px;border:none;background:linear-gradient(135deg,var(--success),#9168c0);color:#fff;font-family:inherit;font-size:11px;font-weight:700;cursor:pointer">→ استخدم الآن</button></div>';
+    result.innerHTML = '<div style="direction:rtl;line-height:1.8;color:var(--text)"><strong style="color:var(--success);font-size:11px">✅ البرومبت المحسّن:</strong><br><br>' + enhanced.replace(/\n/g,'<br>') + '</div><div style="display:flex;gap:6px;margin-top:10px"><button data-onclick="document.getElementById(\'inputField\').value=\'' + enhanced.replace(/'/g,"\\'").replace(/\n/g,' ') + '\'" style="flex:1;padding:7px;border-radius:8px;border:none;background:linear-gradient(135deg,var(--success),#9168c0);color:#fff;font-family:inherit;font-size:11px;font-weight:700;cursor:pointer">→ استخدم الآن</button></div>';
   } catch(e) { result.innerHTML = '<span style="color:var(--danger)">⚠️ خطأ</span>'; }
 }
 

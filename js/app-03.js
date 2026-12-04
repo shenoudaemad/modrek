@@ -208,10 +208,10 @@
         </div>
         <div style="display:flex;justify-content:flex-end;margin-top:4px">
           <div class="msg-actions">
-            <button class="msg-act-btn" onclick="copyMsg(this)">📋 نسخ</button>
-            <button class="msg-act-btn" onclick="showToast('👍 تسلم على تقييمك!')">👍</button>
-            <button class="msg-act-btn" onclick="showToast('👎 هنحسّن إجاباتنا!')">👎</button>
-            <button class="msg-act-btn" onclick="regenLast()">↺ أعد التوليد</button>
+            <button class="msg-act-btn" data-onclick="copyMsg(this)">📋 نسخ</button>
+            <button class="msg-act-btn" data-onclick="showToast('👍 تسلم على تقييمك!')">👍</button>
+            <button class="msg-act-btn" data-onclick="showToast('👎 هنحسّن إجاباتنا!')">👎</button>
+            <button class="msg-act-btn" data-onclick="regenLast()">↺ أعد التوليد</button>
           </div>
         </div>`;
       chat.appendChild(aiDiv);

@@ -51,7 +51,7 @@
 <!-- v13: welcome suggestion cards removed; slash commands, selection quick-actions, offline banner, / shortcut -->
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@300;400;500;700;900&family=Cairo:wght@300;400;600;700;900&family=Reem+Kufi:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
+<link id="mz_h_1" href="https://fonts.googleapis.com/css2?family=Tajawal:wght@300;400;500;700;900&family=Cairo:wght@300;400;600;700;900&family=Reem+Kufi:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet" media="print">
 <noscript><link href="https://fonts.googleapis.com/css2?family=Tajawal:wght@300;400;500;700;900&family=Cairo:wght@300;400;600;700;900&family=Reem+Kufi:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet"></noscript>
 <style>
   :root {
@@ -2537,8 +2537,8 @@ a.mz-chip:hover{filter:brightness(1.25)}
         <input id="mzPwEmail" type="email" autocomplete="username" placeholder="الإيميل" dir="ltr" style="width:100%;box-sizing:border-box;margin:4px 0;padding:11px 12px;border-radius:12px;border:1px solid rgba(255,255,255,.18);background:rgba(255,255,255,.06);color:inherit;font:inherit">
         <input id="mzPwPass" type="password" autocomplete="current-password" placeholder="الباسورد (8 حروف على الأقل)" dir="ltr" style="width:100%;box-sizing:border-box;margin:4px 0;padding:11px 12px;border-radius:12px;border:1px solid rgba(255,255,255,.18);background:rgba(255,255,255,.06);color:inherit;font:inherit">
         <div style="display:flex;gap:8px;margin-top:6px">
-          <button type="button" onclick="mzPw('login')" style="flex:1;padding:10px;border-radius:12px;border:0;cursor:pointer;font:inherit;font-weight:700;background:linear-gradient(135deg,#f5d98b,#c7b3ff);color:#1a1230">دخول</button>
-          <button type="button" onclick="mzPw('register')" style="flex:1;padding:10px;border-radius:12px;border:1px solid rgba(255,255,255,.25);cursor:pointer;font:inherit;background:transparent;color:inherit">حساب جديد</button>
+          <button id="mz_h_2" type="button" style="flex:1;padding:10px;border-radius:12px;border:0;cursor:pointer;font:inherit;font-weight:700;background:linear-gradient(135deg,#f5d98b,#c7b3ff);color:#1a1230">دخول</button>
+          <button id="mz_h_3" type="button" style="flex:1;padding:10px;border-radius:12px;border:1px solid rgba(255,255,255,.25);cursor:pointer;font:inherit;background:transparent;color:inherit">حساب جديد</button>
         </div>
         <div id="mzPwErr" style="font-size:12px;color:#ff9a9a;margin-top:8px;min-height:16px"></div>
       </div>
@@ -2546,7 +2546,7 @@ a.mz-chip:hover{filter:brightness(1.25)}
       <div class="login-error" id="loginError"></div>
 
       <div id="googleFallback" style="display:none;text-align:center;margin-top:10px">
-        <button class="google-btn" onclick="startGoogleSignIn()">
+        <button id="mz_h_4" class="google-btn">
           <svg class="google-icon" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">
             <path d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" fill="#4285F4"/>
             <path d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" fill="#34A853"/>
@@ -2586,40 +2586,40 @@ a.mz-chip:hover{filter:brightness(1.25)}
       <img src="data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAUEBAQEAwUEBAQGBQUGCA0ICAcHCBALDAkNExAUExIQEhIUFx0ZFBYcFhISGiMaHB4fISEhFBkkJyQgJh0gISD/2wBDAQUGBggHCA8ICA8gFRIVICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICD/wAARCABgAG0DASIAAhEBAxEB/8QAGwABAAIDAQEAAAAAAAAAAAAAAAQGAwcIAQX/xAApEAACAQQCAQMEAgMAAAAAAAAAAQIDBAURBiESIkFhBxMxUTJCI5Gx/8QAGAEBAQEBAQAAAAAAAAAAAAAAAAMCBAX/xAAiEQEAAwABAgcBAAAAAAAAAAAAAQIDEQQyEhNRYYGRsdH/2gAMAwEAAhEDEQA/AOMgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACfjsbO+lKc6sbe3p/wA6s/b4S/s9bel7Js1Ws2niGbWisc2QAWefGaFWKdreKm468nV3Ja1F+W4rrSktrv4bK9cW1a0rujXpuE0k9P3T/DXwb0yvn3QnntTTtlhBYeLcNz3MMlKxwttGdSNvXuXKrNU4eFGHnU1J9Npa6XfaK/p/oks8AAAAAAAAAAAuGEgqmFp06UJ7nOSn4yjHye1/Z/h/w62ulv32qeSbW8r2jmqUk4VF4zpyW4zXyi+GkZ25lDfOdK8Q2fxrKVcfGvUk/vznb1af2/OpTanJf46lNpqKcX1qTWu/JMkYO24LmvqPxLGc5uqFrbVqlSOXubeoreitxk6fqS9Dc9eUklHttJdyes73N3d3LcZOlvuTi9Ny129/L3/s+Y229t9nb1PWV0p4Kx8uLDoppp5tp49vv+/no6s4Tib7hvjc8o5twephsHhMnZ2lPGZalWuJyuIyaj4R9VRub6633r9IwT4LxTG53iltecX4jqXE8XWy1pnsvLF1FcVJVHUnD1puq4xW9716euzmGzvbvHX9C/sLmra3dvNVKVajJwnTkntSi12mn7mTJ5XJZrKV8pmL+4yF9cS86txc1HUqVH+3J9s8t6jpfDfST6f4DnvJ8jV5LwrkOIjRqrjlje8hpaq15SX2411CSelHyX57aRrX664riWK5XhaXGaGHtbqriaNXLW2FuncWtC8cpeUYS3LXpUet/wDTU+zwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAP/9k=" style="height:44px;width:auto;object-fit:contain;border-radius:8px">
     </div>
 
-    <button class="new-chat-btn" onclick="newChat()">
+    <button id="mz_h_5" class="new-chat-btn">
       <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
       <span class="sidebar-text">محادثة جديدة</span>
     </button>
 
     <div class="sidebar-section">
       <div class="sidebar-label sidebar-text">القائمة الرئيسية</div>
-      <div class="nav-item active" onclick="setNav(this,'chat')">
+      <div id="mz_h_6" class="nav-item active">
         <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M21 15a2 2 0 01-2 2H7l-4 4V5a2 2 0 012-2h14a2 2 0 012 2z"/></svg>
         <span class="sidebar-text">المحادثة</span>
       </div>
-      <div class="nav-item" onclick="setNav(this,'explore')">
+      <div id="mz_h_7" class="nav-item">
         <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="M21 21l-4.35-4.35"/></svg>
         <span class="sidebar-text">الاستكشاف</span>
       </div>
-      <div class="nav-item" onclick="setNav(this,'image')">
+      <div id="mz_h_8" class="nav-item">
         <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><path d="M21 15l-5-5L5 21"/></svg>
         <span class="sidebar-text">توليد صور</span>
         <span class="nav-badge sidebar-text">جديد</span>
       </div>
-      <div class="nav-item" onclick="setNav(this,'code')">
+      <div id="mz_h_9" class="nav-item">
         <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg>
         <span class="sidebar-text">مساعد الكود</span>
       </div>
-      <div class="nav-item" onclick="setNav(this,'voice')">
+      <div id="mz_h_10" class="nav-item">
         <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M12 1a3 3 0 00-3 3v8a3 3 0 006 0V4a3 3 0 00-3-3z"/><path d="M19 10v2a7 7 0 01-14 0v-2M12 19v4M8 23h8"/></svg>
         <span class="sidebar-text">الصوت والنطق</span>
       </div>
-      <div class="nav-item" onclick="openMemoryPanel()">
+      <div id="mz_h_11" class="nav-item">
         <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M12 2a10 10 0 11-10 10A10 10 0 0112 2"/><path d="M12 6v6l4 2"/><circle cx="12" cy="12" r="2"/></svg>
         <span class="sidebar-text">الذاكرة الممتدة</span>
         <span class="nav-badge sidebar-text" id="memCountBadge">0</span>
       </div>
-      <div class="nav-item" onclick="openCursorFeatures()">
+      <div id="mz_h_12" class="nav-item">
         <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M4 4l7.07 17 2.51-7.39L21 11.07z"/></svg>
         <span class="sidebar-text">أدوات Modrek Code</span>
         <span class="nav-badge sidebar-text" style="background:var(--accent3)">جديد</span>
@@ -2648,7 +2648,7 @@ a.mz-chip:hover{filter:brightness(1.25)}
 
     <div class="sidebar-footer">
       <div class="sidebar-text" style="display:flex;gap:12px;justify-content:center;font-size:12px;padding:2px 0 6px"><a href="/terms" target="_blank" rel="noopener" style="color:var(--muted);text-decoration:none">شروط الاستخدام</a><a href="/privacy" target="_blank" rel="noopener" style="color:var(--muted);text-decoration:none">سياسة الخصوصية</a></div>
-            <div class="user-card" onclick="showUserMenu()" title="إعدادات الحساب" style="cursor:pointer">
+            <div id="mz_h_13" class="user-card" title="إعدادات الحساب" style="cursor:pointer">
         <div class="avatar" id="sidebarUserAvatar" style="background:linear-gradient(135deg,#4285f4,#2b5fd9)">م</div>
         <div class="user-info sidebar-text">
           <div class="user-name" id="sidebarUserName">جاري التحميل...</div>
@@ -2657,9 +2657,9 @@ a.mz-chip:hover{filter:brightness(1.25)}
       </div>
       <div id="userMenu" style="display:none;position:absolute;bottom:72px;right:12px;left:12px;background:var(--surface2);border:1px solid var(--border);border-radius:14px;padding:8px;z-index:60;box-shadow:0 8px 32px rgba(0,0,0,0.5);animation:msgIn 0.2s ease">
         <div style="padding:10px 12px;font-size:12px;color:var(--muted);border-bottom:1px solid var(--border2);margin-bottom:6px" id="userMenuEmail">-</div>
-        <button onclick="modrekOpenMemory()" style="width:100%;padding:9px 12px;border-radius:9px;border:none;background:transparent;color:var(--text);font-family:inherit;font-size:13px;cursor:pointer;text-align:right;margin-bottom:4px">🧠 ذاكرتي (اللي مدرك فاكره عنك)</button>
-        <button onclick="modrekDeleteAccount()" style="width:100%;padding:9px 12px;border-radius:9px;border:none;background:transparent;color:var(--muted);font-family:inherit;font-size:13px;cursor:pointer;text-align:right;margin-bottom:4px">🗑 حذف حسابي وبياناتي</button>
-        <button onclick="modrekLogout()" style="width:100%;padding:9px 12px;border-radius:9px;border:none;background:rgba(234,67,53,0.1);color:#f6aea9;font-family:inherit;font-size:13px;font-weight:700;cursor:pointer;text-align:right;display:flex;align-items:center;gap:8px;transition:background 0.15s" onmouseover="this.style.background='rgba(234,67,53,0.2)'" onmouseout="this.style.background='rgba(234,67,53,0.1)'">
+        <button id="mz_h_14" style="width:100%;padding:9px 12px;border-radius:9px;border:none;background:transparent;color:var(--text);font-family:inherit;font-size:13px;cursor:pointer;text-align:right;margin-bottom:4px">🧠 ذاكرتي (اللي مدرك فاكره عنك)</button>
+        <button id="mz_h_15" style="width:100%;padding:9px 12px;border-radius:9px;border:none;background:transparent;color:var(--muted);font-family:inherit;font-size:13px;cursor:pointer;text-align:right;margin-bottom:4px">🗑 حذف حسابي وبياناتي</button>
+        <button id="mz_h_16" style="width:100%;padding:9px 12px;border-radius:9px;border:none;background:rgba(234,67,53,0.1);color:#f6aea9;font-family:inherit;font-size:13px;font-weight:700;cursor:pointer;text-align:right;display:flex;align-items:center;gap:8px;transition:background 0.15s">
           <svg width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M9 21H5a2 2 0 01-2-2V5a2 2 0 012-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
           تسجيل الخروج
         </button>
@@ -2677,25 +2677,25 @@ a.mz-chip:hover{filter:brightness(1.25)}
         <i id="mzTierPill" class="mz-tier-pill">MAX</i>
         <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" style="opacity:.55"><path d="M6 9l6 6 6-6"/></svg>
       </div>
-      <button class="topbar-toggle" onclick="toggleSidebar()" title="القائمة">
+      <button id="mz_h_17" class="topbar-toggle" title="القائمة">
         <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M3 12h18M3 6h18M3 18h18"/></svg>
       </button>
 
 
       <div class="topbar-tools">
-        <button class="tool-chip active" onclick="toggleChip(this)">
+        <button id="mz_h_18" class="tool-chip active">
           <div class="chip-dot"></div> بحث الويب
         </button>
-        <button class="tool-chip" onclick="toggleChip(this)">
+        <button id="mz_h_19" class="tool-chip">
           <div class="chip-dot"></div> ذاكرة ممتدة
         </button>
       </div>
 
       <div class="topbar-actions">
-        <button class="icon-btn" onclick="showModal()" title="الإمكانيات">
+        <button id="mz_h_20" class="icon-btn" title="الإمكانيات">
           <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M12 8v4M12 16h.01"/></svg>
         </button>
-        <button class="icon-btn" title="الإعدادات" onclick="openSettings()">
+        <button id="mz_h_21" class="icon-btn" title="الإعدادات">
           <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 010 2.83 2 2 0 01-2.83 0l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 01-4 0v-.09A1.65 1.65 0 009 19.4a1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 01-2.83-2.83l.06-.06A1.65 1.65 0 004.68 15a1.65 1.65 0 00-1.51-1H3a2 2 0 010-4h.09A1.65 1.65 0 004.6 9a1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 012.83-2.83l.06.06A1.65 1.65 0 009 4.68a1.65 1.65 0 001-1.51V3a2 2 0 014 0v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 012.83 2.83l-.06.06A1.65 1.65 0 0019.4 9a1.65 1.65 0 001.51 1H21a2 2 0 010 4h-.09a1.65 1.65 0 00-1.51 1z"/></svg>
         </button>
       </div>
@@ -2726,14 +2726,14 @@ a.mz-chip:hover{filter:brightness(1.25)}
         <div class="input-top">
           <textarea class="input-field" id="inputField" rows="1"
             placeholder="اكتب رسالتك هنا... اسألني في أي حاجة 💡"
-            onkeydown="handleKey(event)"
-            oninput="autoResize(this); updateCharCount(this)"></textarea>
-          <button class="send-btn" onclick="sendMessage()">
+           
+           ></textarea>
+          <button id="mz_h_22" class="send-btn">
             <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
           </button>
         </div>
         <div class="input-bottom">
-          <button class="input-tool" id="plusBtn" onclick="toggleFeatMenu(event)" style="width:32px;height:32px;border-radius:50%;padding:0;display:flex;align-items:center;justify-content:center;border:1px solid var(--border);background:var(--surface2);color:var(--text);font-size:18px;font-weight:300;transition:all 0.2s;" title="المزيد من الأدوات">
+          <button class="input-tool" id="plusBtn" style="width:32px;height:32px;border-radius:50%;padding:0;display:flex;align-items:center;justify-content:center;border:1px solid var(--border);background:var(--surface2);color:var(--text);font-size:18px;font-weight:300;transition:all 0.2s;" title="المزيد من الأدوات">
             +
           </button>
           <span class="char-count" id="charCount">0 / 4000</span>
@@ -2742,30 +2742,30 @@ a.mz-chip:hover{filter:brightness(1.25)}
       <!-- Popup Features Menu -->
       <div id="featMenu" style="display:none;position:absolute;bottom:90px;right:24px;background:var(--surface);border:1px solid var(--border);border-radius:16px;padding:12px;z-index:50;box-shadow:0 8px 32px rgba(0,0,0,0.4);min-width:220px;animation:msgIn 0.2s ease">
         <div style="font-size:10px;color:var(--muted);letter-spacing:1.5px;text-transform:uppercase;padding:4px 8px 10px;font-weight:700">الأدوات</div>
-        <button class="feat-popup-btn" onclick="window.mzProjOpen&&mzProjOpen();closeFeatMenu()">
+        <button id="mz_h_23" class="feat-popup-btn">
           <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M3 7h6l2 2h10v10H3z"/></svg>
           مشروع متعدد الملفات
         </button>
-<button class="feat-popup-btn" onclick="pickDoc();closeFeatMenu()">
+<button id="mz_h_24" class="feat-popup-btn">
           <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M21.44 11.05l-9.19 9.19a6 6 0 01-8.49-8.49l9.19-9.19a4 4 0 015.66 5.66l-9.2 9.19a2 2 0 01-2.83-2.83l8.49-8.48"/></svg>
           رفع ملف
         </button>
-        <button class="feat-popup-btn" onclick="pickImage();closeFeatMenu()">
+        <button id="mz_h_25" class="feat-popup-btn">
           <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="8.5" cy="8.5" r="1.5"/><polyline points="21 15 16 10 5 21"/></svg>
           رفع صورة
         </button>
-        <button class="feat-popup-btn" onclick="startVoice();closeFeatMenu()">
+        <button id="mz_h_26" class="feat-popup-btn">
           <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M12 1a3 3 0 00-3 3v8a3 3 0 006 0V4a3 3 0 00-3-3z"/><path d="M19 10v2a7 7 0 01-14 0v-2"/></svg>
           تسجيل صوت
         </button>
         <div style="height:1px;background:var(--border2);margin:8px 0"></div>
         <div style="font-size:10px;color:var(--muted);letter-spacing:1.5px;text-transform:uppercase;padding:4px 8px 10px;font-weight:700">الوضع</div>
-        <button class="feat-popup-btn" onclick="setFeatMode('chat');closeFeatMenu()">💬 محادثة</button>
-        <button class="feat-popup-btn" onclick="setFeatMode('deep');closeFeatMenu()">🔬 بحث معمق</button>
-        <button class="feat-popup-btn" onclick="setFeatMode('image');closeFeatMenu()">🖼️ توليد صور</button>
-        <button class="feat-popup-btn" onclick="setFeatMode('code');closeFeatMenu()">💻 مساعد كود</button>
-        <button class="feat-popup-btn" onclick="setFeatMode('audio');closeFeatMenu()">🎵 صوت ونطق</button>
-        <button class="feat-popup-btn" onclick="setFeatMode('write');closeFeatMenu()">✍️ كتابة إبداعية</button>
+        <button id="mz_h_27" class="feat-popup-btn">💬 محادثة</button>
+        <button id="mz_h_28" class="feat-popup-btn">🔬 بحث معمق</button>
+        <button id="mz_h_29" class="feat-popup-btn">🖼️ توليد صور</button>
+        <button id="mz_h_30" class="feat-popup-btn">💻 مساعد كود</button>
+        <button id="mz_h_31" class="feat-popup-btn">🎵 صوت ونطق</button>
+        <button id="mz_h_32" class="feat-popup-btn">✍️ كتابة إبداعية</button>
       </div>
       <div class="input-hint">مُدرِك يستخدم الذكاء الاصطناعي لمساعدتك · يمكنه الإجابة على الأسئلة، كتابة الكود، الترجمة والمزيد</div>
     </div>
@@ -2773,14 +2773,14 @@ a.mz-chip:hover{filter:brightness(1.25)}
 </div>
 
 <!-- Modal -->
-<div class="modal-overlay" id="modal" onclick="hideModal(event)">
-  <div class="modal" onclick="event.stopPropagation()">
+<div class="modal-overlay" id="modal">
+  <div id="mz_h_33" class="modal">
     <div style="display:flex;justify-content:space-between;align-items:start;margin-bottom:20px">
       <div>
         <div class="modal-title">🚀 إمكانيات مُدرِك</div>
         <div class="modal-sub">كل ما تحتاجه في مكان واحد</div>
       </div>
-      <button onclick="hideModal()" style="background:transparent;border:none;color:var(--muted);cursor:pointer;font-size:20px">✕</button>
+      <button id="mz_h_34" style="background:transparent;border:none;color:var(--muted);cursor:pointer;font-size:20px">✕</button>
     </div>
     <div class="caps-grid">
       <div class="cap-card"><div class="cap-icon">💬</div><div class="cap-title">محادثة ذكية</div><div class="cap-desc">ردود سريعة ودقيقة بالعربية والإنجليزية</div></div>
@@ -2812,7 +2812,7 @@ a.mz-chip:hover{filter:brightness(1.25)}
   <div class="memory-panel-header">
     <svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M21 16V8a2 2 0 00-1-1.73l-7-4a2 2 0 00-2 0l-7 4A2 2 0 003 8v8a2 2 0 001 1.73l7 4a2 2 0 002 0l7-4A2 2 0 0021 16z"/><polyline points="3.27 6.96 12 12.01 20.73 6.96"/><line x1="12" y1="22.08" x2="12" y2="12"/></svg>
     <span class="memory-panel-title">الذاكرة الممتدة</span>
-    <button onclick="closeMemoryPanel()" style="background:none;border:none;color:var(--muted);cursor:pointer;padding:4px;border-radius:6px" onmouseover="this.style.background='var(--surface2)'" onmouseout="this.style.background='none'">
+    <button id="mz_h_35" style="background:none;border:none;color:var(--muted);cursor:pointer;padding:4px;border-radius:6px">
       <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
     </button>
   </div>
@@ -2832,28 +2832,28 @@ a.mz-chip:hover{filter:brightness(1.25)}
     </div>
   </div>
 
-  <input class="memory-search" id="memSearch" placeholder="🔍  بحث في الذاكرة..." oninput="filterMemories(this.value)" />
+  <input class="memory-search" id="memSearch" placeholder="🔍  بحث في الذاكرة..." />
 
   <div class="memory-tabs">
-    <button class="mem-tab active" onclick="switchMemTab(this,'all')">الكل</button>
-    <button class="mem-tab" onclick="switchMemTab(this,'auto')">تلقائية</button>
-    <button class="mem-tab" onclick="switchMemTab(this,'manual')">يدوية</button>
+    <button id="mz_h_36" class="mem-tab active">الكل</button>
+    <button id="mz_h_37" class="mem-tab">تلقائية</button>
+    <button id="mz_h_38" class="mem-tab">يدوية</button>
   </div>
 
   <div class="memory-list" id="memoryList">
     <!-- Items rendered by JS -->
   </div>
 
-  <button class="memory-add-btn" onclick="showAddMemoryModal()">
+  <button id="mz_h_39" class="memory-add-btn">
     <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>
     إضافة ذاكرة جديدة
   </button>
 </div>
-<div id="memPanelOverlay" style="display:none;position:fixed;inset:0;z-index:79;background:rgba(0,0,0,0.4);backdrop-filter:blur(4px)" onclick="closeMemoryPanel()"></div>
+<div id="memPanelOverlay" style="display:none;position:fixed;inset:0;z-index:79;background:rgba(0,0,0,0.4);backdrop-filter:blur(4px)"></div>
 
 <!-- Add Memory Modal -->
-<div class="modal-overlay" id="addMemModal" onclick="if(event.target===this)this.classList.remove('open')">
-  <div class="modal" onclick="event.stopPropagation()" style="max-width:500px">
+<div class="modal-overlay" id="addMemModal">
+  <div id="mz_h_40" class="modal" style="max-width:500px">
     <div class="modal-title">➕ إضافة ذاكرة جديدة</div>
     <div class="modal-sub">ضيف معلومة عايز مُدرِك يفتكرها في كل محادثاتك — بتتحفظ في حسابك وبتوصل مع كل سؤال</div>
     <div style="display:flex;flex-direction:column;gap:14px">
@@ -2862,8 +2862,8 @@ a.mz-chip:hover{filter:brightness(1.25)}
         <textarea id="memAddContent" maxlength="200" placeholder="مثلاً: بدرس هندسة في إسكندرية" rows="4" style="width:100%;padding:10px 14px;background:var(--surface2);border:1px solid var(--border);border-radius:10px;color:var(--text);font-family:inherit;font-size:13px;outline:none;resize:none"></textarea>
       </div>
       <div style="display:flex;gap:8px;justify-content:flex-end">
-        <button onclick="document.getElementById('addMemModal').classList.remove('open')" style="padding:10px 20px;border-radius:10px;border:1px solid var(--border);background:transparent;color:var(--text);font-family:inherit;cursor:pointer">إلغاء</button>
-        <button onclick="saveNewMemory()" style="padding:10px 24px;border-radius:10px;border:none;background:linear-gradient(135deg,var(--accent),var(--accent3));color:#fff;font-family:inherit;font-weight:700;cursor:pointer">حفظ</button>
+        <button id="mz_h_41" style="padding:10px 20px;border-radius:10px;border:1px solid var(--border);background:transparent;color:var(--text);font-family:inherit;cursor:pointer">إلغاء</button>
+        <button id="mz_h_42" style="padding:10px 24px;border-radius:10px;border:none;background:linear-gradient(135deg,var(--accent),var(--accent3));color:#fff;font-family:inherit;font-weight:700;cursor:pointer">حفظ</button>
       </div>
     </div>
   </div>
@@ -2872,30 +2872,30 @@ a.mz-chip:hover{filter:brightness(1.25)}
 <!-- ══════════════════════════════════════════════════════════
      DATA ANALYTICS PANEL
      ══════════════════════════════════════════════════════════ -->
-<div class="analytics-panel" id="analyticsPanel" onclick="if(event.target===this)closeAnalytics()">
+<div class="analytics-panel" id="analyticsPanel">
   <div class="analytics-container">
     <div class="analytics-header">
       <svg width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M18 20V10M12 20V4M6 20v-6"/></svg>
       <span class="analytics-title">تحليل البيانات الذكي</span>
       <div style="display:flex;gap:8px">
-        <button onclick="refreshAnalytics()" style="padding:7px 14px;border-radius:9px;border:1px solid var(--border);background:transparent;color:var(--muted);font-family:inherit;font-size:12px;cursor:pointer;display:flex;align-items:center;gap:6px">
+        <button id="mz_h_43" style="padding:7px 14px;border-radius:9px;border:1px solid var(--border);background:transparent;color:var(--muted);font-family:inherit;font-size:12px;cursor:pointer;display:flex;align-items:center;gap:6px">
           <svg width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 11-2.12-9.36L23 10"/></svg>
           تحديث
         </button>
-        <button onclick="exportAnalytics()" style="padding:7px 14px;border-radius:9px;border:1px solid var(--border);background:transparent;color:var(--muted);font-family:inherit;font-size:12px;cursor:pointer;display:flex;align-items:center;gap:6px">
+        <button id="mz_h_44" style="padding:7px 14px;border-radius:9px;border:1px solid var(--border);background:transparent;color:var(--muted);font-family:inherit;font-size:12px;cursor:pointer;display:flex;align-items:center;gap:6px">
           <svg width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 01-2 2H5a2 2 0 01-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
           تصدير
         </button>
-        <button onclick="closeAnalytics()" style="width:36px;height:36px;border-radius:9px;border:1px solid var(--border);background:transparent;color:var(--muted);cursor:pointer;display:flex;align-items:center;justify-content:center">×</button>
+        <button id="mz_h_45" style="width:36px;height:36px;border-radius:9px;border:1px solid var(--border);background:transparent;color:var(--muted);cursor:pointer;display:flex;align-items:center;justify-content:center">×</button>
       </div>
     </div>
 
     <div class="analytics-tabs">
-      <button class="an-tab active" onclick="switchAnTab(this,'overview')">📊 نظرة عامة</button>
-      <button class="an-tab" onclick="switchAnTab(this,'usage')">📈 إحصاءات الاستخدام</button>
-      <button class="an-tab" onclick="switchAnTab(this,'topics')">🏷️ تحليل المواضيع</button>
-      <button class="an-tab" onclick="switchAnTab(this,'upload')">📁 تحليل ملفات</button>
-      <button class="an-tab" onclick="switchAnTab(this,'insights')">🔮 رؤى AI</button>
+      <button id="mz_h_46" class="an-tab active">📊 نظرة عامة</button>
+      <button id="mz_h_47" class="an-tab">📈 إحصاءات الاستخدام</button>
+      <button id="mz_h_48" class="an-tab">🏷️ تحليل المواضيع</button>
+      <button id="mz_h_49" class="an-tab">📁 تحليل ملفات</button>
+      <button id="mz_h_50" class="an-tab">🔮 رؤى AI</button>
     </div>
 
     <div class="analytics-body">
@@ -2971,16 +2971,16 @@ a.mz-chip:hover{filter:brightness(1.25)}
       <!-- Upload Panel -->
       <div class="an-panel" id="an-upload">
         <div class="an-upload-zone" id="anUploadZone"
-          ondragover="event.preventDefault();this.classList.add('dragover')"
-          ondragleave="this.classList.remove('dragover')"
-          ondrop="handleAnFileDrop(event)">
+         
+         
+         >
           <div style="font-size:40px;margin-bottom:12px">📁</div>
           <div style="font-size:16px;font-weight:700;margin-bottom:6px">اسحب ملفاتك هنا</div>
           <div style="font-size:13px;color:var(--muted);margin-bottom:16px">يدعم: CSV, JSON, TXT, Excel</div>
-          <button onclick="document.getElementById('anFileInput').click()" style="padding:10px 24px;border-radius:12px;border:1px solid var(--accent);background:rgba(66,133,244,0.1);color:var(--accent);font-family:inherit;font-weight:700;cursor:pointer">
+          <button id="mz_h_51" style="padding:10px 24px;border-radius:12px;border:1px solid var(--accent);background:rgba(66,133,244,0.1);color:var(--accent);font-family:inherit;font-weight:700;cursor:pointer">
             اختر ملفاً
           </button>
-          <input type="file" id="anFileInput" style="display:none" accept=".csv,.json,.txt" onchange="handleAnFileUpload(event)">
+          <input type="file" id="anFileInput" style="display:none" accept=".csv,.json,.txt">
         </div>
         <div id="anFileResult" style="margin-top:16px;display:none">
           <div style="font-size:14px;font-weight:700;margin-bottom:12px">نتائج التحليل:</div>
@@ -2992,7 +2992,7 @@ a.mz-chip:hover{filter:brightness(1.25)}
       <div class="an-panel" id="an-insights">
         <div style="margin-bottom:16px;font-size:14px;font-weight:700;display:flex;align-items:center;gap:8px">
           🔮 رؤى وتوصيات مدعومة بالذكاء الاصطناعي
-          <button onclick="generateInsights()" style="padding:6px 14px;border-radius:8px;border:none;background:linear-gradient(135deg,var(--accent),var(--accent3));color:#fff;font-family:inherit;font-size:12px;cursor:pointer">تحليل الآن</button>
+          <button id="mz_h_52" style="padding:6px 14px;border-radius:8px;border:none;background:linear-gradient(135deg,var(--accent),var(--accent3));color:#fff;font-family:inherit;font-size:12px;cursor:pointer">تحليل الآن</button>
         </div>
         <div id="anInsightsOutput">
           <div style="text-align:center;padding:40px;color:var(--muted)">
@@ -3034,6 +3034,8 @@ a.mz-chip:hover{filter:brightness(1.25)}
 <script src="/js/app-07.js" id="modrek-project-builder"></script>
 
 <script src="/js/cs-agent.js"></script>
+<script src="/js/h-01.js" defer></script>
+<script src="/js/h-02.js" defer></script>
 </body>
 
 <!-- AI Edit Box -->
@@ -3042,54 +3044,54 @@ a.mz-chip:hover{filter:brightness(1.25)}
   <textarea class="ai-edit-input" id="aiEditPrompt" placeholder="قول للذكاء الاصطناعي يعمل إيه في النص المحدد..."></textarea>
   <div class="ai-edit-result" id="aiEditResult"></div>
   <div class="ai-edit-actions">
-    <button class="ai-edit-run" onclick="runAiEdit()">▶ تطبيق</button>
-    <button class="ai-edit-cancel" onclick="hideAiEditBox()">إلغاء</button>
+    <button id="mz_h_53" class="ai-edit-run">▶ تطبيق</button>
+    <button id="mz_h_54" class="ai-edit-cancel">إلغاء</button>
   </div>
 </div>
 
 <!-- Slash Commands Menu (injected near input) -->
 <div class="slash-menu" id="slashMenu">
-  <div class="slash-item" onclick="useSlashCmd('/code')">
+  <div id="mz_h_55" class="slash-item">
     <span class="slash-icon">💻</span>
     <div><div class="slash-name">/code</div><div class="slash-desc">اكتب كوداً برمجياً</div></div>
     <span class="slash-kbd">/code</span>
   </div>
-  <div class="slash-item" onclick="useSlashCmd('/explain')">
+  <div id="mz_h_56" class="slash-item">
     <span class="slash-icon">💡</span>
     <div><div class="slash-name">/explain</div><div class="slash-desc">اشرحلي الموضوع ده</div></div>
     <span class="slash-kbd">/ex</span>
   </div>
-  <div class="slash-item" onclick="useSlashCmd('/analyze')">
+  <div id="mz_h_57" class="slash-item">
     <span class="slash-icon">🔬</span>
     <div><div class="slash-name">/analyze</div><div class="slash-desc">حلّلي النص ده أو البيانات دي</div></div>
     <span class="slash-kbd">/an</span>
   </div>
-  <div class="slash-item" onclick="useSlashCmd('/translate')">
+  <div id="mz_h_58" class="slash-item">
     <span class="slash-icon">🌐</span>
     <div><div class="slash-name">/translate</div><div class="slash-desc">ترجمة نص</div></div>
     <span class="slash-kbd">/tr</span>
   </div>
-  <div class="slash-item" onclick="useSlashCmd('/summarize')">
+  <div id="mz_h_59" class="slash-item">
     <span class="slash-icon">📋</span>
     <div><div class="slash-name">/summarize</div><div class="slash-desc">لخّصلي المحتوى ده</div></div>
     <span class="slash-kbd">/su</span>
   </div>
-  <div class="slash-item" onclick="useSlashCmd('/imagine')">
+  <div id="mz_h_60" class="slash-item">
     <span class="slash-icon">🎨</span>
     <div><div class="slash-name">/imagine</div><div class="slash-desc">صف صورة لتوليدها</div></div>
     <span class="slash-kbd">/im</span>
   </div>
-  <div class="slash-item" onclick="useSlashCmd('/debug')">
+  <div id="mz_h_61" class="slash-item">
     <span class="slash-icon">🐛</span>
     <div><div class="slash-name">/debug</div><div class="slash-desc">ابحث عن الأخطاء في كودك</div></div>
     <span class="slash-kbd">/de</span>
   </div>
-  <div class="slash-item" onclick="useSlashCmd('/email')">
+  <div id="mz_h_62" class="slash-item">
     <span class="slash-icon">📧</span>
     <div><div class="slash-name">/email</div><div class="slash-desc">اكتب بريداً إلكترونياً</div></div>
     <span class="slash-kbd">/em</span>
   </div>
-  <div class="slash-item" onclick="useSlashCmd('/memory')">
+  <div id="mz_h_63" class="slash-item">
     <span class="slash-icon">🧠</span>
     <div><div class="slash-name">/memory</div><div class="slash-desc">تفعيل الذاكرة الممتدة</div></div>
     <span class="slash-kbd">/me</span>
@@ -3098,20 +3100,20 @@ a.mz-chip:hover{filter:brightness(1.25)}
 
 <!-- Context Menu -->
 <div class="ctx-menu" id="ctxMenu">
-  <div class="ctx-item" onclick="ctAction('improve');closeCtxMenu()">✨ تحسين النص</div>
-  <div class="ctx-item" onclick="ctAction('fix');closeCtxMenu()">🔧 تصحيح الأخطاء</div>
-  <div class="ctx-item" onclick="ctAction('explain');closeCtxMenu()">💡 شرح وتفصيل</div>
+  <div id="mz_h_64" class="ctx-item">✨ تحسين النص</div>
+  <div id="mz_h_65" class="ctx-item">🔧 تصحيح الأخطاء</div>
+  <div id="mz_h_66" class="ctx-item">💡 شرح وتفصيل</div>
   <div class="ctx-sep"></div>
-  <div class="ctx-item" onclick="ctAction('translate');closeCtxMenu()">🌐 ترجمة</div>
-  <div class="ctx-item" onclick="ctAction('formal');closeCtxMenu()">🎩 تحويل لأسلوب رسمي</div>
-  <div class="ctx-item" onclick="saveSelectionAsMemory();closeCtxMenu()">🧠 حفظ في الذاكرة</div>
+  <div id="mz_h_67" class="ctx-item">🌐 ترجمة</div>
+  <div id="mz_h_68" class="ctx-item">🎩 تحويل لأسلوب رسمي</div>
+  <div id="mz_h_69" class="ctx-item">🧠 حفظ في الذاكرة</div>
   <div class="ctx-sep"></div>
-  <div class="ctx-item danger" onclick="clearCtxSelection();closeCtxMenu()">🗑️ حذف</div>
+  <div id="mz_h_70" class="ctx-item danger">🗑️ حذف</div>
 </div>
 
 <!-- Modrek Code Features Info Panel -->
-<div class="modal-overlay" id="cursorInfoModal" onclick="if(event.target===this)this.classList.remove('open')">
-  <div class="modal" onclick="event.stopPropagation()" style="max-width:660px">
+<div class="modal-overlay" id="cursorInfoModal">
+  <div id="mz_h_71" class="modal" style="max-width:660px">
     <div class="modal-title">🖱️ أدوات Modrek Code المتقدمة</div>
     <div class="modal-sub">جميع القدرات المتوفرة في محرر Cursor، الآن داخل مُدرِك</div>
     <div style="display:grid;grid-template-columns:repeat(2,1fr);gap:12px">
@@ -3159,7 +3161,7 @@ a.mz-chip:hover{filter:brightness(1.25)}
     <div style="margin-top:20px;padding:14px;background:rgba(66,133,244,0.06);border:1px solid rgba(66,133,244,0.15);border-radius:12px;font-size:13px;line-height:1.7;color:var(--muted)">
       💡 <strong style="color:var(--text)">نصيحة:</strong> حدّد أي نص الآن ثم انتظر ثانية — ستظهر شريط أدوات AI تلقائياً. أو اكتب "/" في صندوق الإرسال لرؤية الأوامر المتاحة.
     </div>
-    <button onclick="document.getElementById('cursorInfoModal').classList.remove('open')" style="margin-top:16px;width:100%;padding:12px;border-radius:12px;border:none;background:linear-gradient(135deg,var(--accent),var(--accent3));color:#fff;font-family:inherit;font-weight:700;cursor:pointer">
+    <button id="mz_h_72" style="margin-top:16px;width:100%;padding:12px;border-radius:12px;border:none;background:linear-gradient(135deg,var(--accent),var(--accent3));color:#fff;font-family:inherit;font-weight:700;cursor:pointer">
       فهمت! لنبدأ
     </button>
   </div>
@@ -3244,7 +3246,7 @@ html[data-max] .msg-group{animation:mzMaxIn .34s cubic-bezier(.2,.8,.2,1) both}
 <div class="nano-toast" id="nanoToast"></div>
 
 <!-- Modrek Edits FAB -->
-<button class="me-fab" id="meFab" onclick="toggleMePanel()" title="Modrek Edits">✏️</button>
+<button class="me-fab" id="meFab" title="Modrek Edits">✏️</button>
 
 <!-- Modrek Edits Panel -->
 <div class="me-panel" id="mePanel">
@@ -3254,17 +3256,17 @@ html[data-max] .msg-group{animation:mzMaxIn .34s cubic-bezier(.2,.8,.2,1) both}
       <div class="me-panel-title">Modrek Edits</div>
       <div class="me-panel-sub">نانو بنانا + أشهر فيتشارز AI</div>
     </div>
-    <button class="me-close" onclick="toggleMePanel()">✕</button>
+    <button id="mz_h_73" class="me-close">✕</button>
   </div>
 
   <div class="me-tabs">
-    <button class="me-tab active" id="me-tab-nano" onclick="switchMeTab('nano')">
+    <button class="me-tab active" id="me-tab-nano">
       🍌 نانو بنانا
     </button>
-    <button class="me-tab" id="me-tab-ai" onclick="switchMeTab('ai')">
+    <button class="me-tab" id="me-tab-ai">
       🤖 AI فيتشارز
     </button>
-    <button class="me-tab" id="me-tab-tools" onclick="switchMeTab('tools')">
+    <button class="me-tab" id="me-tab-tools">
       ⚡ أدوات
     </button>
   </div>
@@ -3284,55 +3286,55 @@ html[data-max] .msg-group{animation:mzMaxIn .34s cubic-bezier(.2,.8,.2,1) both}
         </div>
         <textarea class="nano-editor-input" id="nanoTargetInput" placeholder="الزق النص اللي عايز تعدّله هنا، أو حدّده من المحادثة..."></textarea>
         <div class="nano-toolbar">
-          <button class="nano-tool-btn" onclick="nanoQuickAction('اجعله أوضح وأبسط')">💡 أوضح</button>
-          <button class="nano-tool-btn" onclick="nanoQuickAction('اجعله أقصر بنسبة 50%')">✂️ اختصر</button>
-          <button class="nano-tool-btn" onclick="nanoQuickAction('اجعله أطول وأكثر تفصيلاً')">📝 وسّع</button>
-          <button class="nano-tool-btn" onclick="nanoQuickAction('حول لأسلوب رسمي احترافي')">🎩 رسمي</button>
-          <button class="nano-tool-btn" onclick="nanoQuickAction('حول لأسلوب غير رسمي ودود')">😊 ودود</button>
-          <button class="nano-tool-btn" onclick="nanoQuickAction('صحح الأخطاء النحوية والإملائية')">🔧 صحح</button>
-          <button class="nano-tool-btn" onclick="nanoQuickAction('ترجم للإنجليزية مع الحفاظ على الأسلوب')">🌐 ترجم</button>
-          <button class="nano-tool-btn" onclick="nanoQuickAction('أضف نقاطاً وعناوين للتنظيم')">📋 نظّم</button>
+          <button id="mz_h_74" class="nano-tool-btn">💡 أوضح</button>
+          <button id="mz_h_75" class="nano-tool-btn">✂️ اختصر</button>
+          <button id="mz_h_76" class="nano-tool-btn">📝 وسّع</button>
+          <button id="mz_h_77" class="nano-tool-btn">🎩 رسمي</button>
+          <button id="mz_h_78" class="nano-tool-btn">😊 ودود</button>
+          <button id="mz_h_79" class="nano-tool-btn">🔧 صحح</button>
+          <button id="mz_h_80" class="nano-tool-btn">🌐 ترجم</button>
+          <button id="mz_h_81" class="nano-tool-btn">📋 نظّم</button>
         </div>
         <div style="padding:8px 12px;border-top:1px solid rgba(43,95,217,0.08)">
           <input type="text" id="nanoCustomInstruct" placeholder="أو اكتب تعليمات من عندك..."
             style="width:calc(100% - 80px);padding:7px 10px;border-radius:8px;border:1px solid var(--border);background:var(--surface2);color:var(--text);font-family:inherit;font-size:12px;outline:none;direction:rtl">
-          <button onclick="nanoCustomEdit()" style="width:74px;padding:7px;border-radius:8px;border:none;background:linear-gradient(135deg,#8ab4f8,#ea4335);color:#fff;font-family:inherit;font-size:11px;font-weight:700;cursor:pointer;margin-right:6px">تطبيق</button>
+          <button id="mz_h_82" style="width:74px;padding:7px;border-radius:8px;border:none;background:linear-gradient(135deg,#8ab4f8,#ea4335);color:#fff;font-family:inherit;font-size:11px;font-weight:700;cursor:pointer;margin-right:6px">تطبيق</button>
         </div>
         <div class="nano-output" id="nanoOutput">
           <div style="font-size:11px;font-weight:700;color:var(--success);margin-bottom:8px">✅ النتيجة:</div>
           <div id="nanoOutputText" style="line-height:1.7;direction:rtl"></div>
           <div class="nano-diff-view" id="nanoDiffView"></div>
           <div class="nano-output-actions">
-            <button class="nano-accept-btn" onclick="nanoAccept()">✓ قبول واستخدام</button>
-            <button onclick="showNanoDiff()" style="padding:7px 12px;border-radius:8px;border:1px solid rgba(66,133,244,0.3);background:transparent;color:var(--accent);font-family:inherit;font-size:11px;cursor:pointer">فرق</button>
-            <button class="nano-reject-btn" onclick="nanoReject()">✕ إلغاء</button>
+            <button id="mz_h_83" class="nano-accept-btn">✓ قبول واستخدام</button>
+            <button id="mz_h_84" style="padding:7px 12px;border-radius:8px;border:1px solid rgba(66,133,244,0.3);background:transparent;color:var(--accent);font-family:inherit;font-size:11px;cursor:pointer">فرق</button>
+            <button id="mz_h_85" class="nano-reject-btn">✕ إلغاء</button>
           </div>
         </div>
       </div>
 
       <div class="me-section-title">⚡ إجراءات سريعة</div>
       <div class="nb-quick-grid">
-        <button class="nb-quick-btn" onclick="openNanoOverlay()">
+        <button id="mz_h_86" class="nb-quick-btn">
           <span class="nb-q-icon">🎯</span>
           <span>تحرير Inline</span>
         </button>
-        <button class="nb-quick-btn" onclick="nanoGenerateIdeas()">
+        <button id="mz_h_87" class="nb-quick-btn">
           <span class="nb-q-icon">💡</span>
           <span>توليد أفكار</span>
         </button>
-        <button class="nb-quick-btn" onclick="nanoContinue()">
+        <button id="mz_h_88" class="nb-quick-btn">
           <span class="nb-q-icon">▶️</span>
           <span>تكملة</span>
         </button>
-        <button class="nb-quick-btn" onclick="nanoRephrase()">
+        <button id="mz_h_89" class="nb-quick-btn">
           <span class="nb-q-icon">🔄</span>
           <span>إعادة صياغة</span>
         </button>
-        <button class="nb-quick-btn" onclick="nanoSummarize()">
+        <button id="mz_h_90" class="nb-quick-btn">
           <span class="nb-q-icon">📋</span>
           <span>تلخيص</span>
         </button>
-        <button class="nb-quick-btn" onclick="nanoBulletize()">
+        <button id="mz_h_91" class="nb-quick-btn">
           <span class="nb-q-icon">📌</span>
           <span>نقاط</span>
         </button>
@@ -3372,16 +3374,16 @@ html[data-max] .msg-group{animation:mzMaxIn .34s cubic-bezier(.2,.8,.2,1) both}
       <div class="smart-compose-wrap">
         <div class="smart-compose-header">✍️ Smart Compose — اكتب أسرع بمساعدة AI</div>
         <div class="smart-compose-modes">
-          <button class="sc-mode-btn active" id="sc-email" onclick="setScMode(this)">📧 بريد</button>
-          <button class="sc-mode-btn" id="sc-report" onclick="setScMode(this)">📊 تقرير</button>
-          <button class="sc-mode-btn" id="sc-story" onclick="setScMode(this)">📖 قصة</button>
-          <button class="sc-mode-btn" id="sc-post" onclick="setScMode(this)">📱 منشور</button>
-          <button class="sc-mode-btn" id="sc-code" onclick="setScMode(this)">💻 كود</button>
+          <button class="sc-mode-btn active" id="sc-email">📧 بريد</button>
+          <button class="sc-mode-btn" id="sc-report">📊 تقرير</button>
+          <button class="sc-mode-btn" id="sc-story">📖 قصة</button>
+          <button class="sc-mode-btn" id="sc-post">📱 منشور</button>
+          <button class="sc-mode-btn" id="sc-code">💻 كود</button>
         </div>
         <textarea class="smart-compose-input" id="scInput" placeholder="اكتب موضوع أو فكرة قصيرة..." rows="2"></textarea>
         <div class="smart-compose-footer">
-          <button class="sc-run-btn" onclick="runSmartCompose()">✨ اكتب لي</button>
-          <button onclick="clearSc()" style="padding:8px 12px;border-radius:9px;border:1px solid var(--border);background:transparent;color:var(--muted);font-family:inherit;font-size:12px;cursor:pointer">مسح</button>
+          <button id="mz_h_92" class="sc-run-btn">✨ اكتب لي</button>
+          <button id="mz_h_93" style="padding:8px 12px;border-radius:9px;border:1px solid var(--border);background:transparent;color:var(--muted);font-family:inherit;font-size:12px;cursor:pointer">مسح</button>
         </div>
         <div class="sc-result" id="scResult"></div>
       </div>
@@ -3392,7 +3394,7 @@ html[data-max] .msg-group{animation:mzMaxIn .34s cubic-bezier(.2,.8,.2,1) both}
         <div class="prompt-enhancer-header">🚀 Prompt Enhancer — اجعل طلبك أفضل</div>
         <textarea class="pe-input" id="peInput" placeholder="اكتب برومبت عادي وهنحوّله لبرومبت احترافي..." rows="3"></textarea>
         <div class="pe-footer">
-          <button class="pe-run-btn" onclick="runPromptEnhancer()">🚀 حسّن البرومبت</button>
+          <button id="mz_h_94" class="pe-run-btn">🚀 حسّن البرومبت</button>
         </div>
         <div class="pe-result" id="peResult"></div>
       </div>
@@ -3407,7 +3409,7 @@ html[data-max] .msg-group{animation:mzMaxIn .34s cubic-bezier(.2,.8,.2,1) both}
           <span class="me-feat-badge">Modrek AI</span>
         </div>
         <div class="me-feat-desc">يطلب من الـ AI التفكير خطوة بخطوة قبل الإجابة — نتائج أدق وأكثر منطقية في المسائل المعقدة</div>
-        <button class="me-feat-btn" onclick="activateCoT()">⚡ تفعيل التفكير المتسلسل</button>
+        <button id="mz_h_95" class="me-feat-btn">⚡ تفعيل التفكير المتسلسل</button>
       </div>
 
       <div class="me-feat-card" data-color="purple">
@@ -3417,7 +3419,7 @@ html[data-max] .msg-group{animation:mzMaxIn .34s cubic-bezier(.2,.8,.2,1) both}
           <span class="me-feat-badge">Claude</span>
         </div>
         <div class="me-feat-desc">حوّل Modrek لخبير متخصص — محامي، دكتور، مبرمج، كاتب. كل شخصية تتكلم بأسلوبها</div>
-        <button class="me-feat-btn" onclick="openPersonaSelector()">🎭 اختر شخصية</button>
+        <button id="mz_h_96" class="me-feat-btn">🎭 اختر شخصية</button>
       </div>
 
       <div class="me-feat-card" data-color="green">
@@ -3427,7 +3429,7 @@ html[data-max] .msg-group{animation:mzMaxIn .34s cubic-bezier(.2,.8,.2,1) both}
           <span class="me-feat-badge">ChatGPT</span>
         </div>
         <div class="me-feat-desc">اربط Modrek بمصادر خارجية — PDF، روابط، قواعد بيانات. يبحث ويجيب من مصادرك الخاصة</div>
-        <button class="me-feat-btn" onclick="openRagUpload()">📎 رفع مصدر</button>
+        <button id="mz_h_97" class="me-feat-btn">📎 رفع مصدر</button>
       </div>
 
       <div class="me-feat-card" data-color="cyan">
@@ -3437,7 +3439,7 @@ html[data-max] .msg-group{animation:mzMaxIn .34s cubic-bezier(.2,.8,.2,1) both}
           <span class="me-feat-badge">Modrek AI</span>
         </div>
         <div class="me-feat-desc">ذاكرة مستمرة بين المحادثات، بيفتكر تفضيلاتك وأسلوبك وسياق محادثاتك اللي فاتت</div>
-        <button class="me-feat-btn" onclick="openMemoryPanel()">🧠 الذاكرة الممتدة</button>
+        <button id="mz_h_98" class="me-feat-btn">🧠 الذاكرة الممتدة</button>
       </div>
 
       <div class="me-feat-card" data-color="gold">
@@ -3457,7 +3459,7 @@ html[data-max] .msg-group{animation:mzMaxIn .34s cubic-bezier(.2,.8,.2,1) both}
           <span class="me-feat-badge">Modrek AI</span>
         </div>
         <div class="me-feat-desc">تحليل الصور، الرسوم البيانية، الكود المكتوب بخط اليد. Modrek يرى ويفهم كل ما ترفعه</div>
-        <button class="me-feat-btn" onclick="pickImage()">👁️ تحليل صورة</button>
+        <button id="mz_h_99" class="me-feat-btn">👁️ تحليل صورة</button>
       </div>
 
     </div>
@@ -3468,7 +3470,7 @@ html[data-max] .msg-group{animation:mzMaxIn .34s cubic-bezier(.2,.8,.2,1) both}
       <!-- Voice Mode -->
       <div class="me-section-title">🎙️ الصوت</div>
       <div class="voice-mode-wrap">
-        <button class="voice-mode-btn" id="mVoiceBtn" onclick="toggleMeVoice()">🎙️</button>
+        <button class="voice-mode-btn" id="mVoiceBtn">🎙️</button>
         <div class="voice-waves" id="meVoiceWaves">
           <div class="voice-wave"></div>
           <div class="voice-wave"></div>
@@ -3481,42 +3483,42 @@ html[data-max] .msg-group{animation:mzMaxIn .34s cubic-bezier(.2,.8,.2,1) both}
 
       <div class="me-section-title">🛠️ أدوات سريعة</div>
       <div class="ai-tools-grid">
-        <div class="ai-tool-item" onclick="meToolAction('readability')">
+        <div id="mz_h_100" class="ai-tool-item">
           <div class="ai-tool-item-icon">📖</div>
           <div class="ai-tool-item-name">قابلية القراءة</div>
           <div class="ai-tool-item-desc">تحليل مستوى سهولة النص</div>
         </div>
-        <div class="ai-tool-item" onclick="meToolAction('sentiment')">
+        <div id="mz_h_101" class="ai-tool-item">
           <div class="ai-tool-item-icon">❤️</div>
           <div class="ai-tool-item-name">تحليل المشاعر</div>
           <div class="ai-tool-item-desc">إيجابي / سلبي / محايد</div>
         </div>
-        <div class="ai-tool-item" onclick="meToolAction('keywords')">
+        <div id="mz_h_102" class="ai-tool-item">
           <div class="ai-tool-item-icon">🔑</div>
           <div class="ai-tool-item-name">استخراج كلمات</div>
           <div class="ai-tool-item-desc">أهم الكلمات المفتاحية</div>
         </div>
-        <div class="ai-tool-item" onclick="meToolAction('translate')">
+        <div id="mz_h_103" class="ai-tool-item">
           <div class="ai-tool-item-icon">🌐</div>
           <div class="ai-tool-item-name">مترجم فوري</div>
           <div class="ai-tool-item-desc">عربي ↔ إنجليزي</div>
         </div>
-        <div class="ai-tool-item" onclick="meToolAction('grammar')">
+        <div id="mz_h_104" class="ai-tool-item">
           <div class="ai-tool-item-icon">✅</div>
           <div class="ai-tool-item-name">تدقيق لغوي</div>
           <div class="ai-tool-item-desc">فحص القواعد والإملاء</div>
         </div>
-        <div class="ai-tool-item" onclick="meToolAction('hashtags')">
+        <div id="mz_h_105" class="ai-tool-item">
           <div class="ai-tool-item-icon">#️⃣</div>
           <div class="ai-tool-item-name">هاشتاقات</div>
           <div class="ai-tool-item-desc">هاشتاقات للسوشيال ميديا</div>
         </div>
-        <div class="ai-tool-item" onclick="meToolAction('title')">
+        <div id="mz_h_106" class="ai-tool-item">
           <div class="ai-tool-item-icon">✍️</div>
           <div class="ai-tool-item-name">عنوان مميز</div>
           <div class="ai-tool-item-desc">عناوين جذابة للمحتوى</div>
         </div>
-        <div class="ai-tool-item" onclick="meToolAction('cta')">
+        <div id="mz_h_107" class="ai-tool-item">
           <div class="ai-tool-item-icon">🎯</div>
           <div class="ai-tool-item-name">دعوة للعمل</div>
           <div class="ai-tool-item-desc">CTA احترافي</div>
@@ -3525,17 +3527,17 @@ html[data-max] .msg-group{animation:mzMaxIn .34s cubic-bezier(.2,.8,.2,1) both}
 
       <div class="me-section-title">🎭 شخصيات AI</div>
       <div style="display:grid;grid-template-columns:repeat(2,1fr);gap:8px;margin-bottom:14px" id="mePersonaGrid">
-        <button onclick="setMePersona('expert','خبير تقني')" style="padding:10px;border-radius:10px;border:1px solid var(--border2);background:var(--surface2);color:var(--muted);font-family:inherit;font-size:12px;cursor:pointer;text-align:right;transition:all 0.15s" onmouseover="this.style.borderColor='var(--accent)';this.style.color='var(--text)'" onmouseout="this.style.borderColor='var(--border2)';this.style.color='var(--muted)'">💻 خبير تقني</button>
-        <button onclick="setMePersona('lawyer','محامي')" style="padding:10px;border-radius:10px;border:1px solid var(--border2);background:var(--surface2);color:var(--muted);font-family:inherit;font-size:12px;cursor:pointer;text-align:right;transition:all 0.15s" onmouseover="this.style.borderColor='var(--accent)';this.style.color='var(--text)'" onmouseout="this.style.borderColor='var(--border2)';this.style.color='var(--muted)'">⚖️ محامي</button>
-        <button onclick="setMePersona('doctor','طبيب')" style="padding:10px;border-radius:10px;border:1px solid var(--border2);background:var(--surface2);color:var(--muted);font-family:inherit;font-size:12px;cursor:pointer;text-align:right;transition:all 0.15s" onmouseover="this.style.borderColor='var(--accent)';this.style.color='var(--text)'" onmouseout="this.style.borderColor='var(--border2)';this.style.color='var(--muted)'">🩺 طبيب</button>
-        <button onclick="setMePersona('writer','كاتب إبداعي')" style="padding:10px;border-radius:10px;border:1px solid var(--border2);background:var(--surface2);color:var(--muted);font-family:inherit;font-size:12px;cursor:pointer;text-align:right;transition:all 0.15s" onmouseover="this.style.borderColor='var(--accent)';this.style.color='var(--text)'" onmouseout="this.style.borderColor='var(--border2)';this.style.color='var(--muted)'">✍️ كاتب</button>
-        <button onclick="setMePersona('coach','مدرب حياة')" style="padding:10px;border-radius:10px;border:1px solid var(--border2);background:var(--surface2);color:var(--muted);font-family:inherit;font-size:12px;cursor:pointer;text-align:right;transition:all 0.15s" onmouseover="this.style.borderColor='var(--accent)';this.style.color='var(--text)'" onmouseout="this.style.borderColor='var(--border2)';this.style.color='var(--muted)'">🏋️ مدرب</button>
-        <button onclick="setMePersona('analyst','محلل بيانات')" style="padding:10px;border-radius:10px;border:1px solid var(--border2);background:var(--surface2);color:var(--muted);font-family:inherit;font-size:12px;cursor:pointer;text-align:right;transition:all 0.15s" onmouseover="this.style.borderColor='var(--accent)';this.style.color='var(--text)'" onmouseout="this.style.borderColor='var(--border2)';this.style.color='var(--muted)'">📊 محلل</button>
+        <button id="mz_h_108" style="padding:10px;border-radius:10px;border:1px solid var(--border2);background:var(--surface2);color:var(--muted);font-family:inherit;font-size:12px;cursor:pointer;text-align:right;transition:all 0.15s">💻 خبير تقني</button>
+        <button id="mz_h_109" style="padding:10px;border-radius:10px;border:1px solid var(--border2);background:var(--surface2);color:var(--muted);font-family:inherit;font-size:12px;cursor:pointer;text-align:right;transition:all 0.15s">⚖️ محامي</button>
+        <button id="mz_h_110" style="padding:10px;border-radius:10px;border:1px solid var(--border2);background:var(--surface2);color:var(--muted);font-family:inherit;font-size:12px;cursor:pointer;text-align:right;transition:all 0.15s">🩺 طبيب</button>
+        <button id="mz_h_111" style="padding:10px;border-radius:10px;border:1px solid var(--border2);background:var(--surface2);color:var(--muted);font-family:inherit;font-size:12px;cursor:pointer;text-align:right;transition:all 0.15s">✍️ كاتب</button>
+        <button id="mz_h_112" style="padding:10px;border-radius:10px;border:1px solid var(--border2);background:var(--surface2);color:var(--muted);font-family:inherit;font-size:12px;cursor:pointer;text-align:right;transition:all 0.15s">🏋️ مدرب</button>
+        <button id="mz_h_113" style="padding:10px;border-radius:10px;border:1px solid var(--border2);background:var(--surface2);color:var(--muted);font-family:inherit;font-size:12px;cursor:pointer;text-align:right;transition:all 0.15s">📊 محلل</button>
       </div>
 
       <div id="mePersonaStatus" style="display:none;padding:10px 14px;border-radius:12px;border:1px solid rgba(66,133,244,0.3);background:rgba(66,133,244,0.08);font-size:12px;font-weight:700;color:var(--accent);margin-bottom:14px">
         🎭 الشخصية النشطة: <span id="mePersonaName">—</span>
-        <button onclick="clearMePersona()" style="margin-right:8px;padding:3px 8px;border-radius:6px;border:none;background:rgba(234,67,53,0.1);color:var(--danger);font-family:inherit;font-size:10px;cursor:pointer">إلغاء</button>
+        <button id="mz_h_114" style="margin-right:8px;padding:3px 8px;border-radius:6px;border:none;background:rgba(234,67,53,0.1);color:var(--danger);font-family:inherit;font-size:10px;cursor:pointer">إلغاء</button>
       </div>
 
     </div>
@@ -3543,30 +3545,30 @@ html[data-max] .msg-group{animation:mzMaxIn .34s cubic-bezier(.2,.8,.2,1) both}
 </div>
 
 <!-- Nano Banana Inline Overlay -->
-<div class="nb-overlay" id="nbOverlay" onclick="if(event.target===this)closeNanoOverlay()">
-  <div class="nb-inline-editor" onclick="event.stopPropagation()">
+<div class="nb-overlay" id="nbOverlay">
+  <div id="mz_h_115" class="nb-inline-editor">
     <div class="nb-inline-title">🍌 <span>Nano Edit</span> — تحرير ذكي</div>
     <div class="nb-selected-preview" id="nbSelectedPreview">حدّد نصاً من المحادثة أو الصقه هنا...</div>
-    <input type="text" class="nb-instruction" id="nbInstruction" placeholder="تحب أعمل إيه في النص ده؟ مثلًا: وضّحه، اختصره، ترجمه..." onkeydown="if(event.key==='Enter')runNanoInline()">
+    <input type="text" class="nb-instruction" id="nbInstruction" placeholder="تحب أعمل إيه في النص ده؟ مثلًا: وضّحه، اختصره، ترجمه...">
     <div class="nb-suggestion-chips">
-      <span class="nb-chip" onclick="setNbInstruction('اجعله أوضح وأبسط')">💡 أوضح</span>
-      <span class="nb-chip" onclick="setNbInstruction('اختصره')">✂️ اختصر</span>
-      <span class="nb-chip" onclick="setNbInstruction('وسّعه وفصّله')">📝 فصّل</span>
-      <span class="nb-chip" onclick="setNbInstruction('أسلوب رسمي')">🎩 رسمي</span>
-      <span class="nb-chip" onclick="setNbInstruction('ترجم للإنجليزية')">🌐 ترجم</span>
-      <span class="nb-chip" onclick="setNbInstruction('أعد الصياغة')">🔄 أعد</span>
+      <span id="mz_h_116" class="nb-chip">💡 أوضح</span>
+      <span id="mz_h_117" class="nb-chip">✂️ اختصر</span>
+      <span id="mz_h_118" class="nb-chip">📝 فصّل</span>
+      <span id="mz_h_119" class="nb-chip">🎩 رسمي</span>
+      <span id="mz_h_120" class="nb-chip">🌐 ترجم</span>
+      <span id="mz_h_121" class="nb-chip">🔄 أعد</span>
     </div>
     <div class="nb-actions">
-      <button class="nb-apply-btn" onclick="runNanoInline()">⚡ تطبيق</button>
-      <button class="nb-cancel-btn" onclick="closeNanoOverlay()">إلغاء</button>
+      <button id="mz_h_122" class="nb-apply-btn">⚡ تطبيق</button>
+      <button id="mz_h_123" class="nb-cancel-btn">إلغاء</button>
     </div>
     <div class="nb-result-preview" id="nbResultPreview">
       <div style="font-size:11px;font-weight:700;color:var(--success);margin-bottom:6px">✅ النتيجة:</div>
       <div id="nbResultText" style="direction:rtl;line-height:1.7"></div>
       <div class="nb-result-actions">
-        <button class="nb-accept" onclick="nbAcceptResult()">✓ قبول</button>
-        <button onclick="runNanoInline()" style="padding:8px 12px;border-radius:9px;border:1px solid rgba(66,133,244,0.3);background:transparent;color:var(--accent);font-family:inherit;font-size:12px;cursor:pointer">🔄 أعد المحاولة</button>
-        <button class="nb-redo" onclick="closeNanoOverlay()">✕ إلغاء</button>
+        <button id="mz_h_124" class="nb-accept">✓ قبول</button>
+        <button id="mz_h_125" style="padding:8px 12px;border-radius:9px;border:1px solid rgba(66,133,244,0.3);background:transparent;color:var(--accent);font-family:inherit;font-size:12px;cursor:pointer">🔄 أعد المحاولة</button>
+        <button id="mz_h_126" class="nb-redo">✕ إلغاء</button>
       </div>
     </div>
   </div>
