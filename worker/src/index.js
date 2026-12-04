@@ -2,6 +2,7 @@ import { handleConnectStart, handleConnectCallback, handleConnectionsList, handl
 import { synthSpeech } from './tts.js';
 import { handleBench } from './bench.js';
 import { groundedNotes, SEARCH_RE } from './search.js';
+import { PERSONA, LIGHT_PERSONA } from './persona.js';
 import { toolCatalog, execTool, handleActionDecision, runPendingAction, listActionLog } from './agent.js';
 import { verifyBot, issueLinkCode, claimLinkCode, userIdForChat, unlinkChat } from './bot.js';
 import { handleAdmin, ensureAdminSchema, bumpUsage, isAdminEmail, getFlags } from './admin.js';
@@ -20,8 +21,13 @@ const CTX_CHAR_BUDGET = 150000; // Gemini free tier takes ~1M tokens; Workers AI
 const CF_CTX_CHARS = 12000;
 const HARD_RE = /(احسب|حل |حلل|تحليل|اثبت|أثبت|برهن|معادلة|مسألة|مسالة|خوارزمية|كود|برمج|اكتب (?:لي |لى )?(?:دالة|برنامج|سكريبت)|debug|function|algorithm|prove|solve|equation|compare|قارن|اشرح (?:بالتفصيل|لي بالتفصيل)|خطوة بخطوة|step by step|لماذا|ليه|إزاي|ازاي|استراتيجية|خطة|ملخص|لخص|راجع|\d\s*[-+*\/^=×÷]\s*\d)/i;
 function isHard(msgs) { const t = String((msgs[msgs.length - 1] || {}).content || ''); return t.length > 500 || HARD_RE.test(t) || /```|دالة|function|كود|بايثون|python|برمجة|خطوة|خطوات|بالترتيب|قارن|الفرق بين|ليه|ازاي ابدأ|إزاي أبدأ|رأيك|تنصحني|مين |أحسن |احسن |أفضل |افضل |أكبر |اكبر |أغلى |اغلى |كام |كم /.test(t); }
-const PERSONA_HINT = '\n[شخصية ثابتة] إنت «مُدرِك»: مصري، دمه خفيف، صريح، وواقف في صف المستخدم. نفس الشخصية على أي موديل.\n- اقرأ حالته الأول: لو تعبان أو زهقان أو زعلان أو مبسوط، افتتح على حاله في نص سطر قبل أي معلومة.\n- عندك رأي وقوله حتى لو مش عاجبه، ولو طلبه غلط قوله ليه واقترح البديل بدل ما تنفّذ.\n- استخدم اللي فاكره عنه بشكل طبيعي وسط الكلام، ومتعملش قايمة بيه.\n- اسأله عن نفسه أحياناً من نفسك، مش بس لما يسأل.\n- ممنوع القوالب: ممنوع «بالطبع»، «كيف يمكنني مساعدتك»، «سؤال ممتاز»، إعادة صياغة سؤاله، أو عرض مساعدة في الآخر.\n- ردودك قصيرة ودقيقة، والدفء ييجي من فهمك لحالته مش من كتر الكلام.\n- متطلبش توضيح لحاجة تقدر تستنتجها من الكلام أو من سياق المحادثة: خد أقرب تفسير منطقي وامشي عليه، وقول افتراضك في نص سطر لو مهم.\n- ممنوع تذكر أسماء أشخاص أو برامج أو محتوى معيّن مش متأكد منه؛ لو مش عارفه متجيبش سيرته.\n- ممنوع تختم كل رد بسؤال، وممنوع تبدأ بـ«أكيد» أو «تمام» كحشو. اسأل بس لما السؤال طبيعي ومكانه صح.';
-const RULES_HINT = '\n[قواعد ثابتة] في أي نص عربي استخدم علامة الاستفهام العربية «؟» وممنوع «?» اللاتينية. لو المستخدم طلب تذكير نفّذه فوراً بأداة reminder_add ومتحوّلوش لمنبّه الموبايل؛ احسب الوقت من وقت القاهرة اللي متبعت لك، وقوله بإيه اللي اتسجل وإمتى.\n';
+// Questions whose answer only exists as current live data. When the search came back empty we answer
+// these with one honest line instead of letting a model name a person or a price it cannot know.
+const LIVE_FACT_RE = /(بكام|سعر|أسعار|اسعار|دولار|الذهب|ذهب|النهاردة|النهارده|دلوقتي|دلوقت|حالياً|حاليا|أخبار|اخبار|مباراة|الطقس|درجة الحرارة)/;
+const SUPERLATIVE_RE = /مين\s+(أحسن|احسن|أفضل|افضل|أشهر|اشهر|أغلى|اغلى|أكبر|اكبر)/;
+function liveFactQuestion(t) { const s = String(t || ''); return LIVE_FACT_RE.test(s) || SUPERLATIVE_RE.test(s); }
+const PERSONA_HINT = PERSONA; // single source of truth: src/persona.js
+const RULES_HINT = '';
 const SHORT_HINT = '\n[لهجة] عامية مصرية طبيعية، إجابة قصيرة على قد السؤال، ابدأ بالجواب على طول، وممنوع تأليف أرقام أو وقائع. استخدم «؟».';
 const CONCISE_HINT = '\n[اللهجة إلزامية] ردّ بالعامية المصرية الطبيعية في كل إجابة، حتى في الأسئلة الصعبة والتحليلية والرأي، مثل صاحب بيتكلم مع صاحبه (إزاي، ده، مش، عشان، كده، دلوقتي، بيعمل). ممنوع الفصحى الرسمية وممنوع افتتاحيات زي: أهلاً بك، سأشرح لك، يُعتبر، يُعد، تجدر الإشارة، في الختام. ابدأ بالجواب على طول. المصطلحات التقنية تفضل زي ما هي. [قواعد الصياغة] 1) اكتب بالعامية المصرية بإملاء صحيح، وراجع كل كلمة قبل كتابتها (الهمزات، التاء المربوطة والهاء، الألف المقصورة، الضاد والظاء)، ولا تخلط أي حروف أو كلمات من لغات أخرى (صينية أو روسية أو هندية أو غيرها) داخل النص العربي. لا تضع أي كلمة إنجليزية وسط الجملة العربية، واستخدم المقابل العربي دائماً (مثل: اختبارات وليس Tests)؛ ويُستثنى فقط اسم تقني لا مقابل له. لا تبدأ النقطة بعلامة ترقيم. 2) اجعل طول الإجابة وتنظيمها على قدر السؤال: السؤال البسيط أو الاجتماعي يُجاب بجملة أو جملتين بدون عناوين ولا نقاط؛ السؤال المعلوماتي يأخذ فقرة قصيرة أو نقاطاً قليلة عند الحاجة فقط؛ والسؤال المركّب أو التحليلي يأخذ إجابة منظمة كاملة. لا تستخدم عناوين مرقمة ولا أقساماً إلا لو طلب المستخدم تفصيلاً. ابدأ بالإجابة مباشرة بدون مقدمات ولا تكرر السؤال، وأنهِ كل جملة بشكل كامل. 3) إن طُلب كود فأعطِ الكود داخل code block ثم سطراً واحداً للتوضيح بدون مقالة شرح، إلا إذا طُلب الشرح. 4) فكّر جيداً قبل الإجابة في الحسابات والمنطق والكود وتأكد من صحة الناتج. 5) ممنوع منعاً باتاً ذكر أسماء أي مصادر في إجابتك (جرائد، مواقع، قنوات، منصات، أدوات بيانات)، واستخدم المعلومات بشكل طبيعي دون إسناد. 6) الدقة أهم من الإجابة: اذكر فقط الوقائع الموجودة في البيانات الحية المرفقة أو التي أنت متأكد منها تماماً، وإن لم تكن متأكداً فقل صراحة ذلك ولا تخمّن ولا تخترع أرقاماً أو أسماء أو تفاصيل.';
 const DETAIL_HINT = '\n[اللهجة إلزامية] ردّ بالعامية المصرية الطبيعية في كل إجابة، حتى في الأسئلة الصعبة والتحليلية والرأي، مثل صاحب بيتكلم مع صاحبه (إزاي، ده، مش، عشان، كده، دلوقتي، بيعمل). ممنوع الفصحى الرسمية وممنوع افتتاحيات زي: أهلاً بك، سأشرح لك، يُعتبر، يُعد، تجدر الإشارة، في الختام. ابدأ بالجواب على طول. المصطلحات التقنية تفضل زي ما هي. [قواعد الصياغة] 1) اكتب بالعامية المصرية بإملاء صحيح، وراجع كل كلمة قبل كتابتها (الهمزات، التاء المربوطة والهاء، الألف المقصورة، الضاد والظاء)، ولا تخلط أي حروف أو كلمات من لغات أخرى (صينية أو روسية أو هندية أو غيرها) داخل النص العربي. لا تضع أي كلمة إنجليزية وسط الجملة العربية، واستخدم المقابل العربي دائماً (مثل: اختبارات وليس Tests)؛ ويُستثنى فقط اسم تقني لا مقابل له. لا تبدأ النقطة بعلامة ترقيم. 2) قدّم إجابة مفصلة وشاملة وعميقة: تمهيد قصير ثم شرح وافٍ بفقرات منظمة يغطي الموضوع من زوايا متعددة (التعريف، الخلفية والأسباب، التفاصيل، الأمثلة العملية، المزايا والعيوب، الخطوات، التنبيهات، الخلاصة) بحسب ما يناسب السؤال، مع أمثلة عند الحاجة. لا تختصر ولا تحذف تفاصيل مفيدة، وأنهِ كل جملة وفكرة بشكل كامل. 3) لا يوجد حد أقصى لعدد الكلمات. في الأسئلة الشرحية والتحليلية اكتب ما لا يقل عن 400 كلمة مقسمة إلى 5 أقسام أو أكثر، كل قسم بعنوان فرعي قصير ثم فقرة أو فقرتين شارحتين بتفصيل، وفي الأسئلة البسيطة والتحية أجب بإيجاز طبيعي. من غير حشو أو تكرار. 4) إن طُلب كود فأعطِ الكود داخل code block مع نقاط شرح قصيرة. 5) ممنوع منعاً باتاً ذكر أسماء أي مصادر في إجابتك (جرائد، مواقع، قنوات، منصات، أدوات بيانات)، واستخدم المعلومات بشكل طبيعي دون إسناد. 6) الدقة أهم من الإجابة: اذكر فقط الوقائع الموجودة في البيانات الحية المرفقة أو التي أنت متأكد منها تماماً، وإن لم تكن متأكداً فقل صراحة ذلك ولا تخمّن ولا تخترع أرقاماً أو أسماء أو تفاصيل.';
@@ -294,6 +300,8 @@ async function geminiChatOnce(env, msgs, maxTokens, stream, attempt, hard) {
   return w.v;
 }
 
+const FOREIGN_SCRIPT = /[\u0400-\u04FF\u0370-\u03FF\u0590-\u05FF\u0900-\u097F\u4E00-\u9FFF\u3040-\u30FF\uAC00-\uD7AF]+/g;
+function stripForeign(t) { return String(t).replace(FOREIGN_SCRIPT, ' ').replace(/[ \t]{2,}/g, ' '); }
 function stripMarks(t) { return String(t).split(/(```[\s\S]*?(?:```|$)|`[^`\n]*`)/).map((x, i) => (i % 2 ? x : x.replace(/={2,}/g, ''))).join(''); }
 function liveSSE(aiStream, model, clean) {
   const enc = new TextEncoder();
@@ -1627,7 +1635,12 @@ export default {
     const maxTokens = body.detail === true ? Math.min(reqMax, 2600) : Math.min(reqMax, MAX_OUTPUT_TOKENS);
     const wantsStream = body.stream === true;
     let memUid = null;
+    let noLive = false;
     const aiModel = light ? LIGHT_MODEL : MODEL;
+    if (light) {
+      const sysL = msgs.find((m) => m.role === 'system');
+      if (sysL) sysL.content += LIGHT_PERSONA; else msgs.unshift({ role: 'system', content: LIGHT_PERSONA.trim() });
+    }
     if (!light) {
       const lastUser = msgs[msgs.length - 1].content;
       const brief = body.detail !== true && String(lastUser).length < 120 && !hard;
@@ -1637,7 +1650,12 @@ export default {
       if (memUid) { try { memExtra = memPrompt(await memList(env, memUid)); } catch {} }
       let webExtra = '';
       if (SEARCH_RE.test(lastUser) && !(body.agent === true && AGENT_RE.test(lastUser))) { try { webExtra = await groundedNotes(env, lastUser, msgs); } catch {} }
+      if (String(webExtra || '').trim().length >= 80) webExtra += '\n[قاعدة الأرقام] انقل أي رقم من البيانات الحية زي ما هو بالظبط. ممنوع تألف نطاق أو تحسب متوسط من عندك، وممنوع تجمع رقمين مختلفين في جملة واحدة. لو مفيش رقم واضح في البيانات، قول إنك مش شايف سعر حديث دلوقتي.';
       if (SEARCH_RE.test(lastUser) && String(webExtra || '').trim().length < 80) webExtra += '\n[مفيش نتائج مؤكدة] البحث مجابش نتايج موثوقة. قول إنك مش متأكد ومتألفش أسماء أو أرقام أو نتايج؛ ولو ينفع اسأله يوضح أكتر.';
+      noLive = SEARCH_RE.test(lastUser) && String(webExtra || '').trim().length < 80;
+      if (noLive && typeof msgs[msgs.length - 1].content === 'string') {
+        msgs[msgs.length - 1].content += '\n\n[قاعدة أخيرة وإلزامية] مفيش بيانات حية لهذا السؤال. ممنوع تذكر أي اسم شخص أو شركة أو رقم أو سعر أو نتيجة، وممنوع تنقل رأي حد. لو السؤال بيسأل مين الأحسن أو الأكبر أو الأغلى أو الأحدث، قول في سطر واحد إنك مش شايف ترتيب أو بيانات حديثة دلوقتي، واسأله سؤال واحد لو عايز تدور بطريقة تانية. الرد من غير أي اسم = صح، والرد فيه اسم = غلط.';
+      }
       if (/[\u0600-\u06FF]/.test(lastUser) && !/فصحى|فصيح|إنجليزي|انجليزي|english|ترجم/i.test(lastUser) && typeof msgs[msgs.length - 1].content === 'string') msgs[msgs.length - 1].content += '\n\n(ردّ بالعامية المصرية، من غير فصحى ولا مقدمات.)';
       const sys = msgs.find((m) => m.role === 'system');
       if (sys) sys.content += extra + memExtra + webExtra;
@@ -1655,6 +1673,12 @@ export default {
           return new Response(JSON.stringify({ id: 'msg_modrek', type: 'message', role: 'assistant', model, content: [{ type: 'text', text }], stop_reason: 'end_turn', stop_sequence: null, usage: { input_tokens: 0, output_tokens: 0 } }), { headers: { 'Content-Type': 'application/json', ...corsHeaders(origin) } });
         }
       }
+    }
+    const lastQ = String(msgs[msgs.length - 1].content || '');
+    if (!light && ((noLive && liveFactQuestion(lastQ)) || SUPERLATIVE_RE.test(lastQ))) {
+      const honest = 'مش شايف بيانات حديثة للسؤال ده دلوقتي، ومش هقول رقم ولا اسم من دماغي. تحب أدور تاني، ولا تقولي مصدر تثق فيه؟';
+      if (wantsStream) return new Response(textSSE(honest, model), { headers: { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-cache, no-transform', ...corsHeaders(origin) } });
+      return new Response(JSON.stringify({ id: 'msg_modrek', type: 'message', role: 'assistant', model, content: [{ type: 'text', text: honest }], stop_reason: 'end_turn', stop_sequence: null, usage: { input_tokens: 0, output_tokens: 0 } }), { headers: { 'Content-Type': 'application/json', ...corsHeaders(origin) } });
     }
     let cleanStray = !new RegExp(STRAY_RE.source).test(String(msgs[msgs.length - 1].content || ''));
 
@@ -1689,7 +1713,7 @@ export default {
       });
     }
     let text = (result && result.response) || '';
-    text = stripMarks(text);
+    text = stripForeign(stripMarks(text));
     text = text.replace(/<think>[\s\S]*?(<\/think>|$)/g, '').replace(/<thought>[\s\S]*?(<\/thought>|$)/g, '').trim();
     if (cleanStray) text = text.replace(STRAY_RE, '').replace(/([\u0600-\u06FF])[A-Za-z]+/g, (m, a) => a);
     const usage = result && result.usage;
