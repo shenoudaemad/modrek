@@ -6,12 +6,12 @@ const GOOGLE_SCOPES = [
   'openid',
   'email',
   'profile',
-  'https://www.googleapis.com/auth/gmail.readonly',
+  'https://www.googleapis.com/auth/gmail.modify',
   'https://www.googleapis.com/auth/gmail.send',
   'https://www.googleapis.com/auth/calendar.events',
-  'https://www.googleapis.com/auth/drive.readonly',
+  'https://www.googleapis.com/auth/drive',
 ].join(' ');
-const GITHUB_SCOPE = 'repo read:user';
+const GITHUB_SCOPE = 'repo read:user delete_repo';
 
 import { PROVIDERS, providerEnabled } from './providers.js';
 const APP_HOME = 'https://modrek.pages.dev';
@@ -83,6 +83,21 @@ export async function ensureConnSchema(env) {
     )`
   ).run();
   await env.DB.prepare('CREATE INDEX IF NOT EXISTS idx_pending_user ON pending_actions(user_id, status)').run();
+  await env.DB.prepare(
+    `CREATE TABLE IF NOT EXISTS actions_log (
+      id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL,
+      provider TEXT NOT NULL,
+      tool TEXT NOT NULL,
+      effect INTEGER NOT NULL DEFAULT 0,
+      args_summary TEXT,
+      status TEXT NOT NULL,
+      result_summary TEXT,
+      channel TEXT NOT NULL DEFAULT 'site',
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    )`
+  ).run();
+  await env.DB.prepare('CREATE INDEX IF NOT EXISTS idx_actions_user ON actions_log(user_id, created_at)').run();
   await env.DB.prepare(
     `CREATE TABLE IF NOT EXISTS reminders (
       id TEXT PRIMARY KEY,

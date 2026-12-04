@@ -1,5 +1,6 @@
 import { handleConnectStart, handleConnectCallback, handleConnectionsList, handleDisconnect, listProviders } from './connect.js';
-import { toolCatalog, execTool, handleActionDecision } from './agent.js';
+import { toolCatalog, execTool, handleActionDecision, runPendingAction, listActionLog } from './agent.js';
+import { verifyBot, issueLinkCode, claimLinkCode, userIdForChat, unlinkChat } from './bot.js';
 import { handleAdmin, ensureAdminSchema, bumpUsage, isAdminEmail, getFlags } from './admin.js';
 // modrek-ai: Modrek AI server. Chat and image generation, no API keys needed.
 
@@ -1088,7 +1089,7 @@ async function llmOnce(env, msgs, maxTokens) {
     const gv = g && g.response; return typeof gv === 'string' ? gv : (gv ? JSON.stringify(gv) : '');
   }
 }
-async function runAgent(env, uid, msgs, cat) {
+async function runAgent(env, uid, msgs, cat, channel) {
   const work = msgs.map((m) => ({ ...m }));
   const sys = work.find((m) => m.role === 'system');
   if (sys) sys.content += agentSystem(cat); else work.unshift({ role: 'system', content: agentSystem(cat) });
@@ -1099,7 +1100,7 @@ async function runAgent(env, uid, msgs, cat) {
     if (!call || !cat.find((t) => t.name === call.tool)) {
       return (cards.length ? out.replace(/(?:^|\n)[ \t]*<<[^\n]*$/, '') : out) + cards.map((c) => `\n\n[[modrek-confirm:${c.id}|${c.summary.replace(/\|/g, '/').replace(/\]\]/g, '')}]]`).join('');
     }
-    const r = await execTool(env, uid, call.tool, call.args);
+    const r = await execTool(env, uid, call.tool, call.args, channel || 'site');
     work.push({ role: 'assistant', content: JSON.stringify(call) });
     if (r.pending) {
       cards.push(r.pending);
@@ -1110,6 +1111,40 @@ async function runAgent(env, uid, msgs, cat) {
   }
   return 'ما قدرتش أكمل الطلب في خطوات قليلة. جرّب تقسّمه.' + cards.map((c) => `\n\n[[modrek-confirm:${c.id}|${c.summary}]]`).join('');
 }
+// ── chat-bot bridge (Telegram): signed calls only, identity resolved from the link table ──
+async function handleBotRoute(request, env, origin, path) {
+  const raw = await request.text();
+  const vb = await verifyBot(request, env, raw);
+  if (vb.error) return jsonError(403, 'bot auth: ' + vb.error, origin, 'permission_error');
+  let b = {};
+  try { b = JSON.parse(raw || '{}'); } catch { b = {}; }
+  const chat = String(b.chat_id || '');
+  if (path === '/bot/link/claim') {
+    const r = await claimLinkCode(env, b.code, chat, b.bot || 'telegram');
+    if (r.error) return jsonOk({ ok: false, error: r.error }, origin);
+    return jsonOk({ ok: true }, origin);
+  }
+  const uid = chat ? await userIdForChat(env, chat) : null;
+  if (path === '/bot/status') return jsonOk({ linked: !!uid }, origin);
+  if (path === '/bot/unlink') { await unlinkChat(env, chat); return jsonOk({ ok: true }, origin); }
+  if (!uid) return jsonOk({ linked: false }, origin);
+  if (path === '/bot/agent') {
+    const cat = toolCatalog(await listProviders(env, uid));
+    if (!cat.length) return jsonOk({ linked: true, tools: 0, text: '', cards: [] }, origin);
+    const msgs = Array.isArray(b.messages) ? b.messages.slice(-12) : [];
+    let out;
+    try { out = await runAgent(env, uid, msgs, cat, 'telegram'); } catch (e) { out = 'حصلت مشكلة أثناء التنفيذ: ' + String((e && e.message) || e).slice(0, 200); }
+    const cards = [];
+    const text = String(out || '').replace(/\[\[modrek-confirm:([\w-]+)\|([^\]]*)\]\]/g, (m, id, sum) => { cards.push({ id, summary: sum }); return ''; }).trim();
+    return jsonOk({ linked: true, tools: cat.length, text, cards }, origin);
+  }
+  if (path === '/bot/action') {
+    const out = await runPendingAction(env, uid, String(b.id || ''), b.confirm !== false, 'telegram');
+    return jsonOk(out, origin);
+  }
+  return jsonError(404, 'unknown bot route', origin, 'invalid_request_error');
+}
+
 function textSSE(text, model) {
   const enc = new TextEncoder();
   const ev = (o) => enc.encode(sseEvent(o));
@@ -1161,6 +1196,11 @@ export default {
         return jsonOk({ user: { name: a.user.name, email: a.user.email, picture: a.user.picture }, is_admin: isAdminEmail(env, a.user.email), flags: await getFlags(env) }, origin);
       }
       if (u.pathname === '/connections') return handleConnectionsList(request, env, origin, AUTHDEPS);
+      if (u.pathname === '/agent/log') {
+        const a = await requireAuth(request, env, origin);
+        if (a.error) return a.error;
+        return jsonOk({ actions: await listActionLog(env, a.user.id, Number(u.searchParams.get('limit')) || 50) }, origin);
+      }
       if (u.pathname === '/connect/google/callback') return handleConnectCallback(request, env, 'google', AUTHDEPS);
       if (u.pathname === '/connect/github/callback') return handleConnectCallback(request, env, 'github', AUTHDEPS);
       { const m = u.pathname.match(/^\/connect\/([a-z]+)\/callback$/); if (m) return handleConnectCallback(request, env, m[1], AUTHDEPS); }
@@ -1207,6 +1247,14 @@ export default {
     { const m = reqUrl.pathname.match(/^\/connect\/([a-z]+)\/start$/); if (m) return handleConnectStart(request, env, origin, m[1], AUTHDEPS); }
     if (reqUrl.pathname === '/connections/disconnect') return handleDisconnect(request, env, origin, AUTHDEPS);
     { const am = reqUrl.pathname.match(/^\/agent\/actions\/([\w-]+)\/(confirm|cancel)$/); if (am) return handleActionDecision(request, env, origin, AUTHDEPS, am[1], am[2] === 'confirm'); }
+    if (reqUrl.pathname === '/bot/link/code') {
+      const a = await requireAuth(request, env, origin);
+      if (a.error) return a.error;
+      const c = await issueLinkCode(env, a.user.id, 'telegram');
+      if (!c) return jsonError(500, 'تعذّر إنشاء الكود', origin, 'api_error');
+      return jsonOk(c, origin);
+    }
+    if (reqUrl.pathname.startsWith('/bot/')) return handleBotRoute(request, env, origin, reqUrl.pathname);
     if (reqUrl.pathname === '/memory' || reqUrl.pathname.startsWith('/memory/')) return handleMemory(request, env, origin, reqUrl.pathname);
     if (reqUrl.pathname === '/account/delete') return handleAccountDelete(request, env, origin);
     if (reqUrl.pathname === '/v1/images') {

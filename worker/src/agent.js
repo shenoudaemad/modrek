@@ -103,6 +103,263 @@ export const TOOLS = {
       return { url: j.html_url };
     },
   },
+  // ── full CRUD: Gmail (needs gmail.modify) ──
+  gmail_archive: {
+    provider: 'google', effect: true,
+    desc: 'Move an email out of the inbox (archive). Needs confirmation.',
+    params: { message_id: 'Gmail message id from gmail_search' },
+    summary: (a) => `أرشفة رسالة (خروج من الوارد): ${a.message_id}`,
+    async run(env, uid, a, t) {
+      const id = String(a.message_id || '').trim();
+      if (!/^[\w-]+$/.test(id)) throw new Error('bad message id');
+      const r = await fetch(`https://gmail.googleapis.com/gmail/v1/users/me/messages/${id}/modify`, {
+        method: 'POST', headers: { Authorization: 'Bearer ' + t, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ removeLabelIds: ['INBOX'] }),
+      });
+      if (!r.ok) throw new Error('gmail ' + r.status);
+      return { archived: id };
+    },
+  },
+  gmail_trash: {
+    provider: 'google', effect: true,
+    desc: 'Move an email to the trash. Needs confirmation.',
+    params: { message_id: 'Gmail message id' },
+    summary: (a) => `نقل رسالة إلى المهملات: ${a.message_id}`,
+    async run(env, uid, a, t) {
+      const id = String(a.message_id || '').trim();
+      if (!/^[\w-]+$/.test(id)) throw new Error('bad message id');
+      const r = await fetch(`https://gmail.googleapis.com/gmail/v1/users/me/messages/${id}/trash`, {
+        method: 'POST', headers: { Authorization: 'Bearer ' + t },
+      });
+      if (!r.ok) throw new Error('gmail ' + r.status);
+      return { trashed: id };
+    },
+  },
+  gmail_label: {
+    provider: 'google', effect: true,
+    desc: 'Add or remove Gmail labels on a message. Needs confirmation.',
+    params: { message_id: 'Gmail message id', add: 'array of label ids to add', remove: 'array of label ids to remove' },
+    summary: (a) => `تعديل تصنيفات رسالة ${a.message_id} — إضافة: ${(a.add || []).join(',') || 'لا شيء'} / إزالة: ${(a.remove || []).join(',') || 'لا شيء'}`,
+    async run(env, uid, a, t) {
+      const id = String(a.message_id || '').trim();
+      if (!/^[\w-]+$/.test(id)) throw new Error('bad message id');
+      const arr = (v) => (Array.isArray(v) ? v : []).map((x) => String(x)).filter(Boolean).slice(0, 20);
+      const r = await fetch(`https://gmail.googleapis.com/gmail/v1/users/me/messages/${id}/modify`, {
+        method: 'POST', headers: { Authorization: 'Bearer ' + t, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ addLabelIds: arr(a.add), removeLabelIds: arr(a.remove) }),
+      });
+      if (!r.ok) throw new Error('gmail ' + r.status);
+      return { labeled: id };
+    },
+  },
+
+  // ── full CRUD: Drive (needs full drive scope) ──
+  drive_create_folder: {
+    provider: 'google', effect: true,
+    desc: 'Create a folder in Google Drive. Needs confirmation.',
+    params: { name: 'folder name', parent: 'optional parent folder id' },
+    summary: (a) => `إنشاء مجلد في درايف: ${a.name}${a.parent ? ' داخل ' + a.parent : ''}`,
+    async run(env, uid, a, t) {
+      const body = { name: String(a.name || 'مجلد جديد'), mimeType: 'application/vnd.google-apps.folder' };
+      if (a.parent) body.parents = [String(a.parent)];
+      const r = await fetch('https://www.googleapis.com/drive/v3/files?fields=id,name,webViewLink', {
+        method: 'POST', headers: { Authorization: 'Bearer ' + t, 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+      if (!r.ok) throw new Error('drive ' + r.status);
+      return await r.json();
+    },
+  },
+  drive_upload_text: {
+    provider: 'google', effect: true,
+    desc: 'Create a text file in Google Drive. Needs confirmation.',
+    params: { name: 'file name', content: 'file text', parent: 'optional parent folder id', mimeType: 'optional, default text/plain' },
+    summary: (a) => `إنشاء ملف في درايف: ${a.name} (${String(a.content || '').length} حرف)`,
+    async run(env, uid, a, t) {
+      const meta = { name: String(a.name || 'ملف.txt'), mimeType: String(a.mimeType || 'text/plain') };
+      if (a.parent) meta.parents = [String(a.parent)];
+      const boundary = 'mz' + Math.random().toString(36).slice(2);
+      const body =
+        '--' + boundary + '\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n' + JSON.stringify(meta) +
+        '\r\n--' + boundary + '\r\nContent-Type: ' + meta.mimeType + '\r\n\r\n' + String(a.content || '') +
+        '\r\n--' + boundary + '--';
+      const r = await fetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,name,webViewLink', {
+        method: 'POST', headers: { Authorization: 'Bearer ' + t, 'Content-Type': 'multipart/related; boundary=' + boundary }, body,
+      });
+      if (!r.ok) throw new Error('drive ' + r.status);
+      return await r.json();
+    },
+  },
+  drive_delete: {
+    provider: 'google', effect: true,
+    desc: 'Delete a file or folder in Google Drive. Needs confirmation.',
+    params: { file_id: 'Drive file id from drive_search' },
+    summary: (a) => `حذف من درايف: ${a.file_id}`,
+    async run(env, uid, a, t) {
+      const id = String(a.file_id || '').trim();
+      if (!/^[\w-]+$/.test(id)) throw new Error('bad file id');
+      const r = await fetch(`https://www.googleapis.com/drive/v3/files/${id}`, { method: 'DELETE', headers: { Authorization: 'Bearer ' + t } });
+      if (!r.ok && r.status !== 204) throw new Error('drive ' + r.status);
+      return { deleted: id };
+    },
+  },
+
+  // ── calendar update/delete (calendar.events already covers both) ──
+  calendar_update: {
+    provider: 'google', effect: true,
+    desc: 'Update a calendar event. Needs confirmation.',
+    params: { event_id: 'event id from calendar_list', title: 'new title', start: 'ISO datetime', end: 'ISO datetime' },
+    summary: (a) => `تعديل موعد ${a.event_id}: ${a.title || ''} ${a.start || ''} -> ${a.end || ''}`,
+    async run(env, uid, a, t) {
+      const id = String(a.event_id || '').trim();
+      if (!id) throw new Error('bad event id');
+      const body = {};
+      if (a.title) body.summary = String(a.title);
+      if (a.start) body.start = { dateTime: a.start };
+      if (a.end) body.end = { dateTime: a.end };
+      const r = await fetch(`https://www.googleapis.com/calendar/v3/calendars/primary/events/${encodeURIComponent(id)}`, {
+        method: 'PATCH', headers: { Authorization: 'Bearer ' + t, 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+      });
+      if (!r.ok) throw new Error('calendar ' + r.status);
+      return { updated: id };
+    },
+  },
+  calendar_delete: {
+    provider: 'google', effect: true,
+    desc: 'Delete a calendar event. Needs confirmation.',
+    params: { event_id: 'event id from calendar_list' },
+    summary: (a) => `حذف موعد: ${a.event_id}`,
+    async run(env, uid, a, t) {
+      const id = String(a.event_id || '').trim();
+      if (!id) throw new Error('bad event id');
+      const r = await fetch(`https://www.googleapis.com/calendar/v3/calendars/primary/events/${encodeURIComponent(id)}`, { method: 'DELETE', headers: { Authorization: 'Bearer ' + t } });
+      if (!r.ok && r.status !== 204) throw new Error('calendar ' + r.status);
+      return { deleted: id };
+    },
+  },
+
+  // ── GitHub write surface (repo scope) ──
+  github_file_write: {
+    provider: 'github', effect: true,
+    desc: 'Create or update a file in a GitHub repo. Needs confirmation.',
+    params: { repo: 'owner/name', path: 'file path', content: 'file text', message: 'commit message', branch: 'optional branch' },
+    summary: (a) => `كتابة ملف ${a.path} في ${a.repo}${a.branch ? ' على ' + a.branch : ''}`,
+    async run(env, uid, a, t) {
+      const repo = String(a.repo || '');
+      if (!/^[\w.-]+\/[\w.-]+$/.test(repo)) throw new Error('bad repo');
+      const path = String(a.path || '').replace(/^\/+/, '');
+      if (!path) throw new Error('bad path');
+      let sha = a.sha || null;
+      if (!sha) {
+        const g = await fetch(`https://api.github.com/repos/${repo}/contents/${encodeURIComponent(path).replace(/%2F/g, '/')}${a.branch ? '?ref=' + encodeURIComponent(a.branch) : ''}`, {
+          headers: { Authorization: 'Bearer ' + t, Accept: 'application/vnd.github+json', ...UA },
+        });
+        if (g.ok) { const gj2 = await g.json(); sha = gj2.sha || null; }
+      }
+      const body = { message: String(a.message || 'تحديث من مُدرِك'), content: btoa(unescape(encodeURIComponent(String(a.content || '')))) };
+      if (sha) body.sha = sha;
+      if (a.branch) body.branch = String(a.branch);
+      const r = await fetch(`https://api.github.com/repos/${repo}/contents/${encodeURIComponent(path).replace(/%2F/g, '/')}`, {
+        method: 'PUT', headers: { Authorization: 'Bearer ' + t, Accept: 'application/vnd.github+json', ...UA, 'Content-Type': 'application/json' }, body: JSON.stringify(body),
+      });
+      if (!r.ok) throw new Error('github ' + r.status);
+      const j = await r.json();
+      return { url: j.content && j.content.html_url, commit: j.commit && j.commit.sha };
+    },
+  },
+  github_file_delete: {
+    provider: 'github', effect: true,
+    desc: 'Delete a file from a GitHub repo. Needs confirmation.',
+    params: { repo: 'owner/name', path: 'file path', message: 'commit message', sha: 'optional blob sha' },
+    summary: (a) => `حذف ملف ${a.path} من ${a.repo}`,
+    async run(env, uid, a, t) {
+      const repo = String(a.repo || '');
+      if (!/^[\w.-]+\/[\w.-]+$/.test(repo)) throw new Error('bad repo');
+      const path = String(a.path || '').replace(/^\/+/, '');
+      if (!path) throw new Error('bad path');
+      let sha = a.sha || null;
+      if (!sha) {
+        const g = await fetch(`https://api.github.com/repos/${repo}/contents/${encodeURIComponent(path).replace(/%2F/g, '/')}`, { headers: { Authorization: 'Bearer ' + t, Accept: 'application/vnd.github+json', ...UA } });
+        if (!g.ok) throw new Error('file not found');
+        const gj2 = await g.json(); sha = gj2.sha;
+      }
+      const r = await fetch(`https://api.github.com/repos/${repo}/contents/${encodeURIComponent(path).replace(/%2F/g, '/')}`, {
+        method: 'DELETE', headers: { Authorization: 'Bearer ' + t, Accept: 'application/vnd.github+json', ...UA, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ message: String(a.message || 'حذف من مُدرِك'), sha }),
+      });
+      if (!r.ok) throw new Error('github ' + r.status);
+      return { deleted: path };
+    },
+  },
+  github_repo_create: {
+    provider: 'github', effect: true,
+    desc: 'Create a new GitHub repository. Needs confirmation.',
+    params: { name: 'repo name', private: 'true or false', description: 'optional' },
+    summary: (a) => `إنشاء مستودع ${a.name} (${a.private ? 'خاص' : 'عام'})`,
+    async run(env, uid, a, t) {
+      const r = await fetch('https://api.github.com/user/repos', {
+        method: 'POST', headers: { Authorization: 'Bearer ' + t, Accept: 'application/vnd.github+json', ...UA, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name: String(a.name || ''), private: !!a.private, description: String(a.description || ''), auto_init: true }),
+      });
+      if (!r.ok) throw new Error('github ' + r.status);
+      const j = await r.json();
+      return { url: j.html_url, full_name: j.full_name };
+    },
+  },
+  github_pr_create: {
+    provider: 'github', effect: true,
+    desc: 'Open a pull request. Needs confirmation.',
+    params: { repo: 'owner/name', title: 'title', head: 'source branch', base: 'target branch, default main', body: 'optional' },
+    summary: (a) => `فتح Pull Request في ${a.repo}: ${a.title} (${a.head} -> ${a.base || 'main'})`,
+    async run(env, uid, a, t) {
+      const repo = String(a.repo || '');
+      if (!/^[\w.-]+\/[\w.-]+$/.test(repo)) throw new Error('bad repo');
+      const r = await fetch(`https://api.github.com/repos/${repo}/pulls`, {
+        method: 'POST', headers: { Authorization: 'Bearer ' + t, Accept: 'application/vnd.github+json', ...UA, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ title: String(a.title || ''), head: String(a.head || ''), base: String(a.base || 'main'), body: String(a.body || '') }),
+      });
+      if (!r.ok) throw new Error('github ' + r.status);
+      const j = await r.json();
+      return { url: j.html_url, number: j.number };
+    },
+  },
+  github_comment: {
+    provider: 'github', effect: true,
+    desc: 'Comment on an issue or pull request. Needs confirmation.',
+    params: { repo: 'owner/name', number: 'issue or PR number', body: 'comment text' },
+    summary: (a) => `تعليق على ${a.repo}#${a.number}: ${String(a.body || '').slice(0, 120)}`,
+    async run(env, uid, a, t) {
+      const repo = String(a.repo || '');
+      if (!/^[\w.-]+\/[\w.-]+$/.test(repo)) throw new Error('bad repo');
+      const n = Number(a.number);
+      if (!n) throw new Error('bad number');
+      const r = await fetch(`https://api.github.com/repos/${repo}/issues/${n}/comments`, {
+        method: 'POST', headers: { Authorization: 'Bearer ' + t, Accept: 'application/vnd.github+json', ...UA, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ body: String(a.body || '') }),
+      });
+      if (!r.ok) throw new Error('github ' + r.status);
+      const j = await r.json();
+      return { url: j.html_url };
+    },
+  },
+  github_issue_close: {
+    provider: 'github', effect: true,
+    desc: 'Close a GitHub issue. Needs confirmation.',
+    params: { repo: 'owner/name', number: 'issue number' },
+    summary: (a) => `إغلاق ${a.repo}#${a.number}`,
+    async run(env, uid, a, t) {
+      const repo = String(a.repo || '');
+      if (!/^[\w.-]+\/[\w.-]+$/.test(repo)) throw new Error('bad repo');
+      const n = Number(a.number);
+      if (!n) throw new Error('bad number');
+      const r = await fetch(`https://api.github.com/repos/${repo}/issues/${n}`, {
+        method: 'PATCH', headers: { Authorization: 'Bearer ' + t, Accept: 'application/vnd.github+json', ...UA, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ state: 'closed' }),
+      });
+      if (!r.ok) throw new Error('github ' + r.status);
+      return { closed: n };
+    },
+  },
 };
 
 Object.assign(TOOLS, EXTRA_TOOLS);
@@ -126,46 +383,101 @@ export function toolCatalog(providers) {
 }
 
 // Read tool: run now. Effect tool: store pending and return the card marker.
-export async function execTool(env, uid, name, args) {
+export async function logAction(env, uid, provider, tool, effect, argsSummary, status, resultSummary, channel) {
+  try {
+    await env.DB.prepare(
+      'INSERT INTO actions_log (id, user_id, provider, tool, effect, args_summary, status, result_summary, channel) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'
+    ).bind(
+      crypto.randomUUID(), uid, String(provider || ''), String(tool || ''), effect ? 1 : 0,
+      String(argsSummary || '').slice(0, 500), String(status || ''), String(resultSummary || '').slice(0, 500), String(channel || 'site')
+    ).run();
+  } catch (e) {
+    // never let the audit write break the action itself
+  }
+}
+
+function argsSummary(t, args) {
+  try {
+    if (t && typeof t.summary === 'function') return t.summary(args || {});
+  } catch (e) {}
+  return JSON.stringify(args || {}).slice(0, 300);
+}
+
+export async function execTool(env, uid, name, args, channel) {
   const t = TOOLS[name];
   if (!t) return { error: 'unknown tool' };
   await ensureConnSchema(env);
   const tok = await getAccessToken(env, uid, t.provider);
-  if (!tok) return { error: 'account not connected' };
+  if (!tok) {
+    await logAction(env, uid, t.provider, name, t.effect, argsSummary(t, args), 'no_account', '', channel);
+    return { error: 'account not connected' };
+  }
   if (!t.effect) {
-    try { return { result: await t.run(env, uid, args || {}, tok) }; } catch (e) { return { error: String((e && e.message) || e) }; }
+    try {
+      const out = await t.run(env, uid, args || {}, tok);
+      await logAction(env, uid, t.provider, name, false, argsSummary(t, args), 'ok', JSON.stringify(out).slice(0, 300), channel);
+      return { result: out };
+    } catch (e) {
+      const msg = String((e && e.message) || e);
+      await logAction(env, uid, t.provider, name, false, argsSummary(t, args), 'error', msg, channel);
+      return { error: msg };
+    }
   }
   const id = crypto.randomUUID();
   const summary = t.summary(args || {});
   await env.DB.prepare('INSERT INTO pending_actions (id, user_id, provider, tool, args_json, summary) VALUES (?, ?, ?, ?, ?, ?)')
     .bind(id, uid, t.provider, name, JSON.stringify(args || {}), summary).run();
+  await logAction(env, uid, t.provider, name, true, summary, 'awaiting_confirmation', '', channel);
   return { pending: { id, summary } };
 }
 
 export async function handleActionDecision(request, env, origin, deps, id, confirm) {
   const a = await deps.requireAuth(request, env, origin);
   if (a.error) return a.error;
+  const out = await runPendingAction(env, a.user.id, id, confirm, 'site');
+  if (out.error) return deps.jsonError(out.code || 400, out.error, origin, 'invalid_request_error');
+  return deps.jsonOk(out, origin);
+}
+
+// Shared by the site (session auth) and the Telegram bot (signed service auth).
+export async function runPendingAction(env, uid, id, confirm, channel) {
   await ensureConnSchema(env);
-  const row = await env.DB.prepare('SELECT * FROM pending_actions WHERE id = ? AND user_id = ?').bind(id, a.user.id).first();
-  if (!row || row.status !== 'pending') return deps.jsonError(404, 'الإجراء غير موجود أو تم تنفيذه', origin, 'invalid_request_error');
+  const row = await env.DB.prepare('SELECT * FROM pending_actions WHERE id = ? AND user_id = ?').bind(id, uid).first();
+  if (!row || row.status !== 'pending') return { error: 'الإجراء غير موجود أو تم تنفيذه', code: 404 };
   if (!confirm) {
     await env.DB.prepare("UPDATE pending_actions SET status='canceled' WHERE id = ?").bind(id).run();
-    return deps.jsonOk({ status: 'canceled' }, origin);
+    await logAction(env, uid, row.provider, row.tool, true, row.summary, 'canceled', '', channel);
+    return { status: 'canceled' };
   }
   // claim atomically so a double click cannot run it twice
   const c = await env.DB.prepare("UPDATE pending_actions SET status='running' WHERE id = ? AND status='pending'").bind(id).run();
-  if (!c.meta || !c.meta.changes) return deps.jsonError(409, 'قيد التنفيذ', origin, 'invalid_request_error');
+  if (!c.meta || !c.meta.changes) return { error: 'قيد التنفيذ', code: 409 };
   const t = TOOLS[row.tool];
-  try {
-    const tok = await getAccessToken(env, a.user.id, row.provider);
-    if (!tok) throw new Error('account not connected');
-    const res = await t.run(env, a.user.id, JSON.parse(row.args_json), tok);
-    await env.DB.prepare("UPDATE pending_actions SET status='done', result_text=? WHERE id = ?").bind(JSON.stringify(res).slice(0, 500), id).run();
-    return deps.jsonOk({ status: 'done', result: res }, origin);
-  } catch (e) {
-    await env.DB.prepare("UPDATE pending_actions SET status='failed', result_text=? WHERE id = ?").bind(String((e && e.message) || e).slice(0, 200), id).run();
-    return deps.jsonOk({ status: 'failed' }, origin);
+  if (!t) {
+    await env.DB.prepare("UPDATE pending_actions SET status='failed' WHERE id = ?").bind(id).run();
+    await logAction(env, uid, row.provider, row.tool, true, row.summary, 'failed', 'unknown tool', channel);
+    return { status: 'failed' };
   }
+  try {
+    const tok = await getAccessToken(env, uid, row.provider);
+    if (!tok) throw new Error('account not connected');
+    const res = await t.run(env, uid, JSON.parse(row.args_json), tok);
+    await env.DB.prepare("UPDATE pending_actions SET status='done', result_text=? WHERE id = ?").bind(JSON.stringify(res).slice(0, 500), id).run();
+    await logAction(env, uid, row.provider, row.tool, true, row.summary, 'done', JSON.stringify(res).slice(0, 300), channel);
+    return { status: 'done', result: res };
+  } catch (e) {
+    const msg = String((e && e.message) || e);
+    await env.DB.prepare("UPDATE pending_actions SET status='failed', result_text=? WHERE id = ?").bind(msg.slice(0, 200), id).run();
+    await logAction(env, uid, row.provider, row.tool, true, row.summary, 'failed', msg, channel);
+    return { status: 'failed', error_text: msg };
+  }
+}
+
+export async function listActionLog(env, uid, limit) {
+  await ensureConnSchema(env);
+  const r = await env.DB.prepare('SELECT provider, tool, effect, args_summary, status, result_summary, channel, created_at FROM actions_log WHERE user_id = ? ORDER BY created_at DESC LIMIT ?')
+    .bind(uid, Math.min(Number(limit) || 50, 200)).all();
+  return r.results || [];
 }
 
 export { listProviders };
