@@ -6678,14 +6678,30 @@ function rich(el,s){s.split(/\*\*(.+?)\*\*/g).forEach(function(p,i){if(!p)return
 function div(c,p){var d=document.createElement('div');d.className=c;if(p)p.appendChild(d);return d}
 function cards(){
  [].forEach.call(chat.querySelectorAll('.msg-bubble-ai .code-block'),function(b){
-  var l=b.querySelector('.code-lang');if(!l||l.textContent.trim().toLowerCase()!=='card')return;
-  var raw=b.textContent.slice(l.textContent.length).replace(/^\s+|\s+$/g,'');
-  var card=div('mz-card'),first=true;
-  raw.split('\n').forEach(function(ln){var m;ln=ln.trim();if(!ln)return;
-   if((m=ln.match(/^#\s*(.+)/))){rich(div('mz-card-t',card),m[1]);return}
-   if((m=ln.match(/^>\s*(.+)/))){rich(div('mz-note',card),m[1]);return}
-   if((m=ln.match(/^(\d+)\s*[|｜]\s*([^|｜]*?)\s*(?:[|｜]\s*(.*))?$/))){
-    var it=div('mz-it',card);div('mz-n',it).textContent=m[1];var bd=div('mz-b',it);rich(div('mz-h',bd),m[2]);if(m[3])rich(div('mz-d',bd),m[3]);return}
+  if(b.getAttribute('data-mzcard'))return;
+  var l=b.querySelector('.code-lang');if(!l)return;
+  var langTxt=(l.firstChild&&l.firstChild.nodeType===3?l.firstChild.nodeValue:l.textContent).trim().toLowerCase();
+  if(langTxt!=='card')return;
+  b.setAttribute('data-mzcard','1');
+  var codeEl=b.querySelector('pre')||b.querySelector('code');
+  var raw=(codeEl?codeEl.textContent:b.textContent).replace(/^\s+|\s+$/g,'');
+  var card=div('mz-card');
+  function cells(ln){return ln.replace(/^\|/,'').replace(/\|$/,'').split(/\s*[|｜]\s*/).map(function(x){return x.trim()})}
+  raw.split('\n').forEach(function(ln){
+   var m;ln=ln.trim();if(!ln)return;
+   if((m=ln.match(/^#{1,6}\s*(.+)$/))){rich(div('mz-card-t',card),m[1]);return}
+   if((m=ln.match(/^>\s*(.+)$/))){rich(div('mz-note',card),m[1]);return}
+   if(/^\|?[\s:|-]{3,}\|?$/.test(ln)&&ln.indexOf('-')>-1)return;
+   if(ln.charAt(0)==='|'||ln.indexOf('|')>-1){
+    var cs=cells(ln);
+    if(cs.length>=2&&cs.join('')!==''){
+     var it=div('mz-it',card),num=null;
+     if(/^\d+$/.test(cs[0])){num=cs.shift()}
+     if(num)div('mz-n',it).textContent=num;
+     var bd=div('mz-b',it);rich(div('mz-h',bd),cs[0]);if(cs.length>1)rich(div('mz-d',bd),cs.slice(1).join(' · '));
+     return}
+   }
+   if((m=ln.match(/^([-*•])\s+(.+)$/))){rich(div('mz-d',card),'• '+m[2]);return}
    rich(div('mz-d',card),ln)});
   b.parentNode.replaceChild(card,b)})}
 function marks(){
