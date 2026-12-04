@@ -6,7 +6,7 @@
 <script>(function(){try{var r=document.documentElement,t=localStorage.getItem("modrek_theme")||"dark";r.dataset.theme=t==="system"?(matchMedia("(prefers-color-scheme: light)").matches?"light":"dark"):t;var f=localStorage.getItem("modrek_fs");if(f)r.style.setProperty("--mz-fs",f+"px")}catch(e){}})()</script>
 <script src="https://accounts.google.com/gsi/client?hl=ar" async defer></script>
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<title>Modrek — ذكاء بلا حدود</title>
+<title>Modrek — مساعد عربي مجاني</title>
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/favicon.ico" sizes="48x48">
 <link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32.png">
@@ -24,18 +24,18 @@
 <link rel="apple-touch-startup-image" href="/icons/splash-750x1334.png" media="(device-width:375px) and (device-height:667px) and (-webkit-device-pixel-ratio:2) and (orientation:portrait)">
 <meta name="theme-color" content="#07070c">
 
-<meta name="description" content="مدرك: مساعد ذكاء اصطناعي عربي مجاني للدردشة وكتابة الأكواد وتوليد الصور والإجابة عن أسئلتك بدون حدود.">
+<meta name="description" content="مدرك: مساعد ذكاء اصطناعي عربي مجاني للدردشة وكتابة الأكواد وتوليد الصور والإجابة عن أسئلتك. مجاني، وله حد استخدام يومي حسب المتاح.">
 <link rel="canonical" href="https://modrek.pages.dev/">
 <meta name="robots" content="index, follow">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Modrek | مدرك">
 <meta property="og:locale" content="ar_AR">
-<meta property="og:title" content="Modrek — ذكاء بلا حدود">
-<meta property="og:description" content="مدرك: مساعد ذكاء اصطناعي عربي مجاني للدردشة وكتابة الأكواد وتوليد الصور والإجابة عن أسئلتك بدون حدود.">
+<meta property="og:title" content="Modrek — مساعد عربي مجاني">
+<meta property="og:description" content="مدرك: مساعد ذكاء اصطناعي عربي مجاني للدردشة وكتابة الأكواد وتوليد الصور والإجابة عن أسئلتك. مجاني، وله حد استخدام يومي حسب المتاح.">
 <meta property="og:url" content="https://modrek.pages.dev/">
 <meta name="twitter:card" content="summary">
-<meta name="twitter:title" content="Modrek — ذكاء بلا حدود">
-<meta name="twitter:description" content="مدرك: مساعد ذكاء اصطناعي عربي مجاني للدردشة وكتابة الأكواد وتوليد الصور والإجابة عن أسئلتك بدون حدود.">
+<meta name="twitter:title" content="Modrek — مساعد عربي مجاني">
+<meta name="twitter:description" content="مدرك: مساعد ذكاء اصطناعي عربي مجاني للدردشة وكتابة الأكواد وتوليد الصور والإجابة عن أسئلتك. مجاني، وله حد استخدام يومي حسب المتاح.">
 <!-- v11: prompt caching, context budget, retry/backoff, extended thinking (Max/Code), hardened local auth -->
 <!-- v22++: ChatGPT Intelligent-UI style answers - thread layout, inline Wikipedia images with attribution, tappable questions + quizzes -->
 <!-- v22+: full MCP support (remote servers via Modrek AI MCP connector: manager UI, auth token, tool discovery/toggles, tool-call log) -->
@@ -2519,7 +2519,7 @@ a.mz-chip:hover{filter:brightness(1.25)}
     <div class="login-brand">
       <img src="/icons/icon-192.png" alt="Modrek" width="88" height="88" style="display:block;margin:0 auto 14px;border-radius:22px;box-shadow:0 0 40px rgba(255,192,120,.25)">
       <div class="login-brand-name">مُدرِك</div>
-      <div class="login-tagline">ذكاء اصطناعي متكامل بلا حدود</div>
+      <div class="login-tagline">مساعد عربي مجاني بيتكلم مصري</div>
     </div>
 
     <div class="login-form-panel active" id="panel-login">
@@ -3014,28 +3014,14 @@ async function modrekDeleteAccount() {
         <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg>
         <span class="sidebar-text">مساعد الكود</span>
       </div>
-      <div class="nav-item" onclick="setNav(this,'docs')">
-        <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><polyline points="14 2 14 8 20 8"/></svg>
-        <span class="sidebar-text">تحليل مستندات</span>
-      </div>
       <div class="nav-item" onclick="setNav(this,'voice')">
         <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M12 1a3 3 0 00-3 3v8a3 3 0 006 0V4a3 3 0 00-3-3z"/><path d="M19 10v2a7 7 0 01-14 0v-2M12 19v4M8 23h8"/></svg>
         <span class="sidebar-text">الصوت والنطق</span>
-      </div>
-      <div class="nav-item" onclick="setNav(this,'automation'); openAutomation()">
-        <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 010 2.83 2 2 0 01-2.83 0l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 01-4 0v-.09A1.65 1.65 0 009 19.4a1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 01-2.83-2.83l.06-.06A1.65 1.65 0 004.68 15a1.65 1.65 0 00-1.51-1H3a2 2 0 010-4h.09A1.65 1.65 0 004.6 9a1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 012.83-2.83l.06.06A1.65 1.65 0 009 4.68a1.65 1.65 0 001-1.51V3a2 2 0 014 0v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 012.83 2.83l-.06.06A1.65 1.65 0 0019.4 9a1.65 1.65 0 001.51 1H21a2 2 0 010 4h-.09a1.65 1.65 0 00-1.51 1z"/></svg>
-        <span class="sidebar-text">الأتمتة</span>
-        <span class="nav-badge sidebar-text">β</span>
       </div>
       <div class="nav-item" onclick="openMemoryPanel()">
         <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M12 2a10 10 0 11-10 10A10 10 0 0112 2"/><path d="M12 6v6l4 2"/><circle cx="12" cy="12" r="2"/></svg>
         <span class="sidebar-text">الذاكرة الممتدة</span>
         <span class="nav-badge sidebar-text" id="memCountBadge">0</span>
-      </div>
-      <div class="nav-item" onclick="openAnalytics()">
-        <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M18 20V10M12 20V4M6 20v-6"/></svg>
-        <span class="sidebar-text">تحليل البيانات</span>
-        <span class="nav-badge sidebar-text" style="background:var(--success)">AI</span>
       </div>
       <div class="nav-item" onclick="openCursorFeatures()">
         <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M4 4l7.07 17 2.51-7.39L21 11.07z"/></svg>
@@ -3105,9 +3091,6 @@ async function modrekDeleteAccount() {
         </button>
         <button class="tool-chip" onclick="toggleChip(this)">
           <div class="chip-dot"></div> ذاكرة ممتدة
-        </button>
-        <button class="tool-chip" onclick="toggleChip(this)">
-          <div class="chip-dot"></div> تحليل بيانات
         </button>
       </div>
 
@@ -3187,16 +3170,8 @@ async function modrekDeleteAccount() {
         <button class="feat-popup-btn" onclick="setFeatMode('chat');closeFeatMenu()">💬 محادثة</button>
         <button class="feat-popup-btn" onclick="setFeatMode('image');closeFeatMenu()">🖼️ توليد صور</button>
         <button class="feat-popup-btn" onclick="setFeatMode('code');closeFeatMenu()">💻 مساعد كود</button>
-        <button class="feat-popup-btn" onclick="setFeatMode('docs');closeFeatMenu()">📄 تحليل مستندات</button>
-        <button class="feat-popup-btn" onclick="setFeatMode('translate');closeFeatMenu()">🌐 ترجمة فورية</button>
-        <button class="feat-popup-btn" onclick="setFeatMode('data');closeFeatMenu()">📊 تحليل بيانات</button>
         <button class="feat-popup-btn" onclick="setFeatMode('audio');closeFeatMenu()">🎵 صوت ونطق</button>
         <button class="feat-popup-btn" onclick="setFeatMode('write');closeFeatMenu()">✍️ كتابة إبداعية</button>
-        <div style="height:1px;background:var(--border2);margin:8px 0"></div>
-        <div style="font-size:10px;color:var(--muted);letter-spacing:1.5px;text-transform:uppercase;padding:4px 8px 10px;font-weight:700">الأتمتة</div>
-        <button class="feat-popup-btn" onclick="openAutomation();closeFeatMenu()">⚡ إنشاء Workflow</button>
-        <button class="feat-popup-btn" onclick="openAutomation('schedule');closeFeatMenu()">⏰ جدولة مهمة</button>
-        <button class="feat-popup-btn" onclick="openAutomation('webhook');closeFeatMenu()">🔗 ربط Webhook</button>
       </div>
       <div class="input-hint">مُدرِك يستخدم الذكاء الاصطناعي لمساعدتك · يمكنه الإجابة على الأسئلة، كتابة الكود، الترجمة والمزيد</div>
     </div>
@@ -3217,9 +3192,6 @@ async function modrekDeleteAccount() {
       <div class="cap-card"><div class="cap-icon">💬</div><div class="cap-title">محادثة ذكية</div><div class="cap-desc">ردود سريعة ودقيقة بالعربية والإنجليزية</div></div>
       <div class="cap-card"><div class="cap-icon">💻</div><div class="cap-title">مساعد كود</div><div class="cap-desc">كتابة، مراجعة وشرح الكود بكل اللغات</div></div>
       <div class="cap-card"><div class="cap-icon">🖼️</div><div class="cap-title">توليد صور</div><div class="cap-desc">إنشاء صور إبداعية من وصفك النصي</div></div>
-      <div class="cap-card"><div class="cap-icon">📄</div><div class="cap-title">تحليل مستندات</div><div class="cap-desc">قراءة PDF، Word، Excel وتحليلها</div></div>
-      <div class="cap-card"><div class="cap-icon">🌐</div><div class="cap-title">ترجمة فورية</div><div class="cap-desc">ترجمة دقيقة لأكثر من 100 لغة</div></div>
-      <div class="cap-card"><div class="cap-icon">📊</div><div class="cap-title">تحليل بيانات</div><div class="cap-desc">رسوم بيانية وإحصاءات من بياناتك</div></div>
       <div class="cap-card"><div class="cap-icon">🎤</div><div class="cap-title">تحويل صوت لنص</div><div class="cap-desc">نسخ دقيق للملفات الصوتية والمقاطع</div></div>
       <div class="cap-card"><div class="cap-icon">🔍</div><div class="cap-title">بحث الويب</div><div class="cap-desc">معلومات محدّثة من الإنترنت مباشرة</div></div>
       <div class="cap-card"><div class="cap-icon">✍️</div><div class="cap-title">كتابة إبداعية</div><div class="cap-desc">قصص، شعر، مقالات وأكثر</div></div>
@@ -3608,660 +3580,7 @@ async function modrekDeleteAccount() {
      AUTOMATION SYSTEM — CSS + HTML + JS
      ════════════════════════════════════════════════════ -->
 
-<!-- ── Automation Modal ── -->
-<div class="auto-modal-overlay" id="autoModal" onclick="if(event.target===this)closeAutomation()">
-  <div class="auto-modal" onclick="event.stopPropagation()">
-    <!-- Header -->
-    <div class="auto-header">
-      <div class="auto-header-icon">⚡</div>
-      <div style="flex:1">
-        <h2>مركز الأتمتة <span style="font-size:11px;padding:2px 8px;border-radius:5px;background:rgba(66,133,244,.15);color:var(--accent);font-weight:600;margin-right:8px;">Beta</span></h2>
-        <div class="auto-header-sub">أتمت مهامك وربط مُدرِك بأدواتك المفضلة</div>
-      </div>
-      <button class="auto-close-btn" onclick="closeAutomation()">✕</button>
-    </div>
-
-    <!-- Tabs -->
-    <div class="auto-tabs">
-      <button class="auto-tab active" onclick="switchAutoTab('builder',this)">🔧 منشئ Workflow</button>
-      <button class="auto-tab" onclick="switchAutoTab('saved',this)">📋 الـ Workflows</button>
-      <button class="auto-tab" onclick="switchAutoTab('schedule',this)">⏰ الجدولة</button>
-      <button class="auto-tab" onclick="switchAutoTab('webhook',this)">🔗 Webhooks</button>
-      <button class="auto-tab" onclick="switchAutoTab('ai',this)">🤖 أتمتة ذكية</button>
-      <button class="auto-tab" onclick="switchAutoTab('stats',this)">📊 الإحصائيات</button>
-    </div>
-
-    <!-- Body -->
-    <div class="auto-body">
-
-      <!-- ── BUILDER TAB ── -->
-      <div id="auto-tab-builder">
-        <div class="auto-section-title">اسم الـ Workflow</div>
-        <div class="auto-config" style="margin-bottom:14px;padding:10px 14px;">
-          <input id="wfName" type="text" placeholder="مثلًا: ابعت تقرير يومي أول ما يوصلني إيميل..." value="Workflow جديد">
-        </div>
-
-        <div class="auto-section-title">مسار التنفيذ</div>
-        <div class="workflow-canvas">
-          <div class="wf-nodes" id="wfNodes">
-            <div class="wf-node trigger" data-type="trigger" data-label="⚡ مشغّل">
-              <span class="wf-node-icon">⚡</span><span>مشغّل</span>
-              <button class="wf-node-del" onclick="removeWfNode(this)">✕</button>
-            </div>
-            <span class="wf-arrow">→</span>
-            <button class="wf-add-btn" onclick="showNodePicker()">
-              <svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
-              إضافة خطوة
-            </button>
-          </div>
-        </div>
-
-        <div class="auto-section-title">أضف خطوة</div>
-        <div class="node-palette">
-          <div class="palette-item" onclick="addWfNode('action','📨','إرسال بريد')"><div class="pi-icon">📨</div>إرسال بريد</div>
-          <div class="palette-item" onclick="addWfNode('action','💬','إرسال رسالة')"><div class="pi-icon">💬</div>إرسال رسالة</div>
-          <div class="palette-item" onclick="addWfNode('action','📄','توليد نص')"><div class="pi-icon">📄</div>توليد نص ذكي</div>
-          <div class="palette-item" onclick="addWfNode('action','🔗','طلب HTTP')"><div class="pi-icon">🔗</div>طلب HTTP</div>
-          <div class="palette-item" onclick="addWfNode('condition','🔀','شرط')"><div class="pi-icon">🔀</div>شرط If/Else</div>
-          <div class="palette-item" onclick="addWfNode('action','⏳','انتظار')"><div class="pi-icon">⏳</div>تأخير / انتظار</div>
-          <div class="palette-item" onclick="addWfNode('action','📊','تحليل بيانات')"><div class="pi-icon">📊</div>تحليل بيانات</div>
-          <div class="palette-item" onclick="addWfNode('action','🔔','إشعار')"><div class="pi-icon">🔔</div>إشعار فوري</div>
-          <div class="palette-item" onclick="addWfNode('action','🤖','مُدرِك AI')"><div class="pi-icon">🤖</div>مُدرِك AI</div>
-          <div class="palette-item" onclick="addWfNode('action','📁','حفظ ملف')"><div class="pi-icon">📁</div>حفظ ملف</div>
-          <div class="palette-item" onclick="addWfNode('action','🔄','تحويل صيغة')"><div class="pi-icon">🔄</div>تحويل صيغة</div>
-          <div class="palette-item" onclick="addWfNode('action','📅','إنشاء حدث')"><div class="pi-icon">📅</div>إنشاء حدث</div>
-        </div>
-
-        <div class="auto-section-title">إعدادات المشغّل</div>
-        <div class="auto-config">
-          <div class="auto-config-row">
-            <div>
-              <label>نوع المشغّل</label>
-              <select id="wfTriggerType" onchange="updateTriggerConfig()">
-                <option value="manual">🖱️ يدوي</option>
-                <option value="schedule">⏰ مجدول</option>
-                <option value="webhook">🔗 Webhook وارد</option>
-                <option value="message">💬 عند رسالة معينة</option>
-                <option value="keyword">🔍 كلمة مفتاحية</option>
-                <option value="file">📁 رفع ملف</option>
-              </select>
-            </div>
-            <div>
-              <label>التكرار</label>
-              <select id="wfRepeat">
-                <option value="once">مرة واحدة</option>
-                <option value="hourly">كل ساعة</option>
-                <option value="daily">يومياً</option>
-                <option value="weekly">أسبوعياً</option>
-                <option value="monthly">شهرياً</option>
-              </select>
-            </div>
-          </div>
-          <div id="wfTriggerExtra" style="margin-top:12px">
-            <label>بارامترات إضافية</label>
-            <input type="text" id="wfTriggerParam" placeholder="مثلًا: وقت التنفيذ، الكلمة المفتاحية...">
-          </div>
-        </div>
-
-        <div class="auto-section-title">سجل التنفيذ</div>
-        <div class="run-log" id="wfRunLog">
-          <span class="log-info">[مُدرِك-Auto]</span> جاهز. اضغط «تشغيل» لاختبار الـ Workflow.<br>
-        </div>
-      </div>
-
-      <!-- ── SAVED TAB ── -->
-      <div id="auto-tab-saved" style="display:none">
-        <div class="auto-section-title">الـ Workflows المحفوظة</div>
-        <div class="wf-list" id="savedWfList">
-          <!-- populated by JS -->
-        </div>
-        <div style="text-align:center;margin-top:20px;">
-          <button class="auto-run-btn" style="display:inline-flex;" onclick="switchAutoTab('builder',document.querySelector('.auto-tab'))">
-            <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
-            إنشاء Workflow جديد
-          </button>
-        </div>
-      </div>
-
-      <!-- ── SCHEDULE TAB ── -->
-      <div id="auto-tab-schedule" style="display:none">
-        <div class="auto-section-title">نوع الجدولة</div>
-        <div class="schedule-grid">
-          <div class="schedule-opt selected" onclick="selectSchedule(this,'once')">
-            <div class="so-icon">1️⃣</div>
-            <div class="so-label">مرة واحدة</div>
-            <div class="so-desc">في وقت محدد</div>
-          </div>
-          <div class="schedule-opt" onclick="selectSchedule(this,'hourly')">
-            <div class="so-icon">⏱️</div>
-            <div class="so-label">كل ساعة</div>
-            <div class="so-desc">تكرار ساعي</div>
-          </div>
-          <div class="schedule-opt" onclick="selectSchedule(this,'daily')">
-            <div class="so-icon">📅</div>
-            <div class="so-label">يومياً</div>
-            <div class="so-desc">في نفس الوقت</div>
-          </div>
-          <div class="schedule-opt" onclick="selectSchedule(this,'weekly')">
-            <div class="so-icon">📆</div>
-            <div class="so-label">أسبوعياً</div>
-            <div class="so-desc">اختر الأيام</div>
-          </div>
-          <div class="schedule-opt" onclick="selectSchedule(this,'monthly')">
-            <div class="so-icon">🗓️</div>
-            <div class="so-label">شهرياً</div>
-            <div class="so-desc">في يوم محدد</div>
-          </div>
-          <div class="schedule-opt" onclick="selectSchedule(this,'cron')">
-            <div class="so-icon">⚙️</div>
-            <div class="so-label">Cron مخصص</div>
-            <div class="so-desc">تعبير Cron</div>
-          </div>
-        </div>
-
-        <div class="auto-config">
-          <div class="auto-config-row">
-            <div>
-              <label>التاريخ / الوقت</label>
-              <input type="datetime-local" id="schedDate">
-            </div>
-            <div>
-              <label>المنطقة الزمنية</label>
-              <select id="schedTZ">
-                <option value="Asia/Riyadh">🇸🇦 الرياض (GMT+3)</option>
-                <option value="Africa/Cairo">🇪🇬 القاهرة (GMT+2)</option>
-                <option value="Asia/Dubai">🇦🇪 دبي (GMT+4)</option>
-                <option value="UTC">🌐 UTC</option>
-              </select>
-            </div>
-          </div>
-          <div style="margin-top:12px">
-            <label>المهمة المجدولة</label>
-            <textarea rows="3" placeholder="اكتب الطلب اللي مُدرِك هيبعته لوحده في الوقت المحدد..."></textarea>
-          </div>
-          <div style="margin-top:12px;display:flex;align-items:center;gap:10px;">
-            <label style="margin:0;">تفعيل الجدولة</label>
-            <label class="auto-toggle"><input type="checkbox" id="schedEnabled" checked><span class="auto-toggle-slider"></span></label>
-            <span style="font-size:12px;color:var(--muted)">تشغيل تلقائي</span>
-          </div>
-        </div>
-
-        <div class="auto-section-title">المهام المجدولة</div>
-        <div class="wf-list" id="schedList">
-          <div class="wf-list-item">
-            <div class="wf-status-dot active"></div>
-            <div class="wf-list-info">
-              <div class="wf-list-name">تقرير الأخبار اليومي</div>
-              <div class="wf-list-meta">⏰ يومياً 08:00 · التالي: غداً</div>
-            </div>
-            <div class="wf-list-actions">
-              <button class="wf-action-btn" onclick="showToast('⏸️ اتوقّف مؤقتًا')">إيقاف مؤقت</button>
-              <button class="wf-action-btn danger" onclick="removeScheduleItem(this)">حذف</button>
-            </div>
-          </div>
-          <div class="wf-list-item">
-            <div class="wf-status-dot paused"></div>
-            <div class="wf-list-info">
-              <div class="wf-list-name">ملخص أسبوعي</div>
-              <div class="wf-list-meta">📆 كل الأحد 09:00 · موقوف</div>
-            </div>
-            <div class="wf-list-actions">
-              <button class="wf-action-btn primary" onclick="showToast('▶️ اتفعّل')">تفعيل</button>
-              <button class="wf-action-btn danger" onclick="removeScheduleItem(this)">حذف</button>
-            </div>
-          </div>
-        </div>
-      </div>
-
-      <!-- ── WEBHOOK TAB ── -->
-      <div id="auto-tab-webhook" style="display:none">
-        <div class="auto-section-title">رابط Webhook الخاص بك</div>
-        <div class="webhook-url-box">
-          <span>https://modrek.ai/webhook/<span id="wh-uid">xxxxxxxx-xxxx</span></span>
-          <span class="method-badge">POST</span>
-          <button class="webhook-copy-btn" onclick="copyWebhookUrl()">نسخ</button>
-        </div>
-
-        <div class="auto-config">
-          <div class="auto-config-row">
-            <div>
-              <label>Secret Key (للتحقق)</label>
-              <input type="password" id="whSecret" placeholder="sk_webhook_...">
-            </div>
-            <div>
-              <label>Content-Type المتوقع</label>
-              <select>
-                <option>application/json</option>
-                <option>application/x-www-form-urlencoded</option>
-                <option>text/plain</option>
-              </select>
-            </div>
-          </div>
-          <div style="margin-top:12px">
-            <label>الإجراء عند استلام Webhook</label>
-            <select>
-              <option>إرسال الـ body لمُدرِك كرسالة</option>
-              <option>استخراج حقل معين وإرساله</option>
-              <option>تشغيل Workflow محدد</option>
-              <option>الرد التلقائي بـ JSON</option>
-            </select>
-          </div>
-          <div style="margin-top:12px">
-            <label>رسالة الرد التلقائي (اختياري)</label>
-            <textarea rows="2" placeholder='{"status":"received","message":"تم الاستلام بنجاح"}'></textarea>
-          </div>
-        </div>
-
-        <div class="auto-section-title">اختبار الـ Webhook</div>
-        <div class="auto-config">
-          <label>Payload تجريبي (JSON)</label>
-          <textarea rows="4" id="whTestPayload">{"event":"test","data":{"name":"مُدرِك","value":42}}</textarea>
-          <div style="margin-top:10px;display:flex;gap:8px;">
-            <button class="auto-run-btn" style="font-size:13px;padding:8px 16px;" onclick="testWebhook()">
-              🚀 إرسال طلب تجريبي
-            </button>
-          </div>
-        </div>
-
-        <div class="auto-section-title">سجل الطلبات الواردة</div>
-        <div class="run-log" id="whLog">
-          <span class="log-info">[Webhook]</span> لا توجد طلبات واردة بعد...<br>
-        </div>
-      </div>
-
-      <!-- ── AI AUTOMATION TAB ── -->
-      <div id="auto-tab-ai" style="display:none">
-        <div class="auto-section-title">اوصف اللي عايز تأتمته بالعربي</div>
-        <div class="auto-config">
-          <textarea rows="4" id="aiAutoPrompt" placeholder="مثلًا: عايز مُدرِك يبعتلي ملخص يومي لأخبار الذكاء الاصطناعي على الإيميل كل صباح الساعة 8..."></textarea>
-          <div style="margin-top:10px;display:flex;gap:8px;align-items:center;">
-            <button class="auto-run-btn" style="font-size:13px;padding:8px 16px;" onclick="generateAiWorkflow()">
-              ✨ توليد Workflow تلقائياً
-            </button>
-            <span style="font-size:11px;color:var(--muted)">يستخدم الذكاء الاصطناعي لبناء الـ workflow</span>
-          </div>
-        </div>
-
-        <div class="auto-section-title">اقتراحات جاهزة</div>
-        <div class="node-palette">
-          <div class="palette-item" onclick="loadAiTemplate('news')"><div class="pi-icon">📰</div>ملخص أخبار يومي</div>
-          <div class="palette-item" onclick="loadAiTemplate('report')"><div class="pi-icon">📊</div>تقرير أسبوعي</div>
-          <div class="palette-item" onclick="loadAiTemplate('translate')"><div class="pi-icon">🌐</div>ترجمة تلقائية</div>
-          <div class="palette-item" onclick="loadAiTemplate('email')"><div class="pi-icon">📧</div>رد بريد تلقائي</div>
-          <div class="palette-item" onclick="loadAiTemplate('monitor')"><div class="pi-icon">👁️</div>مراقبة موقع</div>
-          <div class="palette-item" onclick="loadAiTemplate('social')"><div class="pi-icon">📱</div>جدولة منشورات</div>
-          <div class="palette-item" onclick="loadAiTemplate('code')"><div class="pi-icon">💻</div>مراجعة كود</div>
-          <div class="palette-item" onclick="loadAiTemplate('summary')"><div class="pi-icon">📝</div>ملخص اجتماعات</div>
-        </div>
-
-        <div class="run-log" id="aiAutoLog" style="margin-top:8px">
-          <span class="log-info">[AI-Auto]</span> صِف مهمتك وسأبني الـ workflow تلقائياً...<br>
-        </div>
-      </div>
-
-      <!-- ── STATS TAB ── -->
-      <div id="auto-tab-stats" style="display:none">
-        <div class="auto-section-title">نظرة عامة</div>
-        <div class="auto-stats-grid">
-          <div class="auto-stat-card">
-            <div class="auto-stat-num" id="stat-wf">3</div>
-            <div class="auto-stat-label">Workflows نشطة</div>
-          </div>
-          <div class="auto-stat-card">
-            <div class="auto-stat-num" id="stat-runs">128</div>
-            <div class="auto-stat-label">التنفيذ الشهر ده</div>
-          </div>
-          <div class="auto-stat-card">
-            <div class="auto-stat-num" style="color:var(--success)" id="stat-success">124</div>
-            <div class="auto-stat-label">ناجح</div>
-          </div>
-          <div class="auto-stat-card">
-            <div class="auto-stat-num" style="color:var(--danger)" id="stat-fail">4</div>
-            <div class="auto-stat-label">فاشل</div>
-          </div>
-        </div>
-
-        <div class="auto-section-title">آخر 10 تنفيذات</div>
-        <div class="run-log" id="statsLog" style="max-height:220px">
-          <span class="log-success">[✓]</span> <span class="log-info">2026-05-23 09:00</span> — ملخص أخبار يومي · 2.3s<br>
-          <span class="log-success">[✓]</span> <span class="log-info">2026-05-23 08:30</span> — ترجمة تلقائية · 1.1s<br>
-          <span class="log-success">[✓]</span> <span class="log-info">2026-05-22 09:00</span> — ملخص أخبار يومي · 2.7s<br>
-          <span class="log-error">[✗]</span> <span class="log-info">2026-05-22 08:00</span> — رد بريد تلقائي · خطأ في الاتصال<br>
-          <span class="log-success">[✓]</span> <span class="log-info">2026-05-21 09:00</span> — ملخص أخبار يومي · 2.1s<br>
-          <span class="log-success">[✓]</span> <span class="log-info">2026-05-21 07:00</span> — تقرير أسبوعي · 4.8s<br>
-          <span class="log-error">[✗]</span> <span class="log-info">2026-05-20 09:00</span> — مراقبة موقع · timeout<br>
-          <span class="log-success">[✓]</span> <span class="log-info">2026-05-20 08:30</span> — ترجمة تلقائية · 0.9s<br>
-          <span class="log-error">[✗]</span> <span class="log-info">2026-05-19 09:00</span> — رد بريد تلقائي · 401 Unauthorized<br>
-          <span class="log-success">[✓]</span> <span class="log-info">2026-05-19 08:00</span> — ملخص أخبار يومي · 3.2s<br>
-        </div>
-      </div>
-    </div>
-
-    <!-- Footer -->
-    <div class="auto-footer">
-      <span class="auto-status-badge" id="autoStatusBadge">● جاهز للتشغيل</span>
-      <button class="auto-save-btn" onclick="saveWorkflow()">💾 حفظ</button>
-      <button class="auto-run-btn" onclick="runWorkflow()">
-        <svg width="14" height="14" fill="currentColor" viewBox="0 0 24 24"><polygon points="5 3 19 12 5 21 5 3"/></svg>
-        تشغيل الآن
-      </button>
-    </div>
-  </div>
-</div>
-
-<script>
-// ════════════════════════════════════════════════
-//  AUTOMATION SYSTEM — JavaScript
-// ════════════════════════════════════════════════
-
-// ── State ──
-const autoState = {
-  tab: 'builder',
-  scheduleType: 'once',
-  savedWorkflows: [
-    { id:1, name:'ملخص أخبار يومي',    status:'active', runs:45, lastRun:'اليوم 09:00', nodes:3 },
-    { id:2, name:'ترجمة تلقائية',      status:'active', runs:67, lastRun:'منذ ساعة',    nodes:2 },
-    { id:3, name:'تقرير أسبوعي',       status:'paused', runs:12, lastRun:'أمس',          nodes:5 },
-    { id:4, name:'مراقبة أسعار',       status:'draft',  runs:0,  lastRun:'لم يُشغّل',  nodes:4 },
-  ],
-  whUid: 'mod-' + Math.random().toString(36).slice(2,10) + '-wh',
-};
-
-// ── Open / Close ──
-function openAutomation(tab) {
-  document.getElementById('autoModal').classList.add('open');
-  // Generate webhook UID
-  document.getElementById('wh-uid').textContent = autoState.whUid;
-  // Set datetime default
-  const now = new Date();
-  now.setMinutes(now.getMinutes() + 30);
-  const schedEl = document.getElementById('schedDate');
-  if (schedEl) schedEl.value = now.toISOString().slice(0,16);
-  // Switch tab if requested
-  if (tab) {
-    const tabMap = { schedule:'schedule', webhook:'webhook', ai:'ai' };
-    if (tabMap[tab]) {
-      const tabBtn = document.querySelector(`.auto-tab[onclick*="${tabMap[tab]}"]`);
-      if (tabBtn) switchAutoTab(tabMap[tab], tabBtn);
-    }
-  }
-  renderSavedWf();
-}
-function closeAutomation() {
-  document.getElementById('autoModal').classList.remove('open');
-}
-
-// ── Tab switching ──
-function switchAutoTab(tabId, btn) {
-  document.querySelectorAll('.auto-tab').forEach(t => t.classList.remove('active'));
-  if (btn) btn.classList.add('active');
-  ['builder','saved','schedule','webhook','ai','stats'].forEach(t => {
-    const el = document.getElementById('auto-tab-' + t);
-    if (el) el.style.display = t === tabId ? 'block' : 'none';
-  });
-  autoState.tab = tabId;
-  if (tabId === 'saved') renderSavedWf();
-}
-
-// ── Workflow Builder ──
-let wfNodes = [];
-function addWfNode(type, icon, label) {
-  const id = Date.now();
-  wfNodes.push({ id, type, icon, label });
-  renderWfCanvas();
-  showToast(`✅ تم إضافة: ${label}`);
-}
-function removeWfNode(btn) {
-  const node = btn.closest('.wf-node');
-  const id = parseInt(node.dataset.id);
-  wfNodes = wfNodes.filter(n => n.id !== id);
-  renderWfCanvas();
-}
-function renderWfCanvas() {
-  const container = document.getElementById('wfNodes');
-  let html = `
-    <div class="wf-node trigger" data-type="trigger">
-      <span class="wf-node-icon">⚡</span><span>مشغّل</span>
-      <button class="wf-node-del" onclick="removeWfNode(this)">✕</button>
-    </div>`;
-  wfNodes.forEach(n => {
-    html += `
-    <span class="wf-arrow">→</span>
-    <div class="wf-node ${n.type}" data-id="${n.id}">
-      <span class="wf-node-icon">${n.icon}</span><span>${n.label}</span>
-      <button class="wf-node-del" onclick="removeWfNode(this)">✕</button>
-    </div>`;
-  });
-  html += `
-    <span class="wf-arrow">→</span>
-    <button class="wf-add-btn" onclick="showNodePicker()">
-      <svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.5" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
-      إضافة خطوة
-    </button>`;
-  container.innerHTML = html;
-}
-function showNodePicker() {
-  showToast('💡 اختر خطوة من اللوحة أدناه');
-  document.querySelector('.node-palette').scrollIntoView({ behavior:'smooth', block:'nearest' });
-}
-function updateTriggerConfig() {
-  const type = document.getElementById('wfTriggerType').value;
-  const extras = {
-    manual:   'لا توجد بارامترات إضافية',
-    schedule: 'مثال: كل يوم الساعة 08:00',
-    webhook:  'Endpoint: /webhook/in',
-    message:  'مثال: عند رسالة تحتوي على "ملخص"',
-    keyword:  'أدخل الكلمة المفتاحية',
-    file:     'نوع الملف: PDF, DOCX, CSV...',
-  };
-  document.getElementById('wfTriggerParam').placeholder = extras[type] || '';
-}
-
-// ── Run Workflow ──
-async function runWorkflow() {
-  const log = document.getElementById('wfRunLog');
-  const name = document.getElementById('wfName').value || 'Workflow';
-  const badge = document.getElementById('autoStatusBadge');
-  badge.textContent = '⟳ جاري التنفيذ...';
-  badge.style.color = 'var(--gold)';
-  const ts = () => new Date().toLocaleTimeString('ar-SA');
-
-  log.innerHTML += `<span class="log-info">[${ts()}]</span> بدء تنفيذ «${name}»...<br>`;
-  log.scrollTop = log.scrollHeight;
-
-  // Simulate steps
-  await delay(600);
-  log.innerHTML += `<span class="log-success">[✓]</span> <span class="log-info">[${ts()}]</span> تحقق من المشغّل...<br>`;
-  log.scrollTop = log.scrollHeight;
-
-  for (let i = 0; i < wfNodes.length; i++) {
-    await delay(500 + Math.random()*400);
-    log.innerHTML += `<span class="log-success">[✓]</span> <span class="log-info">[${ts()}]</span> تنفيذ: ${wfNodes[i].icon} ${wfNodes[i].label}<br>`;
-    log.scrollTop = log.scrollHeight;
-  }
-
-  // AI step simulation
-  if (!getApiKey()) {
-    log.innerHTML += `<span class="log-error">[!]</span> <span class="log-info">[${ts()}]</span> جاري تشغيل خطوات الذكاء الاصطناعي<br>`;
-  } else {
-    await delay(700);
-    log.innerHTML += `<span class="log-success">[✓]</span> <span class="log-info">[${ts()}]</span> تم الاتصال بمُدرِك AI بنجاح<br>`;
-  }
-
-  await delay(300);
-  log.innerHTML += `<span class="log-success">[✓✓]</span> <span class="log-info">[${ts()}]</span> اكتمل التنفيذ بنجاح 🎉<br>`;
-  log.scrollTop = log.scrollHeight;
-
-  badge.textContent = '✓ اكتمل بنجاح';
-  badge.style.color = 'var(--success)';
-  setTimeout(() => { badge.textContent = '● جاهز للتشغيل'; badge.style.color = ''; }, 4000);
-
-  // Update stats
-  const runsEl = document.getElementById('stat-runs');
-  const sucEl  = document.getElementById('stat-success');
-  if (runsEl) runsEl.textContent = parseInt(runsEl.textContent) + 1;
-  if (sucEl)  sucEl.textContent  = parseInt(sucEl.textContent)  + 1;
-  showToast('✅ الـ Workflow اشتغل تمام!');
-}
-
-// ── Save Workflow ──
-function saveWorkflow() {
-  const name = document.getElementById('wfName').value.trim() || 'Workflow بلا اسم';
-  const exists = autoState.savedWorkflows.find(w => w.name === name);
-  if (!exists) {
-    autoState.savedWorkflows.unshift({
-      id: Date.now(), name, status:'draft',
-      runs:0, lastRun:'لم يُشغّل', nodes: wfNodes.length + 1,
-    });
-    const statEl = document.getElementById('stat-wf');
-    if (statEl) statEl.textContent = autoState.savedWorkflows.filter(w=>w.status==='active').length;
-  }
-  showToast('💾 اتحفظ: ' + name);
-  renderSavedWf();
-}
-
-// ── Render Saved Workflows ──
-function renderSavedWf() {
-  const container = document.getElementById('savedWfList');
-  if (!container) return;
-  const statusMap = { active:'active', paused:'paused', draft:'draft' };
-  const statusLabel = { active:'نشط', paused:'موقوف', draft:'مسودة' };
-  container.innerHTML = autoState.savedWorkflows.map(w => `
-    <div class="wf-list-item">
-      <div class="wf-status-dot ${statusMap[w.status] || 'draft'}"></div>
-      <div class="wf-list-info">
-        <div class="wf-list-name">${w.name}</div>
-        <div class="wf-list-meta">⚡ ${w.nodes} خطوة · ${w.runs} تنفيذ · آخر تشغيل: ${w.lastRun} · ${statusLabel[w.status]}</div>
-      </div>
-      <div class="wf-list-actions">
-        ${w.status !== 'active'
-          ? `<button class="wf-action-btn primary" onclick="toggleWfStatus(${w.id},'active')">تفعيل</button>`
-          : `<button class="wf-action-btn" onclick="toggleWfStatus(${w.id},'paused')">إيقاف</button>`}
-        <button class="wf-action-btn" onclick="editWf(${w.id})">تعديل</button>
-        <button class="wf-action-btn danger" onclick="deleteWf(${w.id})">حذف</button>
-      </div>
-    </div>`).join('');
-}
-function toggleWfStatus(id, newStatus) {
-  const wf = autoState.savedWorkflows.find(w => w.id === id);
-  if (wf) { wf.status = newStatus; renderSavedWf(); showToast(newStatus==='active'?'▶️ اتفعّل':'⏸️ تم الإيقاف'); }
-}
-function editWf(id) {
-  const wf = autoState.savedWorkflows.find(w => w.id === id);
-  if (!wf) return;
-  document.getElementById('wfName').value = wf.name;
-  switchAutoTab('builder', document.querySelector('.auto-tab'));
-  showToast('✏️ تعديل: ' + wf.name);
-}
-function deleteWf(id) {
-  autoState.savedWorkflows = autoState.savedWorkflows.filter(w => w.id !== id);
-  renderSavedWf();
-  showToast('🗑️ اتمسح');
-}
-
-// ── Schedule ──
-function selectSchedule(el, type) {
-  document.querySelectorAll('.schedule-opt').forEach(o => o.classList.remove('selected'));
-  el.classList.add('selected');
-  autoState.scheduleType = type;
-  document.getElementById('wfRepeat').value = type === 'once' ? 'once' : type === 'cron' ? 'daily' : type;
-}
-function removeScheduleItem(btn) {
-  btn.closest('.wf-list-item').remove();
-  showToast('🗑️ الجدولة اتمسحت');
-}
-
-// ── Webhook ──
-function copyWebhookUrl() {
-  const url = `https://modrek.ai/webhook/${autoState.whUid}`;
-  navigator.clipboard.writeText(url).then(() => showToast('📋 رابط الـ Webhook اتنسخ!'));
-}
-async function testWebhook() {
-  const log = document.getElementById('whLog');
-  const payload = document.getElementById('whTestPayload').value;
-  const ts = new Date().toLocaleTimeString('ar-SA');
-  log.innerHTML += `<span class="log-info">[${ts}]</span> إرسال طلب تجريبي...<br>`;
-  log.scrollTop = log.scrollHeight;
-  await delay(800);
-  try {
-    JSON.parse(payload);
-    log.innerHTML += `<span class="log-success">[✓]</span> <span class="log-info">[${ts}]</span> تم الاستلام · 200 OK · ${payload.length} bytes<br>`;
-    showToast('✅ Webhook يعمل بشكل صحيح!');
-  } catch {
-    log.innerHTML += `<span class="log-error">[✗]</span> <span class="log-info">[${ts}]</span> خطأ في الـ JSON · تحقق من الـ Payload<br>`;
-    showToast('⚠️ الـ Payload ليس JSON صحيحاً');
-  }
-  log.scrollTop = log.scrollHeight;
-}
-
-// ── AI Workflow Generator ──
-async function generateAiWorkflow() {
-  const prompt = document.getElementById('aiAutoPrompt').value.trim();
-  const log = document.getElementById('aiAutoLog');
-  if (!prompt) { showToast('⚠️ اكتب وصف المهمة الأول'); return; }
-  if (!getApiKey()) { void 0; return; }
-
-  const ts = new Date().toLocaleTimeString('ar-SA');
-  log.innerHTML += `<span class="log-info">[${ts}]</span> تحليل الطلب: «${prompt.slice(0,50)}...»<br>`;
-  log.scrollTop = log.scrollHeight;
-
-  try {
-    const resp = await fetch('https://modrek-ai.shenoudaemadofficialpage.workers.dev/v1/messages', {
-      method:'POST',
-      headers:{'Content-Type':'application/json','x-api-key':getApiKey(),'anthropic-version':'2023-06-01','anthropic-dangerous-direct-browser-access':'true'},
-      body: JSON.stringify({
-        model:'claude-haiku-4-5-20251001', max_tokens:600,
-        messages:[{ role:'user', content:
-          `أنت مساعد لبناء workflows للأتمتة. المستخدم يريد: "${prompt}"\n\nأعطني خطوات هذا الـ workflow بصيغة JSON مختصرة:\n{"name":"...","steps":[{"icon":"...","label":"...","type":"trigger|action|condition"},...]}\nفقط JSON بدون شرح.`
-        }]
-      })
-    });
-    const data = await resp.json();
-    const raw = data.content?.map(b=>b.text||'').join('') || '{}';
-    let wfData;
-    try {
-      const cleaned = raw.replace(/```json|```/g,'').trim();
-      wfData = JSON.parse(cleaned);
-    } catch { wfData = null; }
-
-    if (wfData && wfData.steps) {
-      wfNodes = [];
-      wfData.steps.filter(s=>s.type!=='trigger').forEach(s => {
-        wfNodes.push({ id:Date.now()+Math.random(), type:s.type||'action', icon:s.icon||'⚡', label:s.label||'خطوة' });
-      });
-      if (wfData.name) document.getElementById('wfName').value = wfData.name;
-      renderWfCanvas();
-      log.innerHTML += `<span class="log-success">[✓]</span> <span class="log-info">[${new Date().toLocaleTimeString('ar-SA')}]</span> تم بناء الـ Workflow: «${wfData.name}» · ${wfNodes.length + 1} خطوات<br>`;
-      showToast('✨ الـ Workflow اتعمل!');
-      switchAutoTab('builder', document.querySelector('.auto-tab'));
-    } else {
-      log.innerHTML += `<span class="log-error">[!]</span> لم أتمكن من تحليل الرد — حاول بوصف أوضح<br>`;
-    }
-  } catch(e) {
-    log.innerHTML += `<span class="log-error">[✗]</span> خطأ: ${e.message}<br>`;
-  }
-  log.scrollTop = log.scrollHeight;
-}
-
-// ── AI Templates ──
-const aiTemplates = {
-  news:      'أريد workflow يجمع أخبار الذكاء الاصطناعي يومياً الساعة 8 ويرسل ملخصاً',
-  report:    'أريد workflow يُنشئ تقريراً أسبوعياً عن أداء العمل ويرسله بالبريد',
-  translate: 'أريد workflow يترجم أي نص أرسله تلقائياً للإنجليزية',
-  email:     'أريد workflow يرد تلقائياً على رسائل البريد الوارد باستخدام الذكاء الاصطناعي',
-  monitor:   'أريد workflow يراقب موقع ويب كل ساعة ويُنبهني إن تغير',
-  social:    'أريد workflow لجدولة منشورات وسائل التواصل الاجتماعي يومياً',
-  code:      'أريد workflow يراجع الكود البرمجي الذي أرسله ويعطيني ملاحظات',
-  summary:   'أريد workflow يُلخص ملاحظات الاجتماعات ويُرسل خلاصة للفريق',
-};
-function loadAiTemplate(key) {
-  const t = aiTemplates[key];
-  if (t) { document.getElementById('aiAutoPrompt').value = t; showToast('💡 القالب اتحمّل'); }
-}
-
-// ── Helper ──
-function delay(ms) { return new Promise(r => setTimeout(r, ms)); }
-</script>
+<script>function openAutomation(){showToast("الأتمتة مش متاحة دلوقتي")}function closeAutomation(){}</script>
 
 
 
@@ -4401,11 +3720,6 @@ function delay(ms) { return new Promise(r => setTimeout(r, ms)); }
             <div class="an-kpi-label">الذاكرة المُفعّلة</div>
             <div class="an-kpi-val" id="anKpiMem">0</div>
             <div class="an-kpi-change up">🧠 نشطة</div>
-          </div>
-          <div class="an-kpi">
-            <div class="an-kpi-label">معدل الرضا</div>
-            <div class="an-kpi-val" id="anKpiSat">98%</div>
-            <div class="an-kpi-change up">↑ 2% الأسبوع ده</div>
           </div>
         </div>
         <div class="an-charts">
@@ -4780,7 +4094,7 @@ function renderAnalytics() {
   el('anKpiMsgs', msgs);
   el('anKpiMem', mems);
   el('anKpiChatsChg', `+${Math.max(1,Math.floor(sessions*0.3))} الأسبوع ده`);
-  el('anKpiMsgsChg', `+${msgs > 0 ? Math.floor(Math.random()*30+10) : 0}% من الشهر الماضي`);
+  el('anKpiMsgsChg', '');
   renderBarChart();
 }
 
@@ -4795,7 +4109,7 @@ function renderBarChart() {
   }
   const vals = days.map(d => {
     const key = d.toLocaleDateString('ar-SA');
-    return analyticsData.daily[key]?.msgs || Math.floor(Math.random()*12);
+    return analyticsData.daily[key]?.msgs || 0;
   });
   const maxV = Math.max(...vals, 1);
   container.innerHTML = vals.map((v,i) => `
@@ -4817,7 +4131,7 @@ function renderUsageTable() {
   for (let i=6;i>=0;i--) {
     const d = new Date(); d.setDate(d.getDate()-i);
     const key = d.toLocaleDateString('ar-SA');
-    const msgs = analyticsData.daily[key]?.msgs || Math.floor(Math.random()*15);
+    const msgs = analyticsData.daily[key]?.msgs || 0;
     const sessions = analyticsData.daily[key]?.sessions || Math.max(1,Math.floor(msgs/4));
     const perf = msgs > 8 ? 'high' : msgs > 3 ? 'med' : 'low';
     const perfLabel = msgs > 8 ? 'عالي' : msgs > 3 ? 'متوسط' : 'منخفض';
@@ -4826,7 +4140,7 @@ function renderUsageTable() {
       <td style="color:var(--text)">${key}</td>
       <td>${sessions}</td>
       <td>${msgs}</td>
-      <td>claude-sonnet-4</td>
+      <td>Modrek</td>
       <td><span class="an-badge ${perf}">${perfLabel}</span></td>
       <td><div class="an-mini-chart">${bars}</div></td>
     </tr>`);
@@ -5946,7 +5260,7 @@ async function mzPw(mode){var e=document.getElementById('mzPwErr');e.textContent
           <span class="me-feat-badge">Modrek AI</span>
         </div>
         <div class="me-feat-desc">AI يستدعي أدوات حقيقية — يحسب، يبحث، يرسل بريد، ينشئ ملفات. أتمتة حقيقية لا مجرد نص</div>
-        <button class="me-feat-btn" onclick="openAutomation()">⚙️ الأتمتة</button>
+        
       </div>
 
       <div class="me-feat-card" data-color="red">

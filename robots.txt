@@ -1,4 +1,3 @@
 User-agent: *
 Allow: /
-
 Sitemap: https://modrek.pages.dev/sitemap.xml

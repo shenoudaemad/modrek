@@ -2,228 +2,37 @@
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>مُدرِك — مساعد ذكاء اصطناعي عربي مجاني</title>
-<link rel="manifest" href="/manifest.webmanifest">
-<link rel="icon" href="/favicon.ico" sizes="48x48">
-<link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32.png">
-<link rel="icon" type="image/png" sizes="192x192" href="/icons/icon-192.png">
-<link rel="apple-touch-icon" href="/apple-touch-icon.png">
-<meta name="mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-title" content="Modrek">
-<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<link rel="apple-touch-startup-image" href="/icons/splash-1290x2796.png" media="(device-width:430px) and (device-height:932px) and (-webkit-device-pixel-ratio:3) and (orientation:portrait)">
-<link rel="apple-touch-startup-image" href="/icons/splash-1179x2556.png" media="(device-width:393px) and (device-height:852px) and (-webkit-device-pixel-ratio:3) and (orientation:portrait)">
-<link rel="apple-touch-startup-image" href="/icons/splash-1170x2532.png" media="(device-width:390px) and (device-height:844px) and (-webkit-device-pixel-ratio:3) and (orientation:portrait)">
-<link rel="apple-touch-startup-image" href="/icons/splash-1125x2436.png" media="(device-width:375px) and (device-height:812px) and (-webkit-device-pixel-ratio:3) and (orientation:portrait)">
-<link rel="apple-touch-startup-image" href="/icons/splash-828x1792.png" media="(device-width:414px) and (device-height:896px) and (-webkit-device-pixel-ratio:2) and (orientation:portrait)">
-<link rel="apple-touch-startup-image" href="/icons/splash-750x1334.png" media="(device-width:375px) and (device-height:667px) and (-webkit-device-pixel-ratio:2) and (orientation:portrait)">
-
-<meta name="description" content="مدرك: مساعد ذكاء اصطناعي عربي مجاني للدردشة وكتابة الأكواد وتوليد الصور والإجابة عن أسئلتك بدون حدود.">
-<meta property="og:type" content="website">
-<meta property="og:site_name" content="Modrek | مدرك">
-<meta property="og:locale" content="ar_AR">
-<meta property="og:title" content="Modrek — ذكاء بلا حدود">
-<meta property="og:description" content="مدرك: مساعد ذكاء اصطناعي عربي مجاني للدردشة وكتابة الأكواد وتوليد الصور والإجابة عن أسئلتك بدون حدود.">
-<meta property="og:url" content="https://modrek.pages.dev/">
-<meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:description" content="مدرك: مساعد ذكاء اصطناعي عربي مجاني للدردشة وكتابة الأكواد وتوليد الصور والإجابة عن أسئلتك بدون حدود.">
-<meta name="theme-color" content="#07070c">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;900&family=Tajawal:wght@400;500;700;900&display=swap" rel="stylesheet">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>مُدرِك | مساعد ذكاء اصطناعي بيتكلم مصري، مجاني</title>
+<meta name="description" content="مُدرِك مساعد ذكي بيرد بالمصري، بيفتكرك، بيعمل صور، وبيجيب الطقس وسعر الدولار. مجاني، على الموقع وعلى تيليجرام.">
+<link rel="canonical" href="https://modrek.pages.dev/">
+<meta property="og:title" content="مُدرِك | مساعد ذكي بيتكلم مصري">
+<meta property="og:description" content="اسأل، اطلب صورة، اعرف الطقس وسعر الدولار. مجاني.">
+<meta property="og:locale" content="ar_EG">
 <style>
-:root{
-  --bg:#07070c; --ink:#f5f5fa; --muted:#a9a4bd; --line:rgba(255,255,255,.10);
-  --gold:#ffc078; --gold-deep:#ff9f45; --card:rgba(255,255,255,.035);
-}
-*{box-sizing:border-box;margin:0;padding:0}
-html{scroll-behavior:smooth}
-body{
-  background:
-    radial-gradient(900px 620px at 50% 0%, rgba(255,150,60,.14), transparent 62%),
-    radial-gradient(760px 560px at 82% 40%, rgba(122,60,190,.16), transparent 66%),
-    radial-gradient(700px 520px at 12% 78%, rgba(90,50,160,.12), transparent 66%),
-    var(--bg);
-  color:var(--ink);
-  font-family:Tajawal,system-ui,-apple-system,"Segoe UI",sans-serif;
-  line-height:1.7; -webkit-font-smoothing:antialiased;
-}
-a{color:inherit}
-.wrap{max-width:1080px;margin:0 auto;padding:0 20px}
-
-/* top bar */
-.bar{position:sticky;top:0;z-index:20;backdrop-filter:blur(14px);background:rgba(7,7,12,.72);border-bottom:1px solid var(--line)}
-.bar-in{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:12px 0}
-.brand{display:flex;align-items:center;gap:10px;font-family:Cairo,sans-serif;font-weight:900;font-size:22px;text-decoration:none}
-.brand-mark{width:34px;height:34px;border-radius:50%;background:radial-gradient(circle at 34% 28%,#ffe3b0,#ffb865 30%,#ff9330 62%,#c2581a 100%);box-shadow:0 0 18px rgba(255,140,50,.45)}
-.bar a.open{font-family:Cairo,sans-serif;font-weight:700;font-size:15px;text-decoration:none;border:1px solid var(--line);border-radius:999px;padding:9px 18px;color:var(--ink)}
-.bar a.open:hover{border-color:rgba(255,192,120,.5)}
-
-/* hero */
-.hero{position:relative;text-align:center;padding:44px 0 28px}
-.orb-wrap{position:relative;width:100%;height:250px;display:grid;place-items:center;margin-bottom:6px}
-.ring{position:absolute;border-radius:50%;border:1.5px solid rgba(255,183,120,.28)}
-.ring.r1{width:190px;height:190px;animation:pulse 5s ease-in-out infinite}
-.ring.r2{width:270px;height:270px;border-color:rgba(160,110,255,.16);animation:pulse 5s ease-in-out infinite .8s}
-.orb{width:130px;height:130px;border-radius:50%;
-  background:radial-gradient(circle at 34% 28%,#ffe3b0 0%,#ffb865 26%,#ff9330 52%,#d9641a 78%,#a03f10 100%);
-  box-shadow:0 0 60px 8px rgba(255,140,50,.35),0 0 160px 50px rgba(255,120,40,.14);
-  animation:breathe 6s ease-in-out infinite}
-@keyframes breathe{0%,100%{transform:scale(1)}50%{transform:scale(1.045)}}
-@keyframes pulse{0%,100%{transform:scale(1);opacity:.85}50%{transform:scale(1.07);opacity:.45}}
-h1{font-family:Cairo,sans-serif;font-weight:900;font-size:clamp(34px,7vw,64px);line-height:1.25;letter-spacing:-.5px}
-h1 .gold{color:var(--gold)}
-.lead{font-size:clamp(17px,2.4vw,21px);color:#d6d2e4;max-width:660px;margin:14px auto 0}
-.lead b{color:var(--ink);font-weight:700}
-.cta-row{display:flex;flex-wrap:wrap;gap:12px;justify-content:center;margin-top:26px}
-.btn{font-family:Cairo,sans-serif;font-weight:900;font-size:18px;text-decoration:none;border-radius:18px;padding:16px 34px;display:inline-flex;align-items:center;gap:10px;transition:transform .15s ease}
-.btn-primary{color:#150d06;background:linear-gradient(180deg,#ffd39a,#ff9f45);box-shadow:0 16px 40px rgba(255,150,60,.3)}
-.btn-primary:hover{transform:translateY(-1px)}
-.btn-ghost{color:var(--ink);border:1px solid var(--line);background:rgba(255,255,255,.03)}
-.fine{margin-top:16px;font-size:14px;color:var(--muted)}
-.fine span{display:inline-block;margin:0 8px}
-
-/* sections */
-section{padding:46px 0}
-.eyebrow{font-family:Cairo,sans-serif;font-weight:700;font-size:13px;letter-spacing:.14em;color:var(--gold);text-align:center}
-h2{font-family:Cairo,sans-serif;font-weight:900;font-size:clamp(26px,4.4vw,38px);text-align:center;line-height:1.35;margin-top:8px}
-.sub{text-align:center;color:var(--muted);margin-top:10px;font-size:16px}
-
-.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-top:28px}
-.card{border:1px solid var(--line);background:var(--card);border-radius:20px;padding:22px}
-.card h3{font-family:Cairo,sans-serif;font-weight:700;font-size:19px;margin-bottom:6px}
-.card p{color:var(--muted);font-size:15px;line-height:1.65}
-.ico{width:38px;height:38px;border-radius:12px;display:grid;place-items:center;margin-bottom:14px;background:rgba(255,192,120,.10);border:1px solid rgba(255,192,120,.22)}
-.ico svg{width:20px;height:20px;stroke:var(--gold);fill:none;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
-
-.models{display:grid;grid-template-columns:repeat(2,1fr);gap:14px;margin-top:28px}
-.model{display:flex;align-items:center;gap:16px;border:1px solid var(--line);background:var(--card);border-radius:18px;padding:18px 20px}
-.badge{font-family:Cairo,sans-serif;font-weight:900;font-size:12px;letter-spacing:.12em;border-radius:9px;padding:7px 10px;min-width:64px;text-align:center}
-.model-name{font-family:Cairo,sans-serif;font-weight:700;font-size:18px}
-.model-desc{color:var(--muted);font-size:14px}
-.b-max{color:#ffb865;border:1px solid rgba(255,184,101,.4);background:rgba(255,184,101,.10)}
-.b-pro{color:#8ab4f8;border:1px solid rgba(138,180,248,.4);background:rgba(138,180,248,.10)}
-.b-lite{color:#5be08a;border:1px solid rgba(91,224,138,.4);background:rgba(91,224,138,.10)}
-.b-code{color:#c08bff;border:1px solid rgba(192,139,255,.4);background:rgba(192,139,255,.10)}
-
-.why{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-top:28px}
-.why .card{background:transparent}
-.why strong{display:block;font-family:Cairo,sans-serif;font-size:18px;margin-bottom:6px}
-
-details{border:1px solid var(--line);border-radius:16px;background:var(--card);padding:16px 20px;margin-top:12px}
-details summary{cursor:pointer;font-family:Cairo,sans-serif;font-weight:700;font-size:16px;list-style:none}
-details summary::-webkit-details-marker{display:none}
-details summary::after{content:"+";float:left;color:var(--gold);font-weight:900}
-details[open] summary::after{content:"−"}
-details p{color:var(--muted);font-size:15px;margin-top:10px}
-
-.final{text-align:center;padding:54px 0 60px;border-top:1px solid var(--line)}
-footer{border-top:1px solid var(--line);padding:22px 0 34px;color:var(--muted);font-size:14px}
-.foot-in{display:flex;flex-wrap:wrap;gap:12px;justify-content:space-between;align-items:center}
-footer a{color:var(--muted);text-decoration:none;margin-inline-start:16px}
-footer a:hover{color:var(--ink)}
-.dev{font-family:Cairo,sans-serif;letter-spacing:.18em;font-size:11px;color:#6f6a82}
-
-@media (max-width:860px){
-  .grid,.why{grid-template-columns:repeat(2,1fr)}
-}
-@media (max-width:600px){
-  .grid,.why,.models{grid-template-columns:1fr}
-  .hero{padding-top:26px}
-  .orb-wrap{height:210px}
-  .orb{width:110px;height:110px}
-  .ring.r1{width:160px;height:160px}
-  .ring.r2{width:220px;height:220px}
-  .btn{width:100%;justify-content:center}
-  section{padding:34px 0}
-}
-@media (prefers-reduced-motion:reduce){
-  .orb,.ring{animation:none}
-  html{scroll-behavior:auto}
-}
+body{margin:0;font-family:Tahoma,Arial,sans-serif;background:#0f1220;color:#eef0f8;line-height:1.8}
+main{max-width:760px;margin:auto;padding:32px 20px}
+h1{font-size:2rem;margin:.2em 0}h2{margin-top:2em}
+.btn{display:inline-block;background:#6c7bff;color:#fff;padding:14px 28px;border-radius:12px;text-decoration:none;font-weight:bold}
+li{margin:.4em 0}footer{margin-top:3em;font-size:.9rem;opacity:.8}a{color:#9fb0ff}
 </style>
 </head>
-<body>
-
-<div class="bar"><div class="wrap bar-in">
-  <a class="brand" href="/"><span class="brand-mark"></span> مُدرِك</a>
-  <a class="open" href="/app.html">افتح التطبيق</a>
-</div></div>
-
-<main>
-  <div class="wrap">
-    <div class="hero">
-      <div class="orb-wrap"><div class="ring r2"></div><div class="ring r1"></div><div class="orb"></div></div>
-      <h1>مساعد ذكاء اصطناعي <span class="gold">عربي</span> بالكامل</h1>
-      <p class="lead">مُدرِك بيرد عليك بالمصري، و<b>بينفّذ مش بس بيجاوب</b>: بيرسم صور، بيكتب كود ويشغّله، بيقرا ملفاتك، وبيدور في الويب ويجيب المصادر.</p>
-      <div class="cta-row">
-        <a class="btn btn-primary" href="/app.html">ابدأ ببلاش</a>
-        <a class="btn btn-ghost" href="#features">شوف بيعمل إيه</a>
-      </div>
-      <p class="fine"><span>مجاني</span><span>·</span><span>الدخول بحساب Google</span><span>·</span><span>من غير كارت</span></p>
-    </div>
-  </div>
-
-  <section id="features"><div class="wrap">
-    <p class="eyebrow">الإمكانيات</p>
-    <h2>كل الأدوات في مكان واحد</h2>
-    <p class="sub">مش محتاج تفتح خمس مواقع عشان تخلص مهمة واحدة.</p>
-    <div class="grid">
-      <div class="card"><div class="ico"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><circle cx="9" cy="10" r="2"/><path d="M3 17l5-4 4 3 3-2 6 5"/></svg></div><h3>توليد صور</h3><p>اكتب وصفك بالعربي، واخرج بصورة جاهزة للتحميل.</p></div>
-      <div class="card"><div class="ico"><svg viewBox="0 0 24 24"><path d="M9 7l-5 5 5 5"/><path d="M15 7l5 5-5 5"/></svg></div><h3>تشغيل كود</h3><p>بايثون وجافاسكربت بيتشغلوا جوه المتصفح، وتشوف النتيجة على طول.</p></div>
-      <div class="card"><div class="ico"><svg viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path d="M9 13h6M9 17h4"/></svg></div><h3>تحليل ملفات</h3><p>ارفع PDF أو جدول CSV، واسأله عن اللي جواه.</p></div>
-      <div class="card"><div class="ico"><svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-4-4"/></svg></div><h3>بحث بمصادر</h3><p>معلومات محدثة من الويب، ومعاها الروابط اللي جاب منها المعلومة.</p></div>
-      <div class="card"><div class="ico"><svg viewBox="0 0 24 24"><path d="M12 3l2.2 5.2 5.6.5-4.2 3.8 1.2 5.5L12 15.6 7.2 18l1.2-5.5L4.2 8.7l5.6-.5z"/></svg></div><h3>ذاكرة</h3><p>احفظ اللي يهمك، ويفتكرك في كل محادثة بعدها.</p></div>
-      <div class="card"><div class="ico"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3c3 3.4 3 14.6 0 18M12 3c-3 3.4-3 14.6 0 18"/></svg></div><h3>ترجمة</h3><p>ترجمة لأكتر من 100 لغة، من غير ما تسيب المحادثة.</p></div>
-    </div>
-  </div></section>
-
-  <section><div class="wrap">
-    <p class="eyebrow">الموديلات</p>
-    <h2>أربع عقول على حساب واحد</h2>
-    <p class="sub">اختار اللي يناسب سؤالك، أو سيب Max يقرر.</p>
-    <div class="models">
-      <div class="model"><span class="badge b-max">MAX</span><div><div class="model-name">Modrek Max</div><div class="model-desc">تنفيذي، وبيشتغل على حساباتك بعد تأكيدك</div></div></div>
-      <div class="model"><span class="badge b-pro">PRO</span><div><div class="model-name">Modrek Pro</div><div class="model-desc">متوازن للاستخدام اليومي والشرح</div></div></div>
-      <div class="model"><span class="badge b-lite">LITE</span><div><div class="model-name">Modrek Lite</div><div class="model-desc">سريع ومباشر للأسئلة البسيطة</div></div></div>
-      <div class="model"><span class="badge b-code">CODE</span><div><div class="model-name">Modrek Code</div><div class="model-desc">برمجة، تشغيل، وتنزيل المشروع</div></div></div>
-    </div>
-  </div></section>
-
-  <section><div class="wrap">
-    <p class="eyebrow">ليه مُدرِك</p>
-    <h2>عربي من الأول، مش ترجمة</h2>
-    <div class="why">
-      <div class="card"><strong>بيفهمك من غير شرح</strong><p>الواجهة والردود والفهم كلهم عربي، فمش بتشرحله إنك عربي كل مرة.</p></div>
-      <div class="card"><strong>بيرد بتفصيل</strong><p>سؤال محتاج شرح؟ بيقسمه أقسام بأمثلة وخطوات وملخص، مش سطرين ويخلص.</p></div>
-      <div class="card"><strong>بيربط حساباتك</strong><p>وصّل Gmail أو GitHub، ويقدر ينفّذ بعد ما يوريك اللي هيعمله.</p></div>
-    </div>
-  </div></section>
-
-  <section><div class="wrap">
-    <p class="eyebrow">أسئلة سريعة</p>
-    <h2>قبل ما تبدأ</h2>
-    <div style="max-width:760px;margin:24px auto 0">
-      <details><summary>مُدرِك مجاني فعلاً؟</summary><p>أيوه، مجاني. فيه حصة استخدام يومية، ولو خلصت المحادثة بتقفل مؤقتاً لحد ما الحصة تتجدد.</p></details>
-      <details><summary>محتاج أدفع أو أحط كارت؟</summary><p>لأ. مفيش دفع ولا كارت، والدخول بحساب Google بس.</p></details>
-      <details><summary>محادثاتي بتروح فين؟</summary><p>بتتحفظ على السيرفر عشان تلاقيها على أي جهاز، وتقدر تحذف حسابك وكل بياناتك في أي وقت من داخل التطبيق. التفاصيل في <a href="/privacy.html" style="color:var(--gold)">سياسة الخصوصية</a>.</p></details>
-      <details><summary>ردود مُدرِك مضمونة؟</summary><p>الردود مولّدة بنموذج ذكاء اصطناعي، وممكن تكون غلط أو ناقصة. راجع المعلومات المهمة بنفسك، ومتاخدهاش بديل عن مختص.</p></details>
-    </div>
-  </div></section>
-
-  <div class="final"><div class="wrap">
-    <h2>ابدأ محادثة واحدة، وشوف الفرق</h2>
-    <p class="sub">من غير كارت، ومن غير تحميل.</p>
-    <div class="cta-row"><a class="btn btn-primary" href="/app.html">افتح مُدرِك ببلاش</a></div>
-  </div></div>
-</main>
-
-<footer><div class="wrap foot-in">
-  <div dir="ltr" style="text-align:start">© 2026 Shenouda Emad · Modrek · All Rights Reserved</div>
-  <div><a href="/terms.html">شروط الاستخدام</a><a href="/privacy.html">سياسة الخصوصية</a></div>
-</div></footer>
-
-</body>
-</html>
+<body><main>
+<h1>مُدرِك. مساعد ذكي بيتكلم مصري.</h1>
+<p>اسأله، اطلب منه صورة، خليه يفتكرك. بيرد قصير وعلى قد السؤال.</p>
+<p><a class="btn" href="/app">ابدأ دلوقتي</a></p>
+<h2>بيعمل إيه</h2>
+<ul>
+<li>بيرد بالمصري، ولو مش عارف بيدوّر على الويب بدل ما يألف.</li>
+<li>بيفتكر اللي تقوله عنك، وتمسحه وقت ما تحب.</li>
+<li>بيعمل صور وبينطق بصوت.</li>
+<li>طقس الإسكندرية، سعر الدولار بالجنيه، وملخص من ويكيبيديا العربي، كله في الشات.</li>
+<li>شغال على الموقع وعلى تيليجرام.</li>
+<li>أي حاجة بتتنفذ باسمك بيطلب تأكيدك الأول.</li>
+</ul>
+<h2>مجاني، بس بحدود</h2>
+<p>مُدرِك مجاني ومفيهوش دفع. بيشتغل على خدمات ذكاء اصطناعي مجانية، فممكن يبطأ أو يوقف توليد الصور لما حد الاستخدام اليومي عندهم يخلص، وبيرجع تاني بعدها.</p>
+<h2>بياناتك</h2>
+<p>تقدر تمسح حسابك وكل بياناتك من جوه الموقع.</p>
+<footer><a href="/privacy">الخصوصية</a> · <a href="/terms">الشروط</a></footer>
+</main></body></html>
