@@ -11,6 +11,7 @@ import { sharedCooldowns, markCool, isCool, describe as describeProviders } from
 import { toolCatalog, execTool, handleActionDecision, runPendingAction, listActionLog, agentLoop } from './agent.js';
 import { verifyBot, issueLinkCode, claimLinkCode, userIdForChat, unlinkChat } from './bot.js';
 import { handleAdmin, ensureAdminSchema, bumpUsage, isAdminEmail, getFlags } from './admin.js';
+import { handleActionDecision, runPendingAction } from './agent.js';
 import { fireDue, takeDueForUser, takeDueForBot, markBotDelivered, listReminders, deleteReminder, cairoLocalNow } from './reminders.js';
 // modrek-ai: Modrek AI server. Chat and image generation, no API keys needed.
 
@@ -1662,6 +1663,14 @@ export default {
     // Ops: clear every provider cooldown after a burst, so the pool is not benched on stale health data.
     // Ops: run text through the real streaming path (liveSSE) and return what a user would see.
     // Ops: run the real agent loop for a real user with real tools (read-only tests). Guarded by the ops key.
+    if (reqUrl.pathname === '/v1/ops/action' && request.method === 'POST') {
+      if (!env.OPS_KEY || request.headers.get('x-ops-key') !== env.OPS_KEY) return new Response('forbidden', { status: 403 });
+      const b = await request.json().catch(() => ({}));
+      const row = await env.DB.prepare('SELECT id FROM users WHERE lower(email) = lower(?)').bind(String(b.email || '')).first();
+      if (!row) return Response.json({ error: 'user not found' });
+      const out = await runPendingAction(env, row.id, String(b.id || ''), b.confirm !== false, 'ops-test');
+      return Response.json(out);
+    }
     if (reqUrl.pathname === '/v1/ops/agentlive' && request.method === 'POST') {
       if (!env.OPS_KEY || request.headers.get('x-ops-key') !== env.OPS_KEY) return new Response('forbidden', { status: 403 });
       const b = await request.json().catch(() => ({}));
