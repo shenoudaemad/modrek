@@ -3166,6 +3166,7 @@ async function modrekDeleteAccount() {
         <div style="height:1px;background:var(--border2);margin:8px 0"></div>
         <div style="font-size:10px;color:var(--muted);letter-spacing:1.5px;text-transform:uppercase;padding:4px 8px 10px;font-weight:700">الوضع</div>
         <button class="feat-popup-btn" onclick="setFeatMode('chat');closeFeatMenu()">💬 محادثة</button>
+        <button class="feat-popup-btn" onclick="setFeatMode('deep');closeFeatMenu()">🔬 بحث معمق</button>
         <button class="feat-popup-btn" onclick="setFeatMode('image');closeFeatMenu()">🖼️ توليد صور</button>
         <button class="feat-popup-btn" onclick="setFeatMode('code');closeFeatMenu()">💻 مساعد كود</button>
         <button class="feat-popup-btn" onclick="setFeatMode('audio');closeFeatMenu()">🎵 صوت ونطق</button>
@@ -5142,7 +5143,7 @@ window.mzSetModel=function(name){
   }
   function load(){try{return norm(JSON.parse(localStorage.getItem(K)||'null'))}catch(e){return {files:DEF.files.slice()}}}
   function save(p){try{localStorage.setItem(K,JSON.stringify(p))}catch(e){}}
-  var P=load(), cur=0, box=null, ed=null, list=null, pv=null;
+  var P=load(), cur=0, box=null, ed=null, list=null, pv=null, cs=null;
   function el(t,c,x){var e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e}
   function build(){
     if(box) return box;
@@ -5156,8 +5157,20 @@ window.mzSetModel=function(name){
     var a=el('button',null,'+ ملف'); a.onclick=function(){var n=prompt('اسم الملف','file'+(P.files.length+1)+'.html');if(!n)return;P.files.push({n:n,t:''});cur=P.files.length-1;save(P);draw()};
     var p=el('button',null,'معاينة'); p.onclick=preview;
     var z=el('button',null,'تنزيل ZIP'); z.onclick=zipAll;
-    foot.appendChild(a);foot.appendChild(p);foot.appendChild(z); box.appendChild(foot);
+    var c=el('button',null,'الكونسول'); c.onclick=function(){if(cs.hidden){cs.hidden=false}else{cs.hidden=true;cs.innerHTML=''}};
+    foot.appendChild(a);foot.appendChild(p);foot.appendChild(c);foot.appendChild(z); box.appendChild(foot);
     pv=el('iframe','mz-proj-p'); pv.setAttribute('sandbox','allow-scripts allow-forms'); pv.hidden=true; box.appendChild(pv);
+    cs=el('div','mz-proj-c'); cs.hidden=true; box.appendChild(cs);
+    window.addEventListener('message',function(ev){
+      try{
+        if(!pv||ev.source!==pv.contentWindow) return;
+        var d=ev.data||{}; if(d.mz!=='log') return;
+        if(cs.hidden){cs.hidden=false}
+        var line=el('div','mz-proj-cl '+(d.level||'log'),'› '+String(d.text||'').slice(0,400));
+        cs.appendChild(line); while(cs.children.length>80) cs.removeChild(cs.firstChild);
+        cs.scrollTop=cs.scrollHeight;
+      }catch(e){}
+    });
     document.body.appendChild(box); return box;
   }
   function draw(){
@@ -5178,7 +5191,13 @@ window.mzSetModel=function(name){
     if(!html){alert('محتاج ملف .html عشان تعاين');return}
     var css=P.files.filter(function(f){return /\.css$/i.test(f.n)}).map(function(f){return '<style>'+f.t+'</style>'}).join('');
     var js=P.files.filter(function(f){return /\.js$/i.test(f.n)}).map(function(f){return '<script>'+f.t+'<\/script>'}).join('');
-    pv.hidden=false; pv.srcdoc=html.t.replace(/<\/head>/i, css+'</head>')+js;
+    var shim='<script>(function(){function P(l,a){try{var t=Array.prototype.map.call(a,function(x){try{return typeof x==="string"?x:JSON.stringify(x)}catch(e){return String(x)}}).join(" ");parent.postMessage({mz:"log",level:l,text:t},"*")}catch(e){}}'
+      +'["log","warn","error","info"].forEach(function(k){var o=console[k];console[k]=function(){P(k,arguments);try{o.apply(console,arguments)}catch(e){}}});'
+      +'window.onerror=function(m,src,ln){P("error",[m+" (سطر "+(ln||"?")+")"]);};'
+      +'window.addEventListener("unhandledrejection",function(e){P("error",["Promise: "+((e.reason&&e.reason.message)||e.reason)])});'
+      +'})();<\/script>';
+    pv.hidden=false; cs.hidden=true; cs.innerHTML='';
+    pv.srcdoc=html.t.replace(/<\/head>/i, css+shim+'</head>').replace(/<head[^>]*>/i,function(m){return m}) + (html.t.indexOf('</head>')>-1?'':shim) + js;
   }
   var CT=(function(){var t=[],c,i,k;for(i=0;i<256;i++){c=i;for(k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;t[i]=c>>>0}return t})();
   function crc(d){var c=0xFFFFFFFF;for(var i=0;i<d.length;i++)c=CT[(c^d[i])&255]^(c>>>8);return(c^0xFFFFFFFF)>>>0}
@@ -5206,6 +5225,8 @@ window.mzSetModel=function(name){
    +'.mz-proj-e{flex:1;background:#111114;color:#eee;border:1px solid #2a2a30;border-radius:10px;padding:10px;font:13px/1.6 ui-monospace,monospace;direction:ltr;text-align:left;resize:none}'
    +'.mz-proj-fo{display:flex;gap:8px}.mz-proj-fo button{flex:1;padding:10px;border-radius:10px;border:1px solid #3a3a44;background:#191920;color:#f0d9a0;font-family:inherit;font-size:13px;cursor:pointer}'
    +'.mz-proj-p{height:38%;border:1px solid #2a2a30;border-radius:10px;background:#fff;width:100%}'
+   +'.mz-proj-c{height:120px;overflow:auto;background:#0b0b0e;border:1px solid #2a2a30;border-radius:10px;padding:8px;font:12px/1.6 ui-monospace,monospace;direction:ltr;text-align:left}'
+   +'.mz-proj-cl{white-space:pre-wrap;word-break:break-word;color:#c9c9cf}.mz-proj-cl.error{color:#ff8f88}.mz-proj-cl.warn{color:#f0d9a0}'
    +'.mz-proj-n{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;direction:ltr;text-align:left}'
    +'@media (max-width:640px){.mz-proj{padding:10px;gap:8px}.mz-proj-b{flex-direction:column;gap:8px}'
    +'.mz-proj-f{width:auto;max-height:112px;flex:0 0 auto;display:flex;flex-direction:row;flex-wrap:nowrap;gap:6px;overflow-x:auto;overflow-y:hidden;padding:6px}'
@@ -6129,7 +6150,8 @@ var PROFILES={
 };
 function prof(){return PROFILES[model]||PROFILES[MODELS[0][0]]}
 var REAL='\n[الجدية والواقعية] نبرتك جادة ومهنية ومحترمة، بدون مبالغة عاطفية أو حماس مصطنع أو دعابات غير مطلوبة. تجنّب العبارات الجاهزة والمجاملات مثل "بالتأكيد!" و"سؤال رائع" و"بكل سرور" و"كذكاء اصطناعي". لا تخترع معلومات أو أرقاماً أو مصادر أو أسماء؛ لو لم تكن متأكداً فقل ذلك صراحة وحدّد ما تعرفه وما لا تعرفه. فرّق بين الحقائق المؤكدة والتقديرات والآراء. استخدم أمثلة واقعية قابلة للتطبيق (أسعار، أوضاع، حالات فعلية) وراعِ السياق العربي والمصري. لا تستخدم الإيموجي إلا نادراً جداً وعند الضرورة، ولا تعِد بما لا تستطيع تنفيذه.';
-var mode='chat',MODE={explore:'\n[وضع الاستكشاف] استخدم أداة البحث في الويب للحصول على معلومات محدّثة، ولخّص النتائج بدقة.',image:'\n[وضع الرسم] لا تستطيع توليد صور نقطية. عند طلب صورة أو شعار أو أيقونة أو رسم أو مخطط، ارسمه بكود SVG كامل وصالح داخل ```svg مع viewBox ومن دون سكربتات، بتصميم جميل وألوان متناسقة، ثم اشرح باختصار.',code:'\n[وضع مساعد الكود] أنت مهندس برمجيات خبير: اكتب كوداً كاملاً قابلاً للتشغيل، اشرح بإيجاز، نبّه على الأخطاء المحتملة، واقترح تحسينات.',docs:'\n[وضع تحليل المستندات] حلّل المرفقات بعمق: لخّص، واستخرج النقاط والأرقام الرئيسية، وأجب بالاستناد إلى المحتوى.',translate:'\n[وضع الترجمة] ترجم أي نص يرسله المستخدم بدقة (للإنجليزية لو كان عربياً وللعربية لو كان غير ذلك) مع الحفاظ على النبرة، ولا تشرح إلا عند الطلب.',data:'\n[وضع تحليل البيانات] حلّل البيانات المرفقة أو المكتوبة: إحصاءات وأنماط وشذوذ، وارسم الرسوم البيانية بكود SVG داخل ```svg.',write:'\n[وضع الكتابة الإبداعية] اكتب بأسلوب أدبي غني ومبتكر، مع الاهتمام بالإيقاع والصور البيانية.'};
+var mode='chat',MODE={deep:'\n[وضع البحث المعمق] إنت باحث: رتّب الإجابة كتقرير قصير بعناوين صغيرة، كل جملة فيها معلومة من نتائج البحث ومعاها رقم المصدر [n]، واذكر تواريخ الأرقام. في الآخر سطرين خلاصة. متألفش أي معلومة مش في النتائج.',
+explore:'\n[وضع الاستكشاف] استخدم أداة البحث في الويب للحصول على معلومات محدّثة، ولخّص النتائج بدقة.',image:'\n[وضع الرسم] لا تستطيع توليد صور نقطية. عند طلب صورة أو شعار أو أيقونة أو رسم أو مخطط، ارسمه بكود SVG كامل وصالح داخل ```svg مع viewBox ومن دون سكربتات، بتصميم جميل وألوان متناسقة، ثم اشرح باختصار.',code:'\n[وضع مساعد الكود] أنت مهندس برمجيات خبير: اكتب كوداً كاملاً قابلاً للتشغيل، اشرح بإيجاز، نبّه على الأخطاء المحتملة، واقترح تحسينات.',docs:'\n[وضع تحليل المستندات] حلّل المرفقات بعمق: لخّص، واستخرج النقاط والأرقام الرئيسية، وأجب بالاستناد إلى المحتوى.',translate:'\n[وضع الترجمة] ترجم أي نص يرسله المستخدم بدقة (للإنجليزية لو كان عربياً وللعربية لو كان غير ذلك) مع الحفاظ على النبرة، ولا تشرح إلا عند الطلب.',data:'\n[وضع تحليل البيانات] حلّل البيانات المرفقة أو المكتوبة: إحصاءات وأنماط وشذوذ، وارسم الرسوم البيانية بكود SVG داخل ```svg.',write:'\n[وضع الكتابة الإبداعية] اكتب بأسلوب أدبي غني ومبتكر، مع الاهتمام بالإيقاع والصور البيانية.'};
 var model=localStorage.getItem(MK)||MODELS[0][0],WEL=$('#welcomeScreen')?$('#welcomeScreen').outerHTML:'';
 function CK(){return K+'_'+model}
 function loadChats(){chats=[];try{chats=JSON.parse(localStorage.getItem(CK())||'[]')}catch(e){}}
@@ -6250,6 +6272,7 @@ async function request(onWait){var sig=currentAbortController.signal,useT=!!(pro
 for(;;){var body={model:prof().api||model,max_tokens:window.__mvoice?300:prof().tok,stream:true,system:sysBlocks(),messages:ctxMsgs().concat(window.__mzCont?[{role:'user',content:'كمّل إجابتك من آخر كلمة توقفت عندها بالضبط، بدون تكرار وبدون مقدمة.'}]:[])};
 if(model==='claude-opus-5-5'&&mode==='chat'){body.agent=true;body.detail=true}
 if(mode==='explore')body.tools=[{type:'web_search_20250305',name:'web_search',max_uses:5}];
+if(mode==='deep')body.deep=true;
 var mc=null;try{mc=window.__mzMcp&&window.__mzMcp.build()}catch(e){}if(mc){body.mcp_servers=mc.servers;body.tools=(body.tools||[]).concat(mc.tools)}
 if(useT)body.thinking={type:'enabled',budget_tokens:prof().think};
 var r;
@@ -6379,7 +6402,7 @@ window.newChat=function(){if(isTyping)return;cur=null;conversationHistory=[];cha
 window.addHistory=function(){};
 chat.addEventListener('click',function(e){var b=e.target.closest('.gpt-edit');if(!b||isTyping)return;var i=+b.dataset.i,t=tx(cur.msgs[i]);cur.msgs.length=i;load(cur);field.value=t;autoResize(field);field.focus()});
 /* ── Real modes / feedback ── */
-var NAMES={chat:'محادثة',explore:'استكشاف بالويب',image:'توليد صور',code:'مساعد الكود',docs:'تحليل المستندات',translate:'ترجمة',data:'تحليل البيانات',write:'كتابة إبداعية'};
+var NAMES={chat:'محادثة',deep:'بحث معمق',explore:'استكشاف بالويب',image:'توليد صور',code:'مساعد الكود',docs:'تحليل المستندات',translate:'ترجمة',data:'تحليل البيانات',write:'كتابة إبداعية'};
 var pill=document.createElement('div');pill.className='gpt-mode';pill.style.display='none';box.insertAdjacentElement('beforebegin',pill);
 function chips(items,get,setf){var d=document.createElement('div');d.className='gpt-g';items.forEach(function(it){var b=document.createElement('button');b.className='gpt-r'+(String(get())===String(it[0])?' on':'');b.textContent=it[1];b.onclick=function(){setf(it[0]);[].forEach.call(d.children,function(x){x.classList.toggle('on',x===b)})};d.appendChild(b)});pill.appendChild(d)}
 function imgOpts(){chips([['1:1','1:1'],['4:3','4:3'],['3:4','3:4'],['16:9','16:9'],['9:16','9:16']],function(){return ratio},function(v){ratio=v});chips([[1,'×1'],[2,'×2'],[4,'×4']],function(){return cnt},function(v){cnt=+v});chips([['','بدون أسلوب'],['واقعي','واقعي'],['أنمي','أنمي'],['ثلاثي الأبعاد','3D'],['زيتي','زيتي'],['سينمائي','سينمائي'],['رسم رقمي','رسم رقمي'],['ألوان مائية','مائي'],['لوجو','لوجو']],function(){return sty},function(v){sty=v});chips([['fast','سريع'],['pro','احترافي'],['ultra','فائق الجودة']],function(){return mdl},function(v){mdl=v})}
