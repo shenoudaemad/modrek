@@ -3796,12 +3796,14 @@ html[data-max] .input-area{padding-bottom:max(10px,env(safe-area-inset-bottom))}
 @keyframes mzSpark{0%{transform:translateY(40px) scale(.6);opacity:0}20%{opacity:.9}100%{transform:translateY(-180px) scale(1.1);opacity:0}}
 @keyframes mzRingOut{0%{transform:scale(.7);opacity:.6}100%{transform:scale(1.9);opacity:0}}
 html[data-max] #welcomeScreen{position:relative;isolation:isolate}
-html[data-max] #welcomeScreen::before{content:"";order:-2;display:block;flex:0 0 auto;width:104px;height:104px;margin:0 auto 18px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#fff7d6 0%,#f1d98f 22%,#b79cff 58%,#5b3fd1 100%);box-shadow:0 0 40px 8px rgba(183,156,255,.45),0 0 90px 24px rgba(217,184,102,.25);animation:mzOrbPulse 3.6s ease-in-out infinite,mzRise .9s cubic-bezier(.2,.8,.2,1) both;will-change:transform}
-html[data-max] #welcomeScreen::after{content:"";position:absolute;top:0;left:50%;width:104px;height:104px;margin-left:-52px;border-radius:50%;border:2px solid rgba(241,217,143,.7);pointer-events:none;z-index:-1;animation:mzRingOut 3.6s ease-out infinite}
 html[data-max] #welcomeScreen h1::after{background:linear-gradient(90deg,#f4eccf,#b79cff,#d9b866,#f4eccf);background-size:200% 100%;-webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;color:transparent;animation:mzFlow 5s linear infinite,mzRise .9s .15s cubic-bezier(.2,.8,.2,1) both}
 html[data-max] #welcomeScreen>div:last-child{animation:mzRise .9s .35s cubic-bezier(.2,.8,.2,1) both}
+/* orb removed: keep the greeting balanced without leaving a gap where it sat */
+html[data-max] #welcomeScreen{padding-top:0;padding-bottom:0}
+html[data-max] .main:has(#welcomeScreen) .chat-area{padding-bottom:104px}
+html[data-max] #welcomeScreen h1::after{margin-top:0;margin-bottom:0}
 html[data-max] .mz-spark{position:absolute;bottom:20%;width:6px;height:6px;border-radius:50%;background:radial-gradient(circle,#fff3c7,#d9b866 60%,transparent);pointer-events:none;z-index:-1;animation:mzSpark 6s ease-in infinite}
-@media (prefers-reduced-motion:reduce){html[data-max] #welcomeScreen::before,html[data-max] #welcomeScreen::after,html[data-max] #welcomeScreen h1::after,html[data-max] #welcomeScreen>div:last-child,html[data-max] .mz-spark{animation:none!important}}
+@media (prefers-reduced-motion:reduce){html[data-max] #welcomeScreen h1::after,html[data-max] #welcomeScreen>div:last-child,html[data-max] .mz-spark{animation:none!important}}
 </style>
 <script src="/js/app-35.js"></script>
 <style id="mzAdmin">
@@ -3809,7 +3811,6 @@ html[data-max] .mz-spark{position:absolute;bottom:20%;width:6px;height:6px;borde
 #mzAdFab{position:fixed;z-index:9990;bottom:92px;left:14px;width:46px;height:46px;border-radius:50%;border:1px solid rgba(217,184,102,.5);background:linear-gradient(135deg,#2a2142,#14102a);color:#f1d98f;font-size:20px;cursor:pointer;box-shadow:0 8px 24px -6px rgba(124,92,219,.7);display:none;align-items:center;justify-content:center;transition:transform .2s cubic-bezier(.3,1.6,.5,1)}
 #mzAdFab:active{transform:scale(.88)}
 html[data-admin] #mzAdFab{display:flex}
-html[data-admin] .welcome::before{background:radial-gradient(circle at 35% 30%,#fff7d6 0%,#ffd86b 25%,#ff9b54 60%,#b3412e 100%)!important}
 #mzAdP{position:fixed;inset:0;z-index:9995;background:rgba(5,4,12,.78);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);display:none;align-items:center;justify-content:center;padding:12px}
 #mzAdP.on{display:flex}
 #mzAdP .box{width:min(980px,100%);max-height:94vh;overflow:auto;border-radius:22px;background:linear-gradient(180deg,#1b1530,#0f0b1d);border:1px solid rgba(217,184,102,.3);color:#ece7fb;padding:18px;animation:mzAdIn .4s cubic-bezier(.2,.8,.2,1);direction:rtl;font-family:inherit}
