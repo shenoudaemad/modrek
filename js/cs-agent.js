@@ -229,7 +229,7 @@
     REQS.forEach(function (r, i) {
       var ok = !!SAT[i];
       var row = document.createElement('div');
-      row.textContent = (ok ? '✓ ' : '○ ') + r;
+      row.textContent = (ok ? '✓ ' : '○ ') + (r && r.t ? r.t : String(r));
       row.style.color = ok ? '#7fbf7f' : '#d8d8da';
       reqEl.appendChild(row);
     });
@@ -237,11 +237,27 @@
 
   async function extractReqs(userPrompt) {
     try {
-      var r = await ask([{ role: 'user', content: 'استخرج قايمة المتطلبات القابلة للتحقق من الطلب ده (٦ بنود كتير، كل بند قصير ومحدد زي "إضافة مهمة" أو "زرار دارك مود"). رد بـ JSON واحد بس: {"reqs":["..."]}\n\nالطلب: ' + userPrompt }], 400);
+      var r = await ask([{ role: 'user', content: 'استخرج المتطلبات القابلة للتحقق من الطلب ده (٦ بنود كتير). لكل متطلب اكتب تعبير regex بسيط يتأكد إن الكود فيه الحاجة دي فعلاً. مثال: {"t":"إضافة مهمة","re":"push\\\\(|unshift\\\\("} و{"t":"زرار دارك مود","re":"dark|classList.toggle"}. رد بـ JSON واحد بس: {"reqs":[{"t":"...","re":"..."}]}\n\nالطلب: ' + userPrompt }], 600);
       var o = pickJson(r);
-      if (o && Array.isArray(o.reqs)) return o.reqs.filter(Boolean).slice(0, 6);
+      if (o && Array.isArray(o.reqs)) {
+        return o.reqs.map(function (x) {
+          if (typeof x === 'string') return { t: x, re: '' };
+          return { t: String((x && x.t) || ''), re: String((x && x.re) || '') };
+        }).filter(function (x) { return x.t && x.re }).slice(0, 6);
+      }
     } catch (e) {}
     return [];
+  }
+
+  // Deterministic: a requirement counts only when the code itself matches its pattern.
+  function checkReqs() {
+    var all = '';
+    try { all = files().map(function (f) { return f.n + '\n' + f.t }).join('\n') } catch (e) {}
+    SAT = {};
+    REQS.forEach(function (r, i) {
+      try { if (new RegExp(r.re, 'i').test(all)) SAT[i] = true } catch (e) {}
+    });
+    drawReqs();
   }
 
   function drawPlan(items, doneIdx) {
@@ -330,7 +346,7 @@
 
     REQS = await extractReqs(userPrompt);
     SAT = {}; drawReqs();
-    if (REQS.length) ctx += '\n\nالمتطلبات:\n' + REQS.map(function (r, i) { return i + ') ' + r }).join('\n');
+    if (REQS.length) ctx += '\n\nالمتطلبات:\n' + REQS.map(function (r, i) { return i + ') ' + r.t }).join('\n');
     var msgs = [{ role: 'user', content: SYS + '\n\n' + ctx }];
     var plan = [], doneIdx = 0, summary = '', rounds = 0, lastRun = '', bad = 0, doneTried = false, lastErr = '', errRepeat = 0, strongMode = false, strongFails = 0, verifyCount = 0, gaps = [];
 
@@ -352,23 +368,18 @@
         bad = 0;
 
         if (Array.isArray(obj.plan) && obj.plan.length) { plan = obj.plan.slice(0, 8); drawPlan(plan, doneIdx) }
-        if (Array.isArray(obj.reqs)) {
-          SAT = {};
-          obj.reqs.forEach(function (i) { if (typeof i === 'number' && i >= 0 && i < REQS.length) SAT[i] = true });
-          drawReqs();
-        }
+
         var tool = String(obj.tool || '').toLowerCase();
         var args = obj.args || {};
         var say = obj.say ? String(obj.say).slice(0, 200) : '';
 
         if (tool === 'done') {
-          var unmarked = REQS.map(function (r, i) { return SAT[i] ? null : r }).filter(Boolean);
+          checkReqs();
+          var unmarked = REQS.map(function (r, i) { return SAT[i] ? null : r.t }).filter(Boolean);
           if (verifyCount < 2 && (unmarked.length || REQS.length === 0)) {
             verifyCount++;
             statusEl.textContent = 'براجع المتطلبات…';
-            var miss = await missingParts(userPrompt);
-            miss = unmarked.concat(miss.filter(function (m) { return unmarked.indexOf(m) < 0 }));
-            if (REQS.length === 0 && !miss.length) miss = [];
+            var miss = unmarked.slice();
             if (miss.length) {
               line('🔍 مراجعة المتطلبات: ناقص — ' + miss.join(' / '), '#e0b36a');
               gaps = miss;
@@ -412,6 +423,7 @@
         }
 
         if (tool === 'write' || tool === 'edit' || tool === 'del') snap(label);
+        var mutates = (tool === 'write' || tool === 'edit' || tool === 'del');
         var out = await TOOLS[tool](args);
         if (out && out.diff) { diffBlock(out.diff); out = out.text }
         var obs = typeof out === 'string' ? out : JSON.stringify(out);
@@ -434,6 +446,7 @@
         }
         obs.split('\n').slice(0, 6).forEach(function (o) { line('  ' + o, obs.indexOf('أخطاء') === 0 ? '#e06c6c' : '#8f8f95', 'ltr') });
         if (say) line('› ' + say, '#c9c9cc', 'rtl');
+        if (mutates || tool === 'run') checkReqs();
         doneIdx = Math.min(plan.length, doneIdx + (tool === 'run' ? 0 : 1));
         drawPlan(plan, doneIdx);
 
@@ -450,7 +463,7 @@
       }
       if (!summary) summary = lastRun || 'خلصت الدورات المتاحة.';
       statusEl.textContent = 'خلص';
-      var stillMissing = REQS.map(function (r, i) { return SAT[i] ? null : r }).filter(Boolean);
+      var stillMissing = REQS.map(function (r, i) { return SAT[i] ? null : r.t }).filter(Boolean);
       stillMissing.forEach(function (m) { if (gaps.indexOf(m) < 0) gaps.push(m) });
       if (gaps && gaps.length) summary += ' | لسه ناقص: ' + gaps.join(' / ');
       line('— ' + summary, '#f0d9a0', 'rtl');
