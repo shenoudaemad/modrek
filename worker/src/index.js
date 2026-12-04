@@ -8,7 +8,7 @@ import { deepResearch, DEEP_RE } from './research.js';
 const ASKED_SRC_RE = /(مصادر|مصدر|مراجع|المراجع|روابط|لينكات|\bsources?\b|\breferences?\b)/i;
 import { PERSONA, LIGHT_PERSONA } from './persona.js';
 import { sharedCooldowns, markCool, isCool, describe as describeProviders } from './router.js';
-import { toolCatalog, execTool, handleActionDecision, runPendingAction, listActionLog, agentLoop } from './agent.js';
+import { toolCatalog, execTool, handleActionDecision, runPendingAction, listActionLog, agentLoop, blockedByScope, SCOPE_MSG, REAUTH_MSG, reauthProviders } from './agent.js';
 import { verifyBot, issueLinkCode, claimLinkCode, userIdForChat, unlinkChat } from './bot.js';
 import { handleAdmin, ensureAdminSchema, bumpUsage, isAdminEmail, getFlags } from './admin.js';
 import { fireDue, takeDueForUser, takeDueForBot, markBotDelivered, listReminders, deleteReminder, cairoLocalNow } from './reminders.js';
@@ -18,6 +18,17 @@ import { fireDue, takeDueForUser, takeDueForBot, markBotDelivered, listReminders
 const MODEL = '@cf/meta/llama-3.3-70b-instruct-fp8-fast';
 const LIGHT_MODEL = '@cf/mistralai/mistral-small-3.1-24b-instruct';
 const IMAGE_MODEL = '@cf/black-forest-labs/flux-1-schnell';
+// The user never sees a provider model id. Every id maps to a Modrek name.
+const TIER_LABEL = { 'claude-opus-5-5': 'Modrek Max', 'claude-sonnet-5-5': 'Modrek Pro', 'claude-haiku-5-5': 'Modrek Lite', 'modrek-code': 'Modrek Code' };
+function tierLabel(m) {
+  const k = String(m || '');
+  if (TIER_LABEL[k]) return TIER_LABEL[k];
+  if (/code/i.test(k)) return 'Modrek Code';
+  if (/haiku|lite|small|flash-lite|mini/i.test(k)) return 'Modrek Lite';
+  if (/opus|max|large|120b|70b/i.test(k)) return 'Modrek Max';
+  return 'Modrek Pro';
+}
+
 const LIGHT_MAX_TOKENS = 300; // requests at or below this use the light model
 const ALLOWED_ORIGINS = new Set(['https://shenoudaemad.github.io', 'https://modrek.pages.dev']);
 const MAX_BODY = 512 * 1024;
@@ -1369,7 +1380,7 @@ async function handleImage(env, prompt, ib, origin, capId) {
     const gk = 'imgtotal:' + new Date().toISOString().slice(0, 10) + ':' + String(used).split('/').pop();
     await env.NEWS.put(gk, String((parseInt(await env.NEWS.get(gk) || '0', 10) || 0) + 1), { expirationTtl: 172800 });
   } catch (e) { /* ignore */ }
-  return new Response(JSON.stringify({ image: img, mime: sniffImgMime(img), model: used.split('/').pop(), width: w, height: h, prompt: finalPrompt }), {
+  return new Response(JSON.stringify({ image: img, mime: sniffImgMime(img), model: 'Modrek Image', width: w, height: h, prompt: finalPrompt }), {
     headers: { 'Content-Type': 'application/json', ...corsHeaders(origin) },
   });
 }
@@ -1457,18 +1468,22 @@ async function handleTranscribe(request, env, origin) {
 }
 
 
-// ── Agent mode (Modrek Max with connected accounts) ──
+// ── Agent mode (executive model with connected accounts) ──
 const AGENT_RE = /(طقس|الجو |weather|ويكيبيديا|wikipedia|حوّل|حول لي|تحويل عملة|convert|إشعار|اشعار|notify|ntfy|بريد|ايميل|إيميل|جيميل|gmail|mail|رسالة|ميعاد|موعد|اجتماع|تقويم|calendar|درايف|drive|ملف|github|جيت|repo|issue|ابعت|ارسل|أرسل|اعمل لي|اعملي|دوّر في|لخص ايميل|اقرا ايميلي|اقرأ ايميلي|نضّف|رتب لي)/i;
 // Providers that appear in the product UI or in people's requests but have no tools behind them.
 const UNSUPPORTED_RE = /(نوشن|notion|سلاك|slack|دروب\s?بوكس|dropbox|سبوتيفاي|spotify|لينكد\s?إن|لينكدان|linkedin|فيسبوك|facebook|انستجرام|إنستجرام|instagram|تويتر|twitter|\bx\b\s*بوست|تليجرام|telegram)/i;
 const SUPPORTED_LABEL = 'Gmail، Calendar، Drive، GitHub';
 // Words that mean "do something on my own account", which needs a connected account.
 const ACCOUNT_RE = /(بريد|ايميل|إيميل|جيميل|gmail|mail|موعد|اجتماع|تقويم|calendar|درايف|drive|ملف|github|جيت|repo|issue|لخص ايميل|اقرا ايميلي|اقرأ ايميلي)/i;
-function agentSystem(cat) {
+function agentSystem(cat, providers) {
   const list = cat.map((t) => `- ${t.name}(${Object.keys(t.params).join(', ')}): ${t.desc}`).join('\n');
+  const gaps = blockedByScope(cat);
+  const reauth = reauthProviders(providers);
   return '\n[وضع التنفيذ] عندك أدوات على حسابات المستخدم المربوطة:\n' + list +
     '\nلاستدعاء أداة اكتب سطراً واحداً فقط بصيغة JSON بدون أي كلام آخر: {"tool":"الاسم","args":{...}}. بعد النتيجة أجب المستخدم بالعامية المصرية باختصار. لو الطلب محتاج قدرة مش في القائمة (زي إنستجرام أو سلاك)، قول في سطر واحد إن ده مش مدعوم لسه، ومتألفش إنك عملته. لو الطلب عن حساب المستخدم نفسه (بريده، تقويمه، درايفه، جيتهوب) استخدم الأداة المناسبة فوراً بدل ما تطلب منه يلزق المحتوى. ' +
-    'أدوات الإرسال والتعديل لا تُنفَّذ فوراً: تظهر للمستخدم بطاقة تأكيد، فقل له إنها تنتظر تأكيده. لا تخترع نتائج، ولا تستدعِ أداة غير مذكورة. استدعِ أداة واحدة في كل خطوة.';
+    'أدوات الإرسال والتعديل لا تُنفَّذ فوراً: تظهر للمستخدم بطاقة تأكيد، فقل له إنها تنتظر تأكيده. لا تخترع نتائج، ولا تستدعِ أداة غير مذكورة. استدعِ أداة واحدة في كل خطوة.' +
+    (reauth.length ? '\n[إعادة ربط] الحسابات دي صلاحيتها انتهت: ' + reauth.join(', ') + '. لو المستخدم طلب أي إجراء عليها رد بالنص ده حرفياً: "' + REAUTH_MSG + '"' : '') +
+    (gaps.length ? '\n[صلاحيات ناقصة] الأدوات دي موجودة بس حساب المستخدم مربوط بصلاحية قراءة فقط فمش متاحة الآن: ' + gaps.join(', ') + '. لو طلب المستخدم واحدة منها رد بالنص ده حرفياً من غير أي إضافة: "' + SCOPE_MSG + '" ومتذكرش أي قدرة تانية مش موجودة في القائمة فوق.' : '');
 }
 const REMINDER_RE = /فكرني|فكّرني|ذكرني|ذكّرني|تذكير|تذكّر|remind me|reminder/i;
 function parseToolCall(t) {
@@ -1490,7 +1505,8 @@ async function llmOnce(env, msgs, maxTokens) {
 async function runAgent(env, uid, msgs, cat, channel) {
   const work = msgs.map((m) => ({ ...m }));
   const sys = work.find((m) => m.role === 'system');
-  if (sys) sys.content += agentSystem(cat); else work.unshift({ role: 'system', content: agentSystem(cat) });
+  const _rp = await listProviders(env, uid).catch(() => []);
+  if (sys) sys.content += agentSystem(cat, _rp); else work.unshift({ role: 'system', content: agentSystem(cat, _rp) });
   const r = await agentLoop({
     llm: (w) => llmOnce(env, w, 1400),
     exec: (tool, args) => execTool(env, uid, tool, args, channel || 'site'),
@@ -1586,7 +1602,7 @@ export default {
         else if (gq) { model = gq; provider = 'groq'; }
         else if (orm) { model = orm; provider = 'openrouter'; }
         else { model = MODEL; provider = 'cloudflare'; }
-        return new Response(JSON.stringify({ model, provider }), { headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', ...corsHeaders(origin) } });
+        return new Response(JSON.stringify({ model: 'Modrek Pro', provider }), { headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', ...corsHeaders(origin) } });
       }
       if (u.pathname === '/ai-status') {
         if (rateHit('st:' + (request.headers.get('CF-Connecting-IP') || 'unknown'), 6)) return jsonError(429, 'حاول بعد دقيقة', origin, 'rate_limit_error');
@@ -1662,6 +1678,20 @@ export default {
     // Ops: clear every provider cooldown after a burst, so the pool is not benched on stale health data.
     // Ops: run text through the real streaming path (liveSSE) and return what a user would see.
     // Ops: run the real agent loop for a real user with real tools (read-only tests). Guarded by the ops key.
+    if (reqUrl.pathname === '/v1/ops/users' && request.method === 'POST') {
+      if (!env.OPS_KEY || request.headers.get('x-ops-key') !== env.OPS_KEY) return new Response('forbidden', { status: 403 });
+      const r = await env.DB.prepare('SELECT u.email, (SELECT count(*) FROM connections c WHERE c.user_id = u.id) AS conns FROM users u ORDER BY u.rowid DESC LIMIT 20').all();
+      return Response.json({ users: r.results || [] });
+    }
+    if (reqUrl.pathname === '/v1/ops/conn' && request.method === 'POST') {
+      if (!env.OPS_KEY || request.headers.get('x-ops-key') !== env.OPS_KEY) return new Response('forbidden', { status: 403 });
+      const b = await request.json().catch(() => ({}));
+      const row = await env.DB.prepare('SELECT id FROM users WHERE lower(email) = lower(?)').bind(String(b.email || '')).first();
+      if (!row) return Response.json({ error: 'user not found' });
+      const r = await env.DB.prepare('SELECT provider, account_label, scopes, access_expires_at FROM connections WHERE user_id = ?').bind(row.id).all();
+      const pa = await env.DB.prepare('SELECT id, provider, tool, summary, status, result_text, created_at FROM pending_actions WHERE user_id = ? ORDER BY rowid DESC LIMIT 5').bind(row.id).all();
+      return Response.json({ conns: r.results || [], actions: pa.results || [] });
+    }
     if (reqUrl.pathname === '/v1/ops/action' && request.method === 'POST') {
       if (!env.OPS_KEY || request.headers.get('x-ops-key') !== env.OPS_KEY) return new Response('forbidden', { status: 403 });
       const b = await request.json().catch(() => ({}));
@@ -1675,8 +1705,9 @@ export default {
       const b = await request.json().catch(() => ({}));
       const row = await env.DB.prepare('SELECT id, email FROM users WHERE lower(email) = lower(?)').bind(String(b.email || '')).first();
       if (!row) return Response.json({ error: 'user not found' });
-      const cat = toolCatalog(await listProviders(env, row.id));
-      const work = [{ role: 'system', content: 'أنت مساعد ينفذ طلبات المستخدم على حساباته المربوطة.' + agentSystem(cat) }, { role: 'user', content: String(b.q || '') }];
+      const _provs = await listProviders(env, row.id);
+      const cat = toolCatalog(_provs);
+      const work = [{ role: 'system', content: 'أنت مساعد ينفذ طلبات المستخدم على حساباته المربوطة.' + agentSystem(cat, _provs) }, { role: 'user', content: String(b.q || '') }];
       const r = await agentLoop({
         cat, msgs: work, maxSteps: Number(b.maxSteps) || 4,
         llm: (w) => llmOnce(env, w, 1200),
@@ -2001,7 +2032,7 @@ export default {
         }
         return new Response(liveSSE(st, model, false), {
           headers: {
-            'X-Modrek-Model': lastGem.model || 'cloudflare', 'X-Modrek-First-Ms': String(lastGem.ms), 'X-Modrek-Attempt': String(lastAttempt), 'X-Modrek-Lane': 'race:' + lastLane, 'X-Modrek-CFErr': lastCfErr, ...srcHeader(webSources),
+            'X-Modrek-Model': tierLabel(model), 'X-Modrek-First-Ms': String(lastGem.ms), 'X-Modrek-Attempt': String(lastAttempt), 'X-Modrek-Lane': 'race:' + lastLane, 'X-Modrek-CFErr': lastCfErr, ...srcHeader(webSources),
             'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-cache, no-transform', 'X-Accel-Buffering': 'no',
             ...corsHeaders(origin),
           },
@@ -2032,7 +2063,7 @@ export default {
     if (wantsStream) {
       return new Response(liveSSE(result, model, cleanStray), {
         headers: {
-          'X-Modrek-Model': lastGem.model || 'cloudflare', 'X-Modrek-First-Ms': String(lastGem.ms), 'X-Modrek-Attempt': String(lastAttempt), ...srcHeader(webSources),
+          'X-Modrek-Model': tierLabel(model), 'X-Modrek-First-Ms': String(lastGem.ms), 'X-Modrek-Attempt': String(lastAttempt), ...srcHeader(webSources),
           'Content-Type': 'text/event-stream; charset=utf-8',
           'Cache-Control': 'no-cache, no-transform',
           'X-Accel-Buffering': 'no',
@@ -2048,7 +2079,7 @@ export default {
 
     return new Response(
       JSON.stringify({
-        id: 'msg_modrek', type: 'message', role: 'assistant', model,
+        id: 'msg_modrek', type: 'message', role: 'assistant', model: tierLabel(model),
         content: [{ type: 'text', text }],
         stop_reason: 'end_turn', stop_sequence: null,
         usage: {
@@ -2056,7 +2087,7 @@ export default {
           output_tokens: (usage && usage.completion_tokens) || 0,
         },
       }),
-      { headers: { 'Content-Type': 'application/json', 'X-Modrek-Model': lastGem.model || 'cloudflare', ...srcHeader(webSources), ...corsHeaders(origin) } }
+      { headers: { 'Content-Type': 'application/json', 'X-Modrek-Model': tierLabel(model), ...srcHeader(webSources), ...corsHeaders(origin) } }
     );
   },
 };

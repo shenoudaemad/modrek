@@ -83,6 +83,7 @@ export async function ensureConnSchema(env) {
     )`
   ).run();
   await env.DB.prepare('CREATE INDEX IF NOT EXISTS idx_pending_user ON pending_actions(user_id, status)').run();
+  try { await env.DB.prepare('ALTER TABLE connections ADD COLUMN needs_reauth INTEGER NOT NULL DEFAULT 0').run(); } catch (e) {}
   await env.DB.prepare(
     `CREATE TABLE IF NOT EXISTS actions_log (
       id TEXT PRIMARY KEY,
@@ -196,7 +197,7 @@ export async function handleConnectCallback(request, env, provider, deps) {
       await env.DB.prepare(
         `INSERT INTO connections (id, user_id, provider, account_label, scopes, access_enc, refresh_enc, access_expires_at, updated_at)
          VALUES (?, ?, 'google', ?, ?, ?, ?, ?, datetime('now'))
-         ON CONFLICT(user_id, provider) DO UPDATE SET account_label=excluded.account_label, scopes=excluded.scopes,
+         ON CONFLICT(user_id, provider) DO UPDATE SET account_label=excluded.account_label, scopes=excluded.scopes, needs_reauth=0,
            access_enc=excluded.access_enc, refresh_enc=COALESCE(excluded.refresh_enc, connections.refresh_enc),
            access_expires_at=excluded.access_expires_at, updated_at=datetime('now')`
       )
@@ -227,7 +228,7 @@ export async function handleConnectCallback(request, env, provider, deps) {
       await env.DB.prepare(
         `INSERT INTO connections (id, user_id, provider, account_label, scopes, access_enc, refresh_enc, access_expires_at, updated_at)
          VALUES (?, ?, 'github', ?, ?, ?, NULL, NULL, datetime('now'))
-         ON CONFLICT(user_id, provider) DO UPDATE SET account_label=excluded.account_label, scopes=excluded.scopes,
+         ON CONFLICT(user_id, provider) DO UPDATE SET account_label=excluded.account_label, scopes=excluded.scopes, needs_reauth=0,
            access_enc=excluded.access_enc, updated_at=datetime('now')`
       )
         .bind(crypto.randomUUID(), uid, label, String(tj.scope || ''), await encText(env, tj.access_token))
@@ -243,7 +244,7 @@ export async function handleConnectCallback(request, env, provider, deps) {
       await env.DB.prepare(
         `INSERT INTO connections (id, user_id, provider, account_label, scopes, access_enc, refresh_enc, access_expires_at, updated_at)
          VALUES (?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))
-         ON CONFLICT(user_id, provider) DO UPDATE SET account_label=excluded.account_label, scopes=excluded.scopes,
+         ON CONFLICT(user_id, provider) DO UPDATE SET account_label=excluded.account_label, scopes=excluded.scopes, needs_reauth=0,
            access_enc=excluded.access_enc, refresh_enc=COALESCE(excluded.refresh_enc, connections.refresh_enc),
            access_expires_at=excluded.access_expires_at, updated_at=datetime('now')`
       ).bind(crypto.randomUUID(), uid, provider, String(r.label || P.name), String(r.scope || ''), await encText(env, r.access), refresh, r.expires_in ? Date.now() + Number(r.expires_in) * 1000 : null).run();
@@ -260,7 +261,7 @@ export async function handleConnectionsList(request, env, origin, deps) {
   const a = await deps.requireAuth(request, env, origin);
   if (a.error) return a.error;
   await ensureConnSchema(env);
-  const r = await env.DB.prepare('SELECT provider, account_label, scopes, created_at FROM connections WHERE user_id = ? ORDER BY created_at').bind(a.user.id).all();
+  const r = await env.DB.prepare('SELECT provider, account_label, scopes, needs_reauth, created_at FROM connections WHERE user_id = ? ORDER BY created_at').bind(a.user.id).all();
   const canGoogle = !!env.GOOGLE_OAUTH_CLIENT_ID;
   const canGithub = !!env.GITHUB_OAUTH_CLIENT_ID;
   return deps.jsonOk({ connections: r.results || [], available: Object.assign({ google: canGoogle, github: canGithub }, Object.fromEntries(Object.keys(PROVIDERS).map((k) => [k, providerEnabled(env, k)]))), names: Object.fromEntries(Object.entries(PROVIDERS).map(([k, v]) => [k, v.name])) }, origin);
@@ -290,10 +291,14 @@ export async function handleDisconnect(request, env, origin, deps) {
 // ── token access for tools ──
 export async function listProviders(env, uid) {
   await ensureConnSchema(env);
-  const r = await env.DB.prepare('SELECT provider, account_label FROM connections WHERE user_id = ?').bind(uid).all();
+  const r = await env.DB.prepare('SELECT provider, account_label, scopes, needs_reauth FROM connections WHERE user_id = ?').bind(uid).all();
   return r.results || [];
 }
 
+// A dead or insufficient token must reach the user as "reconnect", never as a raw 401.
+export async function markReauth(env, uid, provider) {
+  try { await env.DB.prepare('UPDATE connections SET needs_reauth = 1 WHERE user_id = ? AND provider = ?').bind(uid, String(provider || '')).run(); } catch (e) {}
+}
 export async function getAccessToken(env, uid, provider) {
   await ensureConnSchema(env);
   const row = await env.DB.prepare('SELECT * FROM connections WHERE user_id = ? AND provider = ?').bind(uid, provider).first();

@@ -2,7 +2,7 @@
 // and only run after the user confirms in the UI. No secret is ever returned or logged.
 import { EXTRA_TOOLS } from './providers.js';
 import { MORE_TOOLS } from './tools2.js';
-import { getAccessToken, listProviders, ensureConnSchema } from './connect.js';
+import { getAccessToken, listProviders, ensureConnSchema, markReauth } from './connect.js';
 
 const UA = { 'User-Agent': 'modrek-ai' };
 
@@ -378,9 +378,43 @@ async function gh(url, t) {
   return r.json();
 }
 
+// A tool that writes needs the write scope. If the account only granted read
+// access, the tool must not be offered or run: Google returns 403 and the user
+// would be told an action happened that never did.
+const SCOPE_NEED = {
+  gmail_archive: 'https://www.googleapis.com/auth/gmail.modify',
+  gmail_trash: 'https://www.googleapis.com/auth/gmail.modify',
+  gmail_label: 'https://www.googleapis.com/auth/gmail.modify',
+  calendar_create: 'https://www.googleapis.com/auth/calendar.events',
+  calendar_update: 'https://www.googleapis.com/auth/calendar.events',
+  calendar_delete: 'https://www.googleapis.com/auth/calendar.events',
+  drive_create_folder: 'https://www.googleapis.com/auth/drive',
+  drive_upload_text: 'https://www.googleapis.com/auth/drive',
+  drive_delete: 'https://www.googleapis.com/auth/drive',
+};
+export const REAUTH_MSG = 'ربط الحساب ده انتهت صلاحيته. افصل الحساب من الإعدادات واربطه تاني، وبعدها أنفّذ طلبك فوراً.';
+export const SCOPE_MSG = 'الحساب مربوط بصلاحية قراءة بس، فمش قادر أنفّذ الإجراء ده. افصل الحساب من الإعدادات واربطه تاني ووافق على كل الصلاحيات، وبعدها أنفذه فوراً.';
+function scopeOk(providers, name) {
+  const need = SCOPE_NEED[name];
+  if (!need) return true;
+  const t = TOOLS[name];
+  const p = (providers || []).filter((x) => x.provider === t.provider)[0];
+  if (!p) return false;
+  if (t.provider === 'github') return true;
+  return String(p.scopes || '').split(/\s+/).indexOf(need) !== -1;
+}
+
+export function reauthProviders(providers) {
+  return (providers || []).filter((p) => Number(p.needs_reauth)).map((p) => p.provider);
+}
+export function blockedByScope(cat) {
+  const have = new Set((cat || []).map((t) => t.name));
+  return Object.keys(SCOPE_NEED).filter((n) => TOOLS[n] && !have.has(n));
+}
+
 export function toolCatalog(providers) {
-  const have = new Set([...providers.map((p) => p.provider), 'public']);
-  return Object.entries(TOOLS).filter(([, t]) => have.has(t.provider)).map(([name, t]) => ({
+  const have = new Set([...providers.filter((p) => !Number(p.needs_reauth)).map((p) => p.provider), 'public']);
+  return Object.entries(TOOLS).filter(([name, t]) => have.has(t.provider) && scopeOk(providers, name)).map(([name, t]) => ({
     name, provider: t.provider, effect: t.effect, desc: t.desc, params: t.params,
   }));
 }
@@ -410,6 +444,13 @@ export async function execTool(env, uid, name, args, channel) {
   const t = TOOLS[name];
   if (!t) return { error: 'unknown tool' };
   await ensureConnSchema(env);
+  if (SCOPE_NEED[name]) {
+    const prow = await env.DB.prepare('SELECT scopes FROM connections WHERE user_id = ? AND provider = ?').bind(uid, t.provider).first();
+    if (prow && t.provider !== 'github' && String(prow.scopes || '').split(/\s+/).indexOf(SCOPE_NEED[name]) === -1) {
+      await logAction(env, uid, t.provider, name, !!t.effect, argsSummary(t, args), 'missing_scope', SCOPE_NEED[name], channel);
+      return { error: SCOPE_MSG, needs_scope: SCOPE_NEED[name] };
+    }
+  }
   const tok = t.provider === 'public' ? 'public' : await getAccessToken(env, uid, t.provider);
   if (!tok) {
     await logAction(env, uid, t.provider, name, t.effect, argsSummary(t, args), 'no_account', '', channel);
@@ -422,6 +463,11 @@ export async function execTool(env, uid, name, args, channel) {
       return { result: out };
     } catch (e) {
       const msg = String((e && e.message) || e);
+      if (/\b(401|403|invalid_grant|invalid_token|Bad credentials)\b/i.test(msg)) {
+        await markReauth(env, uid, t.provider);
+        await logAction(env, uid, t.provider, name, false, argsSummary(t, args), 'needs_reauth', msg, channel);
+        return { error: REAUTH_MSG, needs_reauth: t.provider };
+      }
       await logAction(env, uid, t.provider, name, false, argsSummary(t, args), 'error', msg, channel);
       return { error: msg };
     }
@@ -470,9 +516,11 @@ export async function runPendingAction(env, uid, id, confirm, channel) {
     return { status: 'done', result: res };
   } catch (e) {
     const msg = String((e && e.message) || e);
+    const auth = /\b(401|403|invalid_grant|invalid_token|Bad credentials)\b/i.test(msg);
+    if (auth) await markReauth(env, uid, row.provider);
     await env.DB.prepare("UPDATE pending_actions SET status='failed', result_text=? WHERE id = ?").bind(msg.slice(0, 200), id).run();
-    await logAction(env, uid, row.provider, row.tool, true, row.summary, 'failed', msg, channel);
-    return { status: 'failed', error_text: msg };
+    await logAction(env, uid, row.provider, row.tool, true, row.summary, auth ? 'needs_reauth' : 'failed', msg, channel);
+    return { status: 'failed', error_text: auth ? REAUTH_MSG : msg, needs_reauth: auth ? row.provider : undefined };
   }
 }
 

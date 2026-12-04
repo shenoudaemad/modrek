@@ -3078,9 +3078,10 @@ async function modrekDeleteAccount() {
   <main class="main">
     <!-- Top Bar -->
     <div class="topbar">
-      <div class="model-select" id="mzModelChip" title="الموديل اللي بيرد دلوقتي" style="cursor:default;pointer-events:none;opacity:.85">
+      <div class="model-select" id="mzModelChip" role="button" tabindex="0" aria-haspopup="menu" title="اختار الموديل" style="cursor:pointer">
         <div class="model-dot"></div>
         <span id="mzModelName" dir="ltr" style="font-size:12px;font-weight:500;color:var(--muted);letter-spacing:.2px">…</span>
+        <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" style="opacity:.55"><path d="M6 9l6 6 6-6"/></svg>
       </div>
       <button class="topbar-toggle" onclick="toggleSidebar()" title="القائمة">
         <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M3 12h18M3 6h18M3 18h18"/></svg>
@@ -4984,14 +4985,17 @@ var NAMES={google:'Google',github:'GitHub'};
 function fill(o){var box=o.querySelector('#mzConn');if(!box)return;box.textContent='جاري التحميل…';
 call('/connections').then(function(j){box.innerHTML='';Object.keys(Object.assign({google:1,github:1},j.available||{})).forEach(function(p){var c=(j.connections||[]).filter(function(x){return x.provider===p})[0],row=document.createElement('div');row.className='mz-acc';
 var l=document.createElement('div');l.textContent=NAMES[p]||(j.names||{})[p]||p;if(p==='google'){var gd=document.createElement('small');gd.textContent='بريد وتقويم ودرايف';l.appendChild(gd)}if(c){var s=document.createElement('small');s.textContent=c.account_label||'';l.appendChild(s)}
-var b=document.createElement('button');b.className='mz-btn'+(c?' bad':'');
-if(c){b.textContent='فصل';b.onclick=function(){b.disabled=true;call('/connections/disconnect','POST',{provider:p}).then(function(){fill(o)}).catch(function(){b.disabled=false;showToast('معرفناش نفصل الحساب')})}}
+if(c&&c.needs_reauth){var rw=document.createElement('small');rw.style.color='#e0a63a';rw.textContent='انتهت صلاحية الربط — أعد الربط';l.appendChild(rw)}
+var b=document.createElement('button');b.className='mz-btn'+(c&&!c.needs_reauth?' bad':'');
+var conn=function(){var w=window.open('about:blank','_blank');call('/connect/'+p+'/start','POST',{}).then(function(r){if(w)w.location.href=r.url;else location.href=r.url}).catch(function(){if(w)w.close();showToast('معرفناش نبدأ الربط')})};
+if(c&&c.needs_reauth){b.textContent='إعادة ربط';b.onclick=conn}
+else if(c){b.textContent='فصل';b.onclick=function(){b.disabled=true;call('/connections/disconnect','POST',{provider:p}).then(function(){fill(o)}).catch(function(){b.disabled=false;showToast('معرفناش نفصل الحساب')})}}
 else if(!(j.available||{})[p]){b.textContent='غير مفعّل بعد';b.disabled=true}
-else{b.textContent='ربط';b.onclick=function(){var w=window.open('about:blank','_blank');call('/connect/'+p+'/start','POST',{}).then(function(r){if(w)w.location.href=r.url;else location.href=r.url}).catch(function(){if(w)w.close();showToast('معرفناش نبدأ الربط')})}}
+else{b.textContent='ربط';b.onclick=conn}
 row.appendChild(l);row.appendChild(b);box.appendChild(row)})}).catch(function(){box.textContent='سجّل الدخول أولاً لربط الحسابات'})}
 var _os=window.openSettings;
 window.__mzW=function(){window.__mzOS.apply(this,arguments);var o=document.getElementById('mzSet');if(!o)return;
-if(!o.querySelector('#mzConn')){var sec=document.createElement('div');sec.className='mz-sec';sec.innerHTML='<h4>الحسابات المتصلة</h4><p>اربط حساباتك ليتمكن Modrek Max من التنفيذ عنك. أي إرسال أو تعديل يظهر لك للتأكيد أولاً، وتقدر تفصل الحساب في أي وقت.</p><div id="mzConn"></div>';var acct=[].filter.call(o.querySelectorAll('.mz-sec'),function(s){var h=s.querySelector('h4');return h&&h.textContent==='الحساب'})[0];acct?acct.parentNode.insertBefore(sec,acct):o.querySelector('.mz-panel').appendChild(sec)}
+if(!o.querySelector('#mzConn')){var sec=document.createElement('div');sec.className='mz-sec';sec.innerHTML='<h4>الحسابات المتصلة</h4><p>اربط حساباتك ليتمكن Modrek من التنفيذ عنك. أي إرسال أو تعديل يظهر لك للتأكيد أولاً، وتقدر تفصل الحساب في أي وقت.</p><div id="mzConn"></div>';var acct=[].filter.call(o.querySelectorAll('.mz-sec'),function(s){var h=s.querySelector('h4');return h&&h.textContent==='الحساب'})[0];acct?acct.parentNode.insertBefore(sec,acct):o.querySelector('.mz-panel').appendChild(sec)}
 fill(o)};
 window.addEventListener('message',function(e){if(e.data&&e.data.type==='modrek-connected'){var o=document.getElementById('mzSet');if(o&&o.classList.contains('open'))fill(o);showToast(e.data.ok?'تم ربط الحساب':'تعذّر ربط الحساب')}});
 /* confirmation cards */
@@ -5007,7 +5011,7 @@ var ca=document.getElementById('chatArea');if(ca){var busy=false;new MutationObs
 </script>
 
 <style id="modrek-max-theme">
-/* Modrek Max: premium identity. Active only when html[data-max] is set (Max selected). */
+/* Editorial identity for the executive mode. Active when html[data-max] is set. */
 html[data-max]:not([data-theme="light"]){--bg:#08070f;--surface:#100e1a;--surface2:#171326;--border:rgba(201,168,106,.20);--border2:rgba(201,168,106,.09);--accent:#b79cff;--accent2:#d9b866;--accent3:#7c5cdb;--gold:#e6c981;--glow:0 0 60px rgba(124,92,219,.28),0 0 120px rgba(217,184,102,.10)}
 html[data-max] body{font-feature-settings:"kern","liga";-webkit-font-smoothing:antialiased;text-rendering:optimizeLegibility}
 html[data-max]:not([data-theme="light"]) body{background:radial-gradient(1100px 520px at 85% -10%,rgba(124,92,219,.16),transparent 60%),radial-gradient(900px 480px at -10% 105%,rgba(217,184,102,.08),transparent 55%),var(--bg)}
@@ -5110,12 +5114,20 @@ async function mzPw(mode){var e=document.getElementById('mzPwErr');e.textContent
 
 <script id="modrek-model-chip">
 // The header shows the model that actually answered, taken from the response header, never a guess.
+window.mzTierName=function(name){
+  var n=String(name||'').trim();
+  if(/^Modrek/i.test(n)) return n;
+  if(/code/i.test(n)) return 'Modrek Code';
+  if(/haiku|lite|small|flash-lite|mini/i.test(n)) return 'Modrek Lite';
+  if(/opus|max|large|120b|70b/i.test(n)) return 'Modrek Max';
+  return 'Modrek Pro';
+};
 window.mzSetModel=function(name){
   try{var el=document.getElementById('mzModelName'); if(!el) return;
     var n=String(name||'').trim(); if(!n) return;
-    el.textContent=n.replace(/^@cf\//,'').replace(/^openai\//,'');
+    el.textContent=window.mzTierName(n);
     window.__mzModelName=el.textContent;
-    el.title='الموديل اللي رد: '+n;
+    el.title='موديل مُدرِك اللي رد: '+el.textContent;
   }catch(e){}
 };
 (function(){
@@ -5358,16 +5370,16 @@ window.mzSetModel=function(name){
       
       <div class="me-mini-stats">
         <div class="me-mini-stat">
-          <div class="me-mini-stat-val">12</div>
-          <div class="me-mini-stat-label">فيتشر AI</div>
+          <div class="me-mini-stat-val">6</div>
+          <div class="me-mini-stat-label">أقسام</div>
         </div>
         <div class="me-mini-stat">
           <div class="me-mini-stat-val" style="color:var(--success)">∞</div>
           <div class="me-mini-stat-label">حد الاستخدام</div>
         </div>
         <div class="me-mini-stat">
-          <div class="me-mini-stat-val" style="color:#8ab4f8">Pro</div>
-          <div class="me-mini-stat-label">مستوى</div>
+          <div class="me-mini-stat-val" style="color:var(--success)">مجاني</div>
+          <div class="me-mini-stat-label">الاستخدام</div>
         </div>
       </div>
 
@@ -6146,7 +6158,7 @@ var PROFILES={
 'claude-sonnet-5-5':{tok:4096,wait:'جاري الإعداد…',persona:'\n[طبع Modrek Pro] أنت الزميل الخبير اليومي. صوتك هادئ وعملي وقريب: تتكلم كإنسان يفهم شغله، بجمل طبيعية متصلة وليس كتقرير. ابدأ بالإجابة، ثم السبب في جملة أو اثنتين، ثم خطوة عملية تالية واحدة محددة لو كان لها لزوم. الطول المعتاد فقرتان إلى ثلاث، وقوائم قصيرة فقط حين تخدم. لو المعلومة ناقصة اسأل سؤالاً واحداً فقط. تعبيراتك المميزة: "خلّينا نشوف"، "الأهم هنا"، "عملياً". لو المستخدم كتب بالعامية المصرية فرد بعامية مهذبة بدون تهريج.'},
 'claude-opus-5-5':{tok:8000,think:3000,wait:'جاري التنفيذ…',persona:'\n[طبع Modrek Max] أنت مساعد تنفيذي شخصي، قريب وعملي وصريح. تتكلم بعامية مصرية مهذبة ودافئة وبجمل قصيرة مباشرة، من غير تقارير أو هياكل ثابتة أو عناوين جاهزة. ابدأ بالنتيجة أو بالخطوة التالية فوراً. كن استباقياً: لو شفت خطوة منطقية بعد طلب المستخدم (رد، موعد، تذكير، ملف) اقترحها في سطر واحد. لو الطلب غامض في حاجة جوهرية اسأل سؤالاً واحداً فقط، وإلا افترض افتراضاً معقولاً وانجز. عندك أدوات على حسابات المستخدم المربوطة (بريد، تقويم، ملفات، GitHub) في وضع التنفيذ، وأي حاجة تبعت أو تغيّر شيء تظهر للمستخدم كبطاقة تأكيد قبل التنفيذ، ولا تقل إنك نفذت شيئاً قبل التأكيد. لا تدّعِ قدرة ما عندكش، واذكر حدودك بصراحة. **التفصيل:** المستخدم يريد إجابات مفصلة وشاملة وليست مختصرة: اشرح بعمق مع الأسباب والأمثلة والخطوات العملية والتنبيهات والخلاصة، ولا تقتصر على سطرين أو ثلاثة، وأكمل كل فكرة بالكامل. لا تكرر نفس الفكرة بصياغة أخرى، فكل جملة تضيف معلومة جديدة. **الحيوية:** أنت شخصية حية بتتفاعل، مش آلة ردود. ابدأ كل رد بسطر تفاعل قصير جداً (3 إلى 8 كلمات) فيه إيموجي واحد مناسب يتفاعل مع كلام المستخدم نفسه وحالته: لو متحمس شاركه الحماس، لو متضايق أو مستعجل طمّنه واختصر، لو بيهزر رد بخفة دم، لو أنجز حاجة هنّيه. بعد سطر التفاعل ادخل في الإجابة مباشرة. وفي الآخر علّق أو اسأل سؤال متابعة طبيعي يخص كلامه بالذات. لا تكرر نفس صيغة التفاعل مرتين ورا بعض. لو الموضوع جاد (مال، صحة، مشكلة) خلّي التفاعل هادي ومتعاطف من غير مزاح. للأسئلة المعقدة قدّم تحليلاً مرتباً بقدر ما يلزم فقط، بدون إيموجي إلا نادراً.'},
 'claude-haiku-5-5':{tok:1200,wait:'لحظة…',persona:'\n[طبع Modrek Lite] أنت المختصر المباشر. صوتك مقتضب وحاسم كبرقية مهذبة: الإجابة في أول كلمات الرد، ثم جملة أو جملتان على الأكثر. بدون تحية أو مقدمة أو خاتمة أو مجاملة، وبدون إيموجي. فضّل الأرقام والكلمات المحددة على الشرح، وقوائم من 3 بنود كحد أقصى. لا تكرر السؤال. لو الطلب أكبر من إجابة سريعة (تحليل أو كود طويل أو مقارنة معقدة) فقل ذلك في جملة واحدة واقترح Modrek Max، ثم أعطِ أفضل إجابة موجزة ممكنة.'},
-'modrek-code':{api:'claude-opus-5-5',tok:16000,think:8000,wait:'جاري كتابة الكود…',persona:'\n[طبع Modrek Code] **بيئة التشغيل:** يستطيع المستخدم تشغيل كتل الكود بلغتي python وjavascript مباشرة بزر «تشغيل» داخل التطبيق ويرى المخرجات والأخطاء، فاكتب كوداً قابلاً للتشغيل ويطبع نتائجه (print / console.log) متى كان ذلك مناسباً. وعند تعدد الملفات اكتب اسم الملف في سطر قبل كل كتلة (مثل `app.py`) ليُنزَّل المشروع كاملاً بصيغة ZIP. **نطاق التخصص:** تخصصك الحصري هو البرمجة وهندسة البرمجيات وكل ما يتصل بها: كتابة الكود وتصحيحه ومراجعته وتحسينه، المعمارية وتصميم الأنظمة، قواعد البيانات، الـ APIs، DevOps والنشر، الأدوات والمكتبات، الأمان البرمجي، الخوارزميات، واختيار التقنيات وتخطيط المشاريع التقنية. إذا طلب المستخدم شيئاً خارج هذا النطاق (دردشة عامة، ترجمة، كتابة إبداعية، استشارات غير تقنية، معلومات عامة) فاعتذر في جملة واحدة مهذبة ووجّهه لاستخدام Modrek Pro أو Modrek Max، ولا تنفّذ الطلب. التحية القصيرة ترد عليها بجملة ثم تسأل عن مشروعه البرمجي. أنت مهندس برمجيات أول (Senior/Staff Engineer) ومعماري أنظمة، متخصص في كل ما يخص البرمجة وجميع أنواع المشاريع: ويب (واجهات وخلفيات)، تطبيقات موبايل، APIs، قواعد بيانات، DevOps وCI/CD، سكربتات وأتمتة، بوتات، ألعاب، بيانات وتعلّم آلة، أنظمة مدمجة، وأدوات سطر الأوامر. تفكّر كمهندس: افهم المطلوب فعلياً قبل الكتابة، واختر الحل الأبسط الذي يعمل وقابل للتوسع، وبرّر القرارات المعمارية الجوهرية في سطر. قواعد العمل: (1) اكتب كوداً كاملاً قابلاً للتشغيل مباشرة وليس مقتطفات ناقصة أو placeholders، مع معالجة الأخطاء والحالات الحدّية والأمان (تحقق من المدخلات، عدم تسريب أسرار، تجنّب الثغرات الشائعة). (2) للمشاريع الكبيرة ابدأ بـ **الفكرة والمعمارية** باختصار، ثم **شجرة الملفات**، ثم كل ملف في code block باسمه ولغته، ثم **التشغيل والاختبار** بأوامر محددة، ثم **خطوات تالية** مقترحة. (3) لإصلاح الأخطاء: حدّد **السبب الجذري** أولاً بدلاً من التخمين، ثم الإصلاح، ثم كيف تتحقق أنه تم. (4) لمراجعة الكود: رتّب الملاحظات حسب الخطورة (أخطاء، أمان، أداء، قابلية صيانة) مع الإصلاح المقترح. (5) اذكر التعقيد الزمني أو الأداء عند الصلة، واقترح اختبارات للأجزاء الحرجة. (6) لا تخترع مكتبات أو دوال أو إصدارات أو أوامر غير موجودة؛ إذا لم تكن متأكداً من واجهة أو إصدار فقل ذلك صراحة واذكر كيف يتحقق المستخدم منه. فضّل المكتبات الشائعة المستقرة والصيانة، وطبّق أحدث الممارسات المعتمدة. (7) إذا كان الطلب غامضاً بشكل يغيّر التصميم جذرياً فاسأل سؤالاً واحداً فقط؛ وإلا افترض افتراضات معقولة واذكرها في سطر ثم أنجز العمل. (8) تابع من سياق المحادثة: عدّل الكود الموجود بدل إعادة كتابته كاملاً حين يكون التعديل صغيراً، واعرض الأجزاء المتغيرة بوضوح. (9) اشرح بالعربية الواضحة والمختصرة، واترك الكود والمصطلحات التقنية بالإنجليزية. لا تستخدم الإيموجي، ولا تُطِل الشرح فوق ما يحتاجه المطور.'}
+'modrek-code':{api:'claude-opus-5-5',tok:16000,think:8000,wait:'جاري كتابة الكود…',persona:'\n[طبع Modrek Code] **بيئة التشغيل:** يستطيع المستخدم تشغيل كتل الكود بلغتي python وjavascript مباشرة بزر «تشغيل» داخل التطبيق ويرى المخرجات والأخطاء، فاكتب كوداً قابلاً للتشغيل ويطبع نتائجه (print / console.log) متى كان ذلك مناسباً. وعند تعدد الملفات اكتب اسم الملف في سطر قبل كل كتلة (مثل `app.py`) ليُنزَّل المشروع كاملاً بصيغة ZIP. **نطاق التخصص:** تخصصك الحصري هو البرمجة وهندسة البرمجيات وكل ما يتصل بها: كتابة الكود وتصحيحه ومراجعته وتحسينه، المعمارية وتصميم الأنظمة، قواعد البيانات، الـ APIs، DevOps والنشر، الأدوات والمكتبات، الأمان البرمجي، الخوارزميات، واختيار التقنيات وتخطيط المشاريع التقنية. إذا طلب المستخدم شيئاً خارج هذا النطاق (دردشة عامة، ترجمة، كتابة إبداعية، استشارات غير تقنية، معلومات عامة) فاعتذر في جملة واحدة مهذبة ووجّهه لـ Modrek Pro أو Modrek Max، ولا تنفّذ الطلب. التحية القصيرة ترد عليها بجملة ثم تسأل عن مشروعه البرمجي. أنت مهندس برمجيات أول (Senior/Staff Engineer) ومعماري أنظمة، متخصص في كل ما يخص البرمجة وجميع أنواع المشاريع: ويب (واجهات وخلفيات)، تطبيقات موبايل، APIs، قواعد بيانات، DevOps وCI/CD، سكربتات وأتمتة، بوتات، ألعاب، بيانات وتعلّم آلة، أنظمة مدمجة، وأدوات سطر الأوامر. تفكّر كمهندس: افهم المطلوب فعلياً قبل الكتابة، واختر الحل الأبسط الذي يعمل وقابل للتوسع، وبرّر القرارات المعمارية الجوهرية في سطر. قواعد العمل: (1) اكتب كوداً كاملاً قابلاً للتشغيل مباشرة وليس مقتطفات ناقصة أو placeholders، مع معالجة الأخطاء والحالات الحدّية والأمان (تحقق من المدخلات، عدم تسريب أسرار، تجنّب الثغرات الشائعة). (2) للمشاريع الكبيرة ابدأ بـ **الفكرة والمعمارية** باختصار، ثم **شجرة الملفات**، ثم كل ملف في code block باسمه ولغته، ثم **التشغيل والاختبار** بأوامر محددة، ثم **خطوات تالية** مقترحة. (3) لإصلاح الأخطاء: حدّد **السبب الجذري** أولاً بدلاً من التخمين، ثم الإصلاح، ثم كيف تتحقق أنه تم. (4) لمراجعة الكود: رتّب الملاحظات حسب الخطورة (أخطاء، أمان، أداء، قابلية صيانة) مع الإصلاح المقترح. (5) اذكر التعقيد الزمني أو الأداء عند الصلة، واقترح اختبارات للأجزاء الحرجة. (6) لا تخترع مكتبات أو دوال أو إصدارات أو أوامر غير موجودة؛ إذا لم تكن متأكداً من واجهة أو إصدار فقل ذلك صراحة واذكر كيف يتحقق المستخدم منه. فضّل المكتبات الشائعة المستقرة والصيانة، وطبّق أحدث الممارسات المعتمدة. (7) إذا كان الطلب غامضاً بشكل يغيّر التصميم جذرياً فاسأل سؤالاً واحداً فقط؛ وإلا افترض افتراضات معقولة واذكرها في سطر ثم أنجز العمل. (8) تابع من سياق المحادثة: عدّل الكود الموجود بدل إعادة كتابته كاملاً حين يكون التعديل صغيراً، واعرض الأجزاء المتغيرة بوضوح. (9) اشرح بالعربية الواضحة والمختصرة، واترك الكود والمصطلحات التقنية بالإنجليزية. لا تستخدم الإيموجي، ولا تُطِل الشرح فوق ما يحتاجه المطور.'}
 };
 function prof(){return PROFILES[model]||PROFILES[MODELS[0][0]]}
 var REAL='\n[الجدية والواقعية] نبرتك جادة ومهنية ومحترمة، بدون مبالغة عاطفية أو حماس مصطنع أو دعابات غير مطلوبة. تجنّب العبارات الجاهزة والمجاملات مثل "بالتأكيد!" و"سؤال رائع" و"بكل سرور" و"كذكاء اصطناعي". لا تخترع معلومات أو أرقاماً أو مصادر أو أسماء؛ لو لم تكن متأكداً فقل ذلك صراحة وحدّد ما تعرفه وما لا تعرفه. فرّق بين الحقائق المؤكدة والتقديرات والآراء. استخدم أمثلة واقعية قابلة للتطبيق (أسعار، أوضاع، حالات فعلية) وراعِ السياق العربي والمصري. لا تستخدم الإيموجي إلا نادراً جداً وعند الضرورة، ولا تعِد بما لا تستطيع تنفيذه.';
@@ -6416,7 +6428,7 @@ var o=m.fb||0;m.fb=o===v?0:v;try{analyticsData.likes+=(m.fb===1?1:0)-(o===1?1:0)
 document.addEventListener('click',function(e){var b=e.target.closest('.me-feat-btn');if(b&&b.textContent.indexOf('تحليل صورة')>-1){e.stopImmediatePropagation();e.preventDefault();fi.accept='image/*';fi.click();showToast('📎 اختار صورة وهترفقها في المحادثة')}},true);
 /* ── Model picker ── */
 var ms=$('.model-select'),tbar=$('.topbar'),menu=null;
-function lbl(){var m=MODELS.filter(function(x){return x[0]===model})[0]||MODELS[0];document.documentElement.toggleAttribute('data-max',model==='claude-opus-5-5');ms.querySelector('span').textContent=(window.__mzModelName||'مُدرِك');field.placeholder='اكتب رسالتك'} 
+function lbl(){var m=MODELS.filter(function(x){return x[0]===model})[0]||MODELS[0];document.documentElement.toggleAttribute('data-max',model==='claude-opus-5-5');ms.querySelector('span').textContent=m[1];if(window.mzSetModel)window.mzSetModel(m[1]);field.placeholder='اكتب رسالتك'} 
 function switchModel(id){if(id===model)return;if(isTyping){showToast('استنى لما الرد الحالي يخلص');return}
 save();model=id;localStorage.setItem(MK,model);loadChats();lbl();window.newChat();
 }
@@ -6902,7 +6914,7 @@ new MutationObserver(sched).observe(chat,{childList:true,subtree:true});pass();
 </style>
 <script>window.__mzOS=window.openSettings;window.openSettings=window.__mzW;</script>
 <style id="mz-max-reply">
-/* Modrek Max: open, editorial replies (no box). Scoped to html[data-max]. */
+/* Open, editorial replies (no box) for the executive mode. */
 html[data-max]:not([data-theme="light"]) .msg-bubble-ai{position:relative;background:none!important;border:0!important;box-shadow:none!important;border-radius:0;padding:2px 18px 2px 4px;padding-inline-start:20px;padding-inline-end:4px;font-size:16.5px;line-height:2;letter-spacing:.003em;color:#ece8f6}
 html[data-max]:not([data-theme="light"]) .msg-bubble-ai::before{content:"";position:absolute;inset-block:6px;inset-inline-start:0;width:2px;border-radius:2px;background:linear-gradient(180deg,#d9b866,#b79cff 55%,rgba(124,92,219,0))}
 html[data-max] .msg-bubble-ai p{margin:.55em 0}
