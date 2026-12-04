@@ -258,6 +258,17 @@
 
   var running = false;
 
+  // Requirements check: the syntax check proves the code runs, not that it does what was asked.
+  // Before accepting done, read the files back against the request and list what is missing.
+  async function missingParts(userPrompt) {
+    try {
+      var listing = files().map(function (f) { return '--- ' + f.n + ' ---\n' + f.t.slice(0, 3500) }).join('\n');
+      var r = await ask([{ role: 'user', content: 'راجع الكود ده مقابل طلب المستخدم. اذكر المتطلبات اللي ناقصة فعلاً في الكود بس (مش تحسينات). رد بـ JSON واحد بس: {"missing":["بند"]} وخليها [] لو كله موجود.\n\nالطلب: ' + userPrompt + '\n\n' + listing }], 500, true);
+      var o = pickJson(r);
+      return (o && Array.isArray(o.missing)) ? o.missing.filter(Boolean).slice(0, 5) : [];
+    } catch (e) { return [] }
+  }
+
   // keep a short project memory file so the next run starts with context
   async function saveMemory(userPrompt, summary) {
     try {
@@ -285,7 +296,7 @@
     ctx += '\nالملفات الحالية: ' + (fs.length ? fs.map(function (f) { return f.n }).join(', ') : '(فاضي)');
 
     var msgs = [{ role: 'user', content: SYS + '\n\n' + ctx }];
-    var plan = [], doneIdx = 0, summary = '', rounds = 0, lastRun = '', bad = 0, doneTried = false, lastErr = '', errRepeat = 0, strongMode = false, strongFails = 0;
+    var plan = [], doneIdx = 0, summary = '', rounds = 0, lastRun = '', bad = 0, doneTried = false, lastErr = '', errRepeat = 0, strongMode = false, strongFails = 0, verifyCount = 0, gaps = [];
 
     try {
       while (rounds < TOTAL_ROUNDS) {
@@ -307,9 +318,23 @@
         if (Array.isArray(obj.plan) && obj.plan.length) { plan = obj.plan.slice(0, 8); drawPlan(plan, doneIdx) }
         var tool = String(obj.tool || '').toLowerCase();
         var args = obj.args || {};
-        if (obj.say) line('› ' + String(obj.say).slice(0, 200), '#c9c9cc', 'rtl');
+        var say = obj.say ? String(obj.say).slice(0, 200) : '';
 
         if (tool === 'done') {
+          if (verifyCount < 2) {
+            verifyCount++;
+            statusEl.textContent = 'براجع المتطلبات…';
+            var miss = await missingParts(userPrompt);
+            if (miss.length) {
+              line('🔍 مراجعة المتطلبات: ناقص — ' + miss.join(' / '), '#e0b36a');
+              gaps = miss;
+              msgs.push({ role: 'assistant', content: JSON.stringify(obj) });
+              msgs.push({ role: 'user', content: 'المراجعة لقت إن ده ناقص في الكود: ' + miss.join(' | ') + '\nكمّله الأول (write أو edit) وبعدين run وبعدها done.' });
+              continue
+            }
+            line('🔍 كل المتطلبات اللي في الطلب موجودة في الكود', '#7fbf7f');
+            gaps = [];
+          }
           if (lastRun && lastRun.indexOf('أخطاء') === 0 && !doneTried) {
             doneTried = true;
             msgs.push({ role: 'assistant', content: JSON.stringify(obj) });
@@ -364,6 +389,7 @@
           } else { lastErr = ''; errRepeat = 0; strongFails = 0; strongMode = false }
         }
         obs.split('\n').slice(0, 6).forEach(function (o) { line('  ' + o, obs.indexOf('أخطاء') === 0 ? '#e06c6c' : '#8f8f95', 'ltr') });
+        if (say) line('› ' + say, '#c9c9cc', 'rtl');
         doneIdx = Math.min(plan.length, doneIdx + (tool === 'run' ? 0 : 1));
         drawPlan(plan, doneIdx);
 
@@ -380,6 +406,7 @@
       }
       if (!summary) summary = lastRun || 'خلصت الدورات المتاحة.';
       statusEl.textContent = 'خلص';
+      if (gaps && gaps.length) summary += ' | لسه ناقص: ' + gaps.join(' / ');
       line('— ' + summary, '#f0d9a0', 'rtl');
       try { window.mzProjOpen && window.mzProjOpen(); window.mzProjPreview && window.mzProjPreview() } catch (e) {}
       try { await saveMemory(userPrompt, summary) } catch (e) {}
