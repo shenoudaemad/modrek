@@ -1185,7 +1185,7 @@ async function handleImage(env, prompt, ib, origin, capId) {
       if (g) { img = g.img; used = g.model; }
     }
   };
-  // Free chain, best quality first: HF FLUX.1-dev, Cloudflare FLUX.2 / FLUX.1, HF SD3.5-large / schnell, Gemini image.
+  // Free chain, quality first: HF FLUX.1-dev, CF FLUX.2 klein-9b, klein-4b, FLUX.1 schnell (HF, then CF), Gemini image.
   // (Pollinations was dropped: lower quality and a forced watermark.)
   const tryCf = async (m) => {
     if (img) return;
@@ -1202,7 +1202,6 @@ async function handleImage(env, prompt, ib, origin, capId) {
     else {
       await tryHf('dev');
       await tryCf(IMG_PRO); await tryCf(IMG_MID);
-      if (!img) await tryHf('sd35');
       if (!img) await tryHf('schnell');
       await tryCf(IMAGE_MODEL);
     }
