@@ -2936,7 +2936,7 @@ async function modrekOpenMemory(){
   try { render((await mzMemCall('/memory')).facts); } catch(e) { listEl.textContent = 'سجّل الدخول بجوجل أولاً'; }
 }
 async function modrekDeleteAccount() {
-  if (!confirm('سيتم حذف حسابك وكل محادثاتك وإعداداتك نهائياً من الخادم ومن هذا المتصفح. لا يمكن التراجع. هل تريد المتابعة؟')) return;
+  if (!confirm('سيتم حذف حسابك وكل محادثاتك وإعداداتك نهائياً من الخادم ومن هذا المتصفح. لا يمكن التراجع. تحب نكمّل؟')) return;
   try {
     const s = JSON.parse(localStorage.getItem('modrek_session') || '{}');
     const r = await fetch(MODREK_API_BASE + '/account/delete', { method: 'POST', headers: { 'Authorization': 'Bearer ' + s.token } });
@@ -3844,7 +3844,7 @@ async function modrekDeleteAccount() {
 
       <!-- ── AI AUTOMATION TAB ── -->
       <div id="auto-tab-ai" style="display:none">
-        <div class="auto-section-title">اصف ما تريد أتمته بالعربية</div>
+        <div class="auto-section-title">اوصف اللي عايز تأتمته بالعربي</div>
         <div class="auto-config">
           <textarea rows="4" id="aiAutoPrompt" placeholder="مثلًا: عايز مُدرِك يبعتلي ملخص يومي لأخبار الذكاء الاصطناعي على الإيميل كل صباح الساعة 8..."></textarea>
           <div style="margin-top:10px;display:flex;gap:8px;align-items:center;">
@@ -3882,7 +3882,7 @@ async function modrekDeleteAccount() {
           </div>
           <div class="auto-stat-card">
             <div class="auto-stat-num" id="stat-runs">128</div>
-            <div class="auto-stat-label">تنفيذ هذا الشهر</div>
+            <div class="auto-stat-label">التنفيذ الشهر ده</div>
           </div>
           <div class="auto-stat-card">
             <div class="auto-stat-num" style="color:var(--success)" id="stat-success">124</div>
@@ -4289,7 +4289,7 @@ function delay(ms) { return new Promise(r => setTimeout(r, ms)); }
 <div class="modal-overlay" id="addMemModal" onclick="if(event.target===this)this.classList.remove('open')">
   <div class="modal" onclick="event.stopPropagation()" style="max-width:500px">
     <div class="modal-title">➕ إضافة ذاكرة جديدة</div>
-    <div class="modal-sub">أضف معلومة تريد أن يتذكرها مُدرِك في جميع محادثاتك</div>
+    <div class="modal-sub">ضيف معلومة عايز مُدرِك يفتكرها في كل محادثاتك</div>
     <div style="display:flex;flex-direction:column;gap:14px">
       <div>
         <label style="font-size:12px;font-weight:700;color:var(--muted);display:block;margin-bottom:6px">العنوان</label>
@@ -4363,7 +4363,7 @@ function delay(ms) { return new Promise(r => setTimeout(r, ms)); }
           <div class="an-kpi">
             <div class="an-kpi-label">إجمالي المحادثات</div>
             <div class="an-kpi-val" id="anKpiChats">0</div>
-            <div class="an-kpi-change up" id="anKpiChatsChg">+0 هذا الأسبوع</div>
+            <div class="an-kpi-change up" id="anKpiChatsChg">+0 الأسبوع ده</div>
           </div>
           <div class="an-kpi">
             <div class="an-kpi-label">الرسائل المُرسَلة</div>
@@ -4378,7 +4378,7 @@ function delay(ms) { return new Promise(r => setTimeout(r, ms)); }
           <div class="an-kpi">
             <div class="an-kpi-label">معدل الرضا</div>
             <div class="an-kpi-val" id="anKpiSat">98%</div>
-            <div class="an-kpi-change up">↑ 2% هذا الأسبوع</div>
+            <div class="an-kpi-change up">↑ 2% الأسبوع ده</div>
           </div>
         </div>
         <div class="an-charts">
@@ -4752,7 +4752,7 @@ function renderAnalytics() {
   el('anKpiChats', sessions);
   el('anKpiMsgs', msgs);
   el('anKpiMem', mems);
-  el('anKpiChatsChg', `+${Math.max(1,Math.floor(sessions*0.3))} هذا الأسبوع`);
+  el('anKpiChatsChg', `+${Math.max(1,Math.floor(sessions*0.3))} الأسبوع ده`);
   el('anKpiMsgsChg', `+${msgs > 0 ? Math.floor(Math.random()*30+10) : 0}% من الشهر الماضي`);
   renderBarChart();
 }
@@ -5209,12 +5209,12 @@ function clearCtxSelection() {
   </div>
   <div class="slash-item" onclick="useSlashCmd('/explain')">
     <span class="slash-icon">💡</span>
-    <div><div class="slash-name">/explain</div><div class="slash-desc">اشرح لي هذا الموضوع</div></div>
+    <div><div class="slash-name">/explain</div><div class="slash-desc">اشرحلي الموضوع ده</div></div>
     <span class="slash-kbd">/ex</span>
   </div>
   <div class="slash-item" onclick="useSlashCmd('/analyze')">
     <span class="slash-icon">🔬</span>
-    <div><div class="slash-name">/analyze</div><div class="slash-desc">حلّل هذا النص أو البيانات</div></div>
+    <div><div class="slash-name">/analyze</div><div class="slash-desc">حلّلي النص ده أو البيانات دي</div></div>
     <span class="slash-kbd">/an</span>
   </div>
   <div class="slash-item" onclick="useSlashCmd('/translate')">
@@ -5224,7 +5224,7 @@ function clearCtxSelection() {
   </div>
   <div class="slash-item" onclick="useSlashCmd('/summarize')">
     <span class="slash-icon">📋</span>
-    <div><div class="slash-name">/summarize</div><div class="slash-desc">لخّص هذا المحتوى</div></div>
+    <div><div class="slash-name">/summarize</div><div class="slash-desc">لخّصلي المحتوى ده</div></div>
     <span class="slash-kbd">/su</span>
   </div>
   <div class="slash-item" onclick="useSlashCmd('/imagine')">
@@ -5306,7 +5306,7 @@ function clearCtxSelection() {
       <div class="cap-card">
         <div class="cap-icon">📦</div>
         <div class="cap-title">تنزيل المشروع</div>
-        <div class="cap-desc">عندما يكتب الرد عدة ملفات يمكنك تنزيلها كلها في ملف ZIP واحد، إضافة لقائمة اشرح / راجع / اختبارات / حسّن</div>
+        <div class="cap-desc">لما الرد يكتب كذا ملف، تقدر تنزّلهم كلهم في ZIP واحد، ومعاهم قايمة اشرح / راجع / اختبارات / حسّن</div>
       </div>
     </div>
     <div style="margin-top:20px;padding:14px;background:rgba(66,133,244,0.06);border:1px solid rgba(66,133,244,0.15);border-radius:12px;font-size:13px;line-height:1.7;color:var(--muted)">
@@ -5907,7 +5907,7 @@ async function mzPw(mode){var e=document.getElementById('mzPwErr');e.textContent
           <div class="me-feat-title">Multi-Turn Memory</div>
           <span class="me-feat-badge">Modrek AI</span>
         </div>
-        <div class="me-feat-desc">الذاكرة المستمرة عبر المحادثات — يتذكر تفضيلاتك وأسلوبك وسياق كل محادثة سابقة</div>
+        <div class="me-feat-desc">ذاكرة مستمرة بين المحادثات، بيفتكر تفضيلاتك وأسلوبك وسياق محادثاتك اللي فاتت</div>
         <button class="me-feat-btn" onclick="openMemoryPanel()">🧠 الذاكرة الممتدة</button>
       </div>
 
@@ -7754,4 +7754,17 @@ var _os=window.openSettings;if(typeof _os==='function')window.openSettings=funct
 <style id="modrek-ux-8">
 .code-block code{display:block!important;unicode-bidi:isolate!important;direction:ltr!important;overflow-wrap:anywhere}
 [style*="letter-spacing:1px"]{direction:ltr;unicode-bidi:isolate}
+</style>
+<style id="modrek-ux-9">
+.msg-bubble-ai table{display:block;max-width:100%;overflow-x:auto;-webkit-overflow-scrolling:touch}
+.msg-bubble-ai th,.msg-bubble-ai td{line-height:1.55!important}
+.msg-bubble-ai th{word-break:normal!important;overflow-wrap:normal!important;white-space:nowrap}
+.msg-bubble-ai td{word-break:normal;overflow-wrap:break-word;min-width:96px}
+</style>
+<style id="modrek-ux-10">
+#mzSyncPill{top:auto!important;bottom:96px!important;left:50%!important;transform:translateX(-50%);pointer-events:none;max-width:90vw;text-align:center}
+#mzSyncPill[data-state=syncing]{opacity:0!important}
+</style>
+<style id="modrek-ux-11">
+.msg-bubble-ai th{white-space:normal!important;min-width:84px}
 </style>
