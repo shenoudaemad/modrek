@@ -15,12 +15,12 @@ return '<script>(function(){function s(t,m){parent.postMessage({t:t,m:m},"*")}fu
 function runJS(code,cb){var f=document.createElement('iframe'),fin=false,to;f.sandbox='allow-scripts';f.style.display='none';
 function end(){if(fin)return;fin=true;clearTimeout(to);removeEventListener('message',h);setTimeout(function(){f.remove()},50);cb({t:'done'})}
 function h(e){if(e.source!==f.contentWindow)return;var d=e.data||{};if(d.t==='done')end();else cb(d)}
-addEventListener('message',h);to=setTimeout(function(){cb({t:'error',m:'انتهت المهلة (15 ثانية)'});end()},15000);f.srcdoc=jsDoc(code);document.body.appendChild(f)}
+addEventListener('message',h);to=setTimeout(function(){cb({t:'error',m:'انتهت المهلة (15 ثانية)'});end()},15000);mzSrcdoc(f,jsDoc(code));document.body.appendChild(f)}
 /* ---- Python runner (Pyodide in a worker) ---- */
 var pw=null,pcb=null,pto=0;
 var PYW="importScripts('https://cdn.jsdelivr.net/pyodide/v0.26.4/full/pyodide.js');var py;onmessage=async function(e){var code=e.data.code;try{if(!py){postMessage({t:'status',m:'جاري تحميل Python (أول مرة فقط)…'});py=await loadPyodide()}py.setStdout({batched:function(s){postMessage({t:'out',m:s})}});py.setStderr({batched:function(s){postMessage({t:'err',m:s})}});await py.loadPackagesFromImports(code);var r=await py.runPythonAsync(code);if(r!==undefined&&r!==null)postMessage({t:'out',m:String(r)})}catch(x){postMessage({t:'error',m:String(x&&x.message||x)})}postMessage({t:'done'})};";
 function pyEnd(){clearTimeout(pto);pcb=null}
-function runPy(code,cb){try{if(!pw){pw=new Worker(URL.createObjectURL(new Blob([PYW],{type:'text/javascript'})));
+function runPy(code,cb){try{if(!pw){pw=new Worker('/js/pyworker.js');
 pw.onmessage=function(e){if(!pcb)return;var d=e.data,c=pcb;if(d.t==='done'){pyEnd();c({t:'done'})}else c(d)};
 pw.onerror=function(){var c=pcb;pyEnd();try{pw.terminate()}catch(x){}pw=null;if(c){c({t:'error',m:'تعذّر تحميل Python — يلزم اتصال بالإنترنت'});c({t:'done'})}}}}
 catch(x){cb({t:'error',m:'تعذّر تشغيل Python في هذا المتصفح'});cb({t:'done'});return}
@@ -34,7 +34,7 @@ function line(c,m){var s=el('span',c,m+(/\n$/.test(m)?'':'\n'));pre.appendChild(
 function on(d){if(d.t==='out'){n++;line('',d.m)}else if(d.t==='err'){n++;line('e',d.m);errs.push(d.m)}else if(d.t==='error'){n++;line('e',d.m);errs.push(d.m)}else if(d.t==='status'){st.textContent=d.m}
 else if(d.t==='done'){var sec=((Date.now()-t0)/1000).toFixed(1);if(!n)line('s','(لا توجد مخرجات)');st.textContent=(errs.length?'انتهى بأخطاء':'اكتمل')+' • '+sec+' ث';
 if(errs.length){var fx=el('button',null,'أصلح الخطأ');fx.type='button';fx.onclick=function(){ask('هذا الكود أعطى خطأً عند التشغيل. أصلحه وأعطني النسخة الكاملة المصححة مع شرح مختصر لسبب الخطأ:\n\n'+fence(lang,code)+'\n\nالخطأ:\n'+fence('',errs.join('\n').slice(0,3000)))};h.insertBefore(fx,cl)}}}
-if(/^html$/.test(lang)){var fr=document.createElement('iframe');fr.setAttribute('sandbox','allow-scripts allow-forms');fr.style.cssText='width:100%;height:320px;border:1px solid var(--border);border-radius:10px;background:#fff;margin-top:8px';fr.srcdoc=code;o.appendChild(fr);st.textContent='معاينة مباشرة';return}
+if(/^html$/.test(lang)){var fr=document.createElement('iframe');fr.setAttribute('sandbox','allow-scripts allow-forms');fr.style.cssText='width:100%;height:320px;border:1px solid var(--border);border-radius:10px;background:#fff;margin-top:8px';mzSrcdoc(fr,code);o.appendChild(fr);st.textContent='معاينة مباشرة';return}
 if(/^(py|python)$/.test(lang))runPy(code,on);else runJS(code,on)}
 /* ---- ZIP (store only) ---- */
 var CT=(function(){var t=[],c,i,k;for(i=0;i<256;i++){c=i;for(k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;t[i]=c>>>0}return t})();

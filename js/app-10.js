@@ -10,10 +10,10 @@ function dlFile(n,t){var a=document.createElement('a');a.href=URL.createObjectUR
 /* live preview */
 var pv=document.createElement('div');pv.className='mz-pv';pv.innerHTML='<div class="mz-pvp"><div class="mz-pvh"><span>معاينة</span><button type="button" title="إغلاق">×</button></div><iframe sandbox="allow-scripts allow-forms allow-modals" title="معاينة"></iframe></div>';document.body.appendChild(pv);
 var fr=pv.querySelector('iframe');
-function pvClose(){pv.classList.remove('on');fr.srcdoc=''}
+function pvClose(){pv.classList.remove('on');mzSrcdoc(fr,'')}
 pv.addEventListener('click',function(e){if(e.target===pv||e.target.closest('.mz-pvh button'))pvClose()});
 document.addEventListener('keydown',function(e){if(e.key==='Escape'&&pv.classList.contains('on')){e.stopImmediatePropagation();pvClose()}},true);
-function preview(code,lang){fr.srcdoc=lang==='svg'?'<!doctype html><body style="margin:0;display:grid;place-items:center;min-height:100vh;background:#fff">'+code:code;pv.classList.add('on')}
+function preview(code,lang){mzSrcdoc(fr,lang==='svg'?'<!doctype html><body style="margin:0;display:grid;place-items:center;min-height:100vh;background:#fff">'+code:code);pv.classList.add('on')}
 function mk(t,f){var b=document.createElement('button');b.type='button';b.textContent=t;b.onclick=f;return b}
 function decor(){
 [].forEach.call(chat.querySelectorAll('.msg-bubble-ai .code-block:not([data-mz14])'),function(b){b.dataset.mz14=1;var h=b.querySelector('.code-lang');if(!h)return;

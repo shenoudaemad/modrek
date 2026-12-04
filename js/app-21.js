@@ -110,7 +110,7 @@
       +'window.addEventListener("unhandledrejection",function(e){P("error",["Promise: "+((e.reason&&e.reason.message)||e.reason)])});'
       +'})();<\/script>';
     pv.hidden=false; cs.hidden=true; cs.innerHTML='';
-    pv.srcdoc=html.t.replace(/<\/head>/i, css+shim+'</head>').replace(/<head[^>]*>/i,function(m){return m}) + (html.t.indexOf('</head>')>-1?'':shim) + js;
+    mzSrcdoc(pv,html.t.replace(/<\/head>/i, css+shim+'</head>').replace(/<head[^>]*>/i,function(m){return m}) + (html.t.indexOf('</head>')>-1?'':shim) + js);
   }
   var CT=(function(){var t=[],c,i,k;for(i=0;i<256;i++){c=i;for(k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;t[i]=c>>>0}return t})();
   function crc(d){var c=0xFFFFFFFF;for(var i=0;i<d.length;i++)c=CT[(c^d[i])&255]^(c>>>8);return(c^0xFFFFFFFF)>>>0}
