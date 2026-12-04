@@ -4999,7 +4999,6 @@ html[data-max] body{font-feature-settings:"kern","liga";-webkit-font-smoothing:a
 html[data-max]:not([data-theme="light"]) body{background:radial-gradient(1100px 520px at 85% -10%,rgba(124,92,219,.16),transparent 60%),radial-gradient(900px 480px at -10% 105%,rgba(217,184,102,.08),transparent 55%),var(--bg)}
 html[data-max]:not([data-theme="light"]) .topbar{background:linear-gradient(180deg,rgba(24,18,40,.86),rgba(12,10,22,.82));border-bottom:1px solid transparent;border-image:linear-gradient(90deg,transparent,rgba(217,184,102,.45),rgba(183,156,255,.45),transparent) 1;box-shadow:0 8px 30px rgba(0,0,0,.35)}
 html[data-max] .model-select{border-color:rgba(217,184,102,.45)}
-html[data-max] .model-select span::after{content:"MAX";display:inline-block;margin-inline-start:8px;padding:1px 7px;border-radius:999px;font:700 10px/16px var(--font-body);letter-spacing:.14em;color:#1b1405;background:linear-gradient(120deg,#f2dc9c,#d9b866 45%,#b79cff);box-shadow:0 0 12px rgba(217,184,102,.45);vertical-align:middle}
 html[data-max]:not([data-theme="light"]) .msg-bubble-ai{background:linear-gradient(160deg,rgba(28,22,48,.92),rgba(16,14,26,.94));border:1px solid rgba(217,184,102,.22);box-shadow:0 10px 34px rgba(0,0,0,.4),0 0 28px rgba(124,92,219,.10),inset 0 1px 0 rgba(255,255,255,.04);line-height:1.9;letter-spacing:.005em}
 html[data-max]:not([data-theme="light"]) .msg-bubble-user{background:linear-gradient(135deg,rgba(124,92,219,.30),rgba(217,184,102,.14));border:1px solid rgba(183,156,255,.30)}
 html[data-max] .msg-bubble-ai strong{color:var(--gold)}
@@ -5013,9 +5012,8 @@ html[data-max] .mz-cf .y{background:linear-gradient(135deg,#d9b866,#b79cff);colo
 @keyframes mzMaxIn{from{opacity:0;transform:translateY(8px) scale(.992)}to{opacity:1;transform:none}}
 @keyframes mzMaxSheen{0%{background-position:0% 50%}100%{background-position:200% 50%}}
 html[data-max] .msg-group{animation:mzMaxIn .34s cubic-bezier(.2,.8,.2,1) both}
-html[data-max] .model-select span::after{background-size:200% 100%;animation:mzMaxSheen 6s linear infinite}
 @media (max-width:640px){html[data-max]:not([data-theme="light"]) body{background:var(--bg)}html[data-max]:not([data-theme="light"]) .msg-bubble-ai{box-shadow:0 4px 16px rgba(0,0,0,.35)}}
-@media (prefers-reduced-motion:reduce){html[data-max] .msg-group,html[data-max] .model-select span::after{animation:none!important}html[data-max] .input-box{transition:none}}
+@media (prefers-reduced-motion:reduce){html[data-max] .msg-group{animation:none!important}html[data-max] .input-box{transition:none}}
 </style>
 
 <script>
@@ -6195,7 +6193,7 @@ var o=m.fb||0;m.fb=o===v?0:v;try{analyticsData.likes+=(m.fb===1?1:0)-(o===1?1:0)
 document.addEventListener('click',function(e){var b=e.target.closest('.me-feat-btn');if(b&&b.textContent.indexOf('تحليل صورة')>-1){e.stopImmediatePropagation();e.preventDefault();fi.accept='image/*';fi.click();showToast('📎 اختار صورة وهترفقها في المحادثة')}},true);
 /* ── Model picker ── */
 var ms=$('.model-select'),tbar=$('.topbar'),menu=null;
-function lbl(){var m=MODELS.filter(function(x){return x[0]===model})[0]||MODELS[0];document.documentElement.toggleAttribute('data-max',model==='claude-opus-5-5');ms.querySelector('span').textContent=m[1];field.placeholder='اسأل '+m[1]}
+function lbl(){var m=MODELS.filter(function(x){return x[0]===model})[0]||MODELS[0];document.documentElement.toggleAttribute('data-max',model==='claude-opus-5-5');ms.querySelector('span').textContent='مُدرِك';field.placeholder='اكتب رسالتك'} 
 function switchModel(id){if(id===model)return;if(isTyping){showToast('استنى لما الرد الحالي يخلص');return}
 save();model=id;localStorage.setItem(MK,model);loadChats();lbl();window.newChat();
 }
