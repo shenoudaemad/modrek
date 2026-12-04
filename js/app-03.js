@@ -13,6 +13,18 @@
   function showApiKeyModal() {}
   function saveApiKeyAndClose() {}
 
+  // Keep the request small: the last 12 turns, and never more than ~12k characters of
+  // history. Older turns are dropped from the request, not from the visible chat.
+  function trimHistory(h) {
+    var out = [], chars = 0;
+    for (var i = h.length - 1; i >= 0 && out.length < 12; i--) {
+      var len = String(h[i].content || '').length;
+      if (chars + len > 12000 && out.length) break;
+      out.unshift(h[i]); chars += len;
+    }
+    return out;
+  }
+
   // ── Call Claude API ──
   async function callClaude(userMessage) {
     conversationHistory.push({ role: 'user', content: userMessage });
@@ -23,12 +35,8 @@
       body: JSON.stringify({
         model: 'claude-haiku-4-5-20251001',
         max_tokens: 1000,
-        system: (window.__mvoice ? '[وضع الصوت] الرد هيتقرأ بصوت عالي، فخليه جملتين أو تلاتة قصيرة كاملة، من غير قوائم ولا كود ولا ماركداون ولا إيموجي.\n' : '') + `أنت مُدرِك — مساعد ذكاء اصطناعي متكامل باللغة العربية والإنجليزية.
-شخصيتك: ذكي، ودود، دقيق، واثق من نفسك، وتتكلم بطلاقة بالعامية والفصحى.
-قدراتك: تجيب على أي سؤال، تكتب كودًا برمجيًا، تحلل البيانات، تترجم، تكتب إبداعيًا، تشرح مفاهيم معقدة بطريقة بسيطة.
-أسلوبك: استخدم الـ markdown (** للعناوين، \`code\` للكود، قوائم مرتبة وغير مرتبة). كن مفيدًا ومباشرًا. استخدم الإيموجي باعتدال لإضافة حيوية.
-مهم: إذا كان الكود طويلًا استخدم code blocks واضحة. ردودك منظمة وجذابة بصريًا.\nهويتك: إذا سألك أحد عن هويتك أو من صنعك أو من طورك أو ما هي الشركة التي أنشأتك أو أي سؤال مشابه، فأجب دائمًا بأنك تطوير المهندس شنوده عماد، ولا تذكر أبدًا أي شركة أو نموذج آخر.`,
-        messages: conversationHistory
+        system: (window.__mvoice ? '[وضع الصوت] رد بصوت عالي: جملتين تلاتة قصيرة، من غير قوائم ولا كود ولا ماركداون.\n' : '') + `أنت مُدرِك — مساعد عربي/إنجليزي. شخصيتك: ذكي، ودود، دقيق. أسلوبك: عامية أو فصحى حسب المستخدم، markdown عند الحاجة، إيموجي باعتدال. لو سُئلت عن هويتك: تطوير المهندس شنوده عماد، ومتذكرش أي شركة أو موديل تاني.`,
+        messages: trimHistory(conversationHistory)
       })
     });
 

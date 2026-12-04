@@ -8,6 +8,7 @@ import { deepResearch, DEEP_RE } from './research.js';
 const ASKED_SRC_RE = /(مصادر|مصدر|مراجع|المراجع|روابط|لينكات|\bsources?\b|\breferences?\b)/i;
 import { PERSONA, LIGHT_PERSONA } from './persona.js';
 import { sharedCooldowns, markCool, isCool, describe as describeProviders, bucketDown, noteCall, allBucketsCool, bucketReport, simDown } from './router.js';
+const replyCache = new Map(); // short-lived answers for identical short questions
 import { toolCatalog, execTool, handleActionDecision, runPendingAction, listActionLog, agentLoop, blockedByScope, SCOPE_MSG, REAUTH_MSG, reauthProviders } from './agent.js';
 import { verifyBot, issueLinkCode, claimLinkCode, userIdForChat, unlinkChat } from './bot.js';
 import { handleAdmin, ensureAdminSchema, bumpUsage, isAdminEmail, getFlags } from './admin.js';
@@ -1038,6 +1039,35 @@ async function handleSyncPut(request, env, origin) {
   if (chatsJson.length > SYNC_MAX_BODY || settingsJson.length > 256 * 1024) return jsonError(413, 'البيانات كبيرة جداً', origin, 'request_too_large');
   const hasBase = body.base !== undefined && body.base !== null;
   const base = Number(body.base) || 0;
+  // Patch mode: the client sends only the conversations and settings that changed.
+  // Same compare-and-set, same single row, but the body is the delta instead of the
+  // whole account, which is what made every message upload the full snapshot.
+  if (hasBase && body.patch === true) {
+    const row0 = await env.DB.prepare('SELECT chats_json, settings_json, ver FROM user_data WHERE user_id = ?').bind(a.user.id).first();
+    const curVer = row0 ? Number(row0.ver) : 0;
+    if (!row0) {
+      await env.DB.prepare(`INSERT INTO user_data (user_id, chats_json, settings_json, updated_at, ver) VALUES (?, '{}', '{}', datetime('now'), 1)`).bind(a.user.id).run();
+    } else if (curVer !== base) {
+      let c = {}, st = {};
+      try { c = JSON.parse(row0.chats_json || '{}'); } catch {}
+      try { st = JSON.parse(row0.settings_json || '{}'); } catch {}
+      return new Response(JSON.stringify({ conflict: true, chats: c, settings: st, ver: curVer }), { status: 409, headers: { 'Content-Type': 'application/json; charset=utf-8', ...corsHeaders(origin) } });
+    }
+    const row1 = await env.DB.prepare('SELECT chats_json, settings_json, ver FROM user_data WHERE user_id = ?').bind(a.user.id).first();
+    let cc = {}, ss = {};
+    try { cc = JSON.parse((row1 && row1.chats_json) || '{}'); } catch {}
+    try { ss = JSON.parse((row1 && row1.settings_json) || '{}'); } catch {}
+    for (const k of Object.keys(chats)) cc[k] = chats[k];
+    for (const k of (Array.isArray(body.del) ? body.del : [])) delete cc[k];
+    for (const k of Object.keys(settings)) ss[k] = settings[k];
+    const nChats = JSON.stringify(cc), nSets = JSON.stringify(ss);
+    if (nChats.length > SYNC_MAX_BODY || nSets.length > 256 * 1024) return jsonError(413, 'البيانات كبيرة جداً', origin, 'request_too_large');
+    const w = await env.DB.prepare(`UPDATE user_data SET chats_json=?, settings_json=?, updated_at=datetime('now'), ver=ver+1 WHERE user_id=? AND ver=?`).bind(nChats, nSets, a.user.id, base).run();
+    const changed = w && w.meta ? Number(w.meta.changes) : 0;
+    if (!changed) return new Response(JSON.stringify({ conflict: true, chats: cc, settings: ss, ver: base }), { status: 409, headers: { 'Content-Type': 'application/json; charset=utf-8', ...corsHeaders(origin) } });
+    const r2 = await env.DB.prepare('SELECT ver FROM user_data WHERE user_id = ?').bind(a.user.id).first();
+    return jsonOk({ ok: true, ver: r2 ? Number(r2.ver) : base + 1, patch: true }, origin);
+  }
   if (!hasBase) {
     // legacy client: unconditional write
     await env.DB.prepare(
@@ -1961,6 +1991,21 @@ export default {
     }
 
     let result;
+    // Identical short questions get the same answer twice a day; cache them briefly so a
+    // repeated ask (retry, double tap, the same greeting) costs no provider quota at all.
+    const cacheable = !wantsStream && !body.strong && maxTokens <= 1024 && msgs.reduce((n, m) => n + String(m.content || '').length, 0) < 4000;
+    let cacheKey = '';
+    if (cacheable) {
+      try {
+        const raw = JSON.stringify({ m: msgs.map((x) => [x.role, String(x.content || '')]), k: maxTokens, t: model });
+        const d = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(raw));
+        cacheKey = Array.from(new Uint8Array(d)).slice(0, 12).map((b) => b.toString(16).padStart(2, '0')).join('');
+        const hit = replyCache.get(cacheKey);
+        if (hit && hit.exp > Date.now()) {
+          return new Response(JSON.stringify({ id: 'msg_modrek', type: 'message', role: 'assistant', model: tierLabel(model), content: [{ type: 'text', text: hit.text }], stop_reason: 'end_turn', stop_sequence: null, usage: { input_tokens: 0, output_tokens: 0 } }), { headers: { 'Content-Type': 'application/json', 'X-Modrek-Cache': 'hit', ...corsHeaders(origin) } });
+        }
+      } catch (e) { cacheKey = ''; }
+    }
     // Opt-in strongest-model path (body.strong). The coding loop asks for it after the fast models keep
     // failing the same error: it tries the strongest free coding models directly, in order, before the
     // normal chain. Nothing changes for requests that do not set it.
@@ -1977,6 +2022,7 @@ export default {
       if (!result && env.GROQ_API_KEY) { try { const g1 = await groqChat(env, msgs, maxTokens, wantsStream, true); if (g1) { result = g1; cleanStray = false } } catch (e) {} }
     }
     if (env.GEMINI_API_KEY || env.GROQ_API_KEY || env.OPENROUTER_API_KEY) { try { const g0 = await anyChat(env, msgs, maxTokens, wantsStream, hard); if (g0) { result = g0; cleanStray = false; } } catch {} }
+    if (result && cacheKey) { try { const t = typeof result === 'string' ? result : String(result.response || ''); if (t) { replyCache.set(cacheKey, { text: t, exp: Date.now() + 10 * 60 * 1000 }); if (replyCache.size > 200) { const first = replyCache.keys().next().value; replyCache.delete(first); } } } catch (e) {} }
     if (!result) try {
       if (env.GEMINI_API_KEY && (Date.now() < cfExhaustedUntil || (await env.NEWS.get('cf_exhausted').catch(() => null)))) { bucketDown(env, 'cloudflare', 3600, 'quota').catch(() => {}); throw new Error('quota exceeded (cached)'); }
       if (simDown(env, 'cloudflare')) throw new Error('quota exceeded (simulated)');

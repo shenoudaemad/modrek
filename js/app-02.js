@@ -283,7 +283,14 @@ async function syncNow(opts) {
       // apply to this device (only when no reply is being generated right now)
       if (typeof isTyping !== 'undefined' && isTyping) { pendingReload = true; } else if (applyMerged(merged)) refreshUi();
       if (same) { meta.ver = Number(rj.ver) || 0; meta.dirty = false; setSyncMeta(meta); break; }
-      const p = await fetch(MODREK_API_BASE + '/sync/data', { method: 'PUT', headers: Object.assign({ 'Content-Type': 'application/json' }, hdr), body: JSON.stringify({ chats: fit.data.chats, settings: fit.data.settings, base: Number(rj.ver) || 0 }) });
+      // Send only what changed: one conversation after one message, not the whole account.
+      const J = JSON.stringify, dChats = {}, dSets = {}, delKeys = [];
+      Object.keys(fit.data.chats).forEach(function(k) { if (J(sortObj(fit.data.chats[k])) !== J(sortObj(R.chats[k] || null))) dChats[k] = fit.data.chats[k]; });
+      Object.keys(R.chats).forEach(function(k) { if (!(k in fit.data.chats)) delKeys.push(k); });
+      Object.keys(fit.data.settings).forEach(function(k) { if (J(fit.data.settings[k]) !== J(R.settings[k])) dSets[k] = fit.data.settings[k]; });
+      const fullBody = J({ chats: fit.data.chats, settings: fit.data.settings, base: Number(rj.ver) || 0 });
+      const patchBody = J({ chats: dChats, settings: dSets, del: delKeys, base: Number(rj.ver) || 0, patch: true });
+      const p = await fetch(MODREK_API_BASE + '/sync/data', { method: 'PUT', headers: Object.assign({ 'Content-Type': 'application/json' }, hdr), body: (patchBody.length < fullBody.length * 0.8 ? patchBody : fullBody) });
       if (p.status === 409) { meta.ver = 0; meta.dirty = true; continue; } // somebody else wrote first: merge again
       if (p.status === 401) { syncUi('auth'); syncBusy = false; return; }
       if (p.status === 413) { syncUi('big'); meta.dirty = false; setSyncMeta(meta); break; }
