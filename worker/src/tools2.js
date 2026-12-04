@@ -66,7 +66,7 @@ export const MORE_TOOLS = {
     summary: (a) => `إرسال إشعار على موبايلك: ${short(a.title, 80)}\n${short(a.message, 300)}`,
     async run(env, uid, a) {
       const topic = await ntfyTopic(env, uid);
-      const r = await fetch('https://ntfy.sh/' + topic, { method: 'POST', headers: { Title: encodeURIComponent(short(a.title, 80) || 'Modrek'), 'Content-Type': 'text/plain; charset=utf-8' }, body: short(a.message, 1000), signal: AbortSignal.timeout(10000) });
+      const r = await fetch('https://ntfy.sh/' + topic, { method: 'POST', headers: { Title: '=?UTF-8?B?' + btoa(unescape(encodeURIComponent(short(a.title, 80) || 'Modrek'))) + '?=', 'Content-Type': 'text/plain; charset=utf-8' }, body: short(a.message, 1000), signal: AbortSignal.timeout(10000) });
       const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error('http ' + r.status);
       return { sent: true, topic, id: j.id };
     } },
