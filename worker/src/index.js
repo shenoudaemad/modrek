@@ -3,6 +3,7 @@ import { synthSpeech } from './tts.js';
 import { handleBench } from './bench.js';
 import { groundedNotes, SEARCH_RE } from './search.js';
 import { PERSONA, LIGHT_PERSONA } from './persona.js';
+import { sharedCooldowns, markCool, isCool, describe as describeProviders } from './router.js';
 import { toolCatalog, execTool, handleActionDecision, runPendingAction, listActionLog } from './agent.js';
 import { verifyBot, issueLinkCode, claimLinkCode, userIdForChat, unlinkChat } from './bot.js';
 import { handleAdmin, ensureAdminSchema, bumpUsage, isAdminEmail, getFlags } from './admin.js';
@@ -172,6 +173,7 @@ async function geminiOnce(env, model, msgs, maxTokens, stream, ac, ms, strong, p
       const h = geminiHealth.get(model) || { n: 0, t: 0 };
       h.n = Date.now() - h.t < 600000 ? h.n + 1 : 1; h.t = Date.now(); geminiHealth.set(model, h);
       geminiCool.set(model, Date.now() + (h.n >= 2 ? 60 : 5) * 60000);
+      markCool(env, 'gemini:' + model, h.n >= 2 ? 3600 : 300);
     }
     if (!r.ok) throw new Error('http ' + r.status);
     if (stream) { if (peek) { const t2 = setTimeout(() => ac.abort(), 5000); try { return await peekVisible(r.body, ac); } finally { clearTimeout(t2); } } return r.body; }
@@ -188,7 +190,7 @@ const groqCool = new Map();
 async function groqChat(env, msgs, maxTokens, stream, hard) {
   if (!env.GROQ_API_KEY) return null;
   for (const model of GROQ_MODELS) {
-    if (groqCool.get(model) > Date.now()) continue;
+    if (groqCool.get(model) > Date.now() || isCool(env, 'groq:' + model)) continue;
     try {
       const ac = new AbortController(); const timer = setTimeout(() => ac.abort(), stream ? 15000 : 45000);
       const oss = model.startsWith('openai/gpt-oss');
@@ -197,7 +199,7 @@ async function groqChat(env, msgs, maxTokens, stream, hard) {
         body: JSON.stringify({ model, messages: msgs, max_tokens: Math.max(maxTokens, hard ? 4000 : 1500), stream: !!stream, ...(oss ? { reasoning_effort: hard ? 'medium' : 'low' } : { reasoning_effort: 'none' }) }),
       });
       clearTimeout(timer);
-      if (r.status === 429 || r.status === 413) { groqCool.set(model, Date.now() + 60000); continue; }
+      if (r.status === 429 || r.status === 413) { groqCool.set(model, Date.now() + 60000); markCool(env, 'groq:' + model, 120); continue; }
       if (!r.ok) continue;
       if (stream) return r.body;
       const j = await r.json();
@@ -215,7 +217,7 @@ async function orChat(env, msgs, maxTokens, stream, hard) {
   if (!env.OPENROUTER_API_KEY) return null;
   const list = hard ? OR_MODELS : [OR_MODELS[1], OR_MODELS[0], OR_MODELS[2]];
   for (const model of list) {
-    if (orCool.get(model) > Date.now()) continue;
+    if (orCool.get(model) > Date.now() || isCool(env, 'openrouter:' + model)) continue;
     try {
       const ac = new AbortController(); const timer = setTimeout(() => ac.abort(), stream ? 15000 : 45000);
       const r = await fetch('https://openrouter.ai/api/v1/chat/completions', {
@@ -223,7 +225,7 @@ async function orChat(env, msgs, maxTokens, stream, hard) {
         body: JSON.stringify({ model, messages: msgs, max_tokens: Math.max(maxTokens, hard ? 4000 : 1500), stream: !!stream }),
       });
       clearTimeout(timer);
-      if (r.status === 429 || r.status === 402 || r.status === 413) { orCool.set(model, Date.now() + 60000); continue; }
+      if (r.status === 429 || r.status === 402 || r.status === 413) { orCool.set(model, Date.now() + 60000); markCool(env, 'openrouter:' + model, 120); continue; }
       if (!r.ok) continue;
       if (stream) return r.body;
       const j = await r.json();
@@ -269,7 +271,7 @@ async function geminiChatOnce(env, msgs, maxTokens, stream, attempt, hard) {
   const ms = hard ? (stream ? 20000 : 60000) : stream ? 6000 : 12000; // do not abort slow-but-alive models early: hedged racers already cover slowness
   const now = Date.now();
   let base = hard ? [...GEMINI_ORDER.filter((o) => o.strong), ...GEMINI_ORDER.filter((o) => !o.strong)].map((o, i) => ({ ...o, at: i * 1500 })) : GEMINI_ORDER;
-  let order = base.filter((o) => !(geminiCool.get(o.m) > now));
+  let order = base.filter((o) => !(geminiCool.get(o.m) > now) && !isCool(env, 'gemini:' + o.m));
   if (!order.length) order = GEMINI_ORDER.slice(-2);
   // shift start times so cooled-down models do not leave a gap
   const step = order.map((o, i) => ({ ...o, at: Math.min(o.at, i * 150) }));
@@ -1475,6 +1477,7 @@ export default {
     { const ap = new URL(request.url).pathname; if (ap.startsWith('/admin/')) return handleAdmin(request, env, origin, AUTHDEPS, ap); if (ap === '/flags' && request.method === 'GET') return jsonOk(await getFlags(env), origin); }
     if (request.method === 'GET') {
       const u = new URL(request.url);
+      if (u.pathname === '/v1/providers') { try { env.__cool = await sharedCooldowns(env); } catch (e) {} return jsonOk(describeProviders(env), origin); }
       if (u.pathname === '/ai-status') {
         if (rateHit('st:' + (request.headers.get('CF-Connecting-IP') || 'unknown'), 6)) return jsonError(429, 'حاول بعد دقيقة', origin, 'rate_limit_error');
         if (env.GROQ_API_KEY) return jsonOk({ ok: true, ai: true }, origin);
@@ -1636,6 +1639,7 @@ export default {
     const wantsStream = body.stream === true;
     let memUid = null;
     let noLive = false;
+    if (!light) { try { env.__cool = await sharedCooldowns(env); } catch (e) {} }
     const aiModel = light ? LIGHT_MODEL : MODEL;
     if (light) {
       const sysL = msgs.find((m) => m.role === 'system');
