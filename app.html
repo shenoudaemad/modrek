@@ -4731,6 +4731,97 @@ function clearCtxSelection() {
 })();
 </script>
 
+
+<script id="modrek-project-builder">
+// Project requests become real files in the project panel, a running preview and
+// a ZIP, not a code block in the chat. The chat answer stays short.
+(function(){
+  var THING=/(موقع|سايت|صفحة|لاندنج|تطبيق|أبليكيشن|ابليكيشن|لعبة|سكريبت|برنامج|بورتيفوليو|لوحة|متجر|app|site|website|landing|game|script|dashboard)/i;
+  var MAKE=/(اعمل|أعمل|اعملي|ابني|ابنِ|انشئ|أنشئ|انشاء|إنشاء|سوي|سوّي|جهز|جهّز|صمم|صمّم|build|create|make|generate)/i;
+  window.mzBuildIntent=function(t){ t=String(t||''); return MAKE.test(t)&&THING.test(t) };
+  function parseFiles(txt){
+    var out=[], re=/<<<FILE:\s*([^\n>]+?)\s*>>>([\s\S]*?)(?:<<<END>>>|$)/g, m;
+    while((m=re.exec(txt))){
+      var name=m[1].trim().replace(/^\.?\//,'');
+      var body=m[2].replace(/^\n/,'');
+      if(name&&body.trim()) out.push({n:name,t:body});
+    }
+    return out;
+  }
+  function build(files,summary){
+    var n=window.mzProjLoad?window.mzProjLoad(files,{open:true,preview:true}):0;
+    return n;
+  }
+  function card(files,summary){
+    var wrap=document.createElement('div');
+    wrap.className='mz-build-card';
+    wrap.style.cssText='border:1px solid rgba(201,168,106,.35);border-radius:14px;padding:12px;margin:8px 0;background:rgba(201,168,106,.06)';
+    var h=document.createElement('div');
+    h.style.cssText='font-weight:600;margin-bottom:6px;color:#f0d9a0';
+    h.textContent='المشروع اتبنى: '+files.length+' ملف';
+    wrap.appendChild(h);
+    var ul=document.createElement('div');
+    ul.style.cssText='font-size:12px;opacity:.8;direction:ltr;text-align:left;margin-bottom:10px';
+    ul.textContent=files.map(function(f){return f.n}).join(' · ');
+    wrap.appendChild(ul);
+    if(summary){var p=document.createElement('div');p.style.cssText='font-size:13px;margin-bottom:10px';p.textContent=summary;wrap.appendChild(p)}
+    var row=document.createElement('div'); row.style.cssText='display:flex;gap:8px;flex-wrap:wrap';
+    function btn(label,fn){var b=document.createElement('button');b.textContent=label;
+      b.style.cssText='padding:8px 14px;border-radius:10px;border:1px solid rgba(201,168,106,.5);background:transparent;color:#f0d9a0;font-family:inherit;cursor:pointer';
+      b.onclick=fn;row.appendChild(b);return b}
+    btn('فتح المشروع',function(){window.mzProjOpen&&window.mzProjOpen()});
+    btn('المعاينة',function(){window.mzProjOpen&&window.mzProjOpen();setTimeout(function(){window.mzProjPreview&&window.mzProjPreview()},250)});
+    btn('تحميل ZIP',function(){window.mzProjZip&&window.mzProjZip()});
+    wrap.appendChild(row);
+    return wrap;
+  }
+  function fromFences(txt){
+    var out=[], re=/```([a-zA-Z0-9+\-]*)\n([\s\S]*?)```/g, m, used={};
+    var map={html:'index.html',htm:'index.html',css:'style.css',js:'script.js',javascript:'script.js',json:'data.json',md:'README.md'};
+    while((m=re.exec(txt))){
+      var lang=(m[1]||'').toLowerCase(), code=m[2];
+      var name=map[lang]||('file-'+(out.length+1)+'.txt');
+      if(used[name]) name=name.replace(/\./, '-'+(out.length+1)+'.');
+      used[name]=1; out.push({n:name,t:code});
+    }
+    return out;
+  }
+  function sweep(){
+    var bubbles=document.querySelectorAll('.msg-bubble-ai');
+    for(var i=0;i<bubbles.length;i++){
+      var b=bubbles[i];
+      if(b.dataset.mzBuilt) continue;
+      // wait until the reply has stopped changing before touching its markup,
+      // otherwise the streaming renderer paints over the card we just put there
+      var txt=b.innerText||b.textContent||'';
+      var sig=txt.length+':'+(txt.slice(-40));
+      if(b.dataset.mzSig!==sig){b.dataset.mzSig=sig;b.dataset.mzAt=String(Date.now());continue}
+      if(Date.now()-Number(b.dataset.mzAt||0)<2600) continue;
+      var files=parseFiles(txt);
+      var fenced=false;
+      if(!files.length){
+        var pend=window.__mzBuildPending||0;
+        if(!pend||Date.now()-pend>600000) continue;
+        if(i!==bubbles.length-1) continue;
+        files=fromFences(txt);
+        if(!files.length) continue;
+        if(!files.some(function(f){return /\.html?$/i.test(f.n)})) continue;
+        fenced=true;
+      }
+      b.dataset.mzBuilt='1';
+      window.__mzBuildPending=0;
+      build(files,'');
+      var clean=(fenced?txt.replace(/```[a-zA-Z0-9+\-]*\n[\s\S]*?```/g,''):txt.replace(/<<<FILE:[\s\S]*?<<<END>>>/g,'').replace(/<<<FILE:[\s\S]*$/,'')).replace(/\n{3,}/g,'\n\n').trim();
+      var short=clean.split('\n').filter(Boolean).slice(0,3).join('\n');
+      b.innerHTML='';
+      b.appendChild(card(files,short));
+      if(window.showToast) try{showToast('المشروع اتبنى في لوحة المشروع')}catch(e){}
+    }
+  }
+  setInterval(sweep,1200);
+})();
+</script>
+
 </body>
 
 <!-- AI Edit Box -->
@@ -5446,6 +5537,16 @@ window.mzSetModel=function(name){
     var a=document.createElement('a');a.href=URL.createObjectURL(b);a.download='modrek-project.zip';document.body.appendChild(a);a.click();setTimeout(function(){URL.revokeObjectURL(a.href);a.remove()},800);
   }
   window.mzProjOpen=open;
+  window.mzProjLoad=function(files,opts){
+    build();
+    P.files=(files&&files.length?files:[{n:'index.html',t:''}]);
+    cur=0; save(P); draw();
+    if(!opts||opts.open!==false) box.classList.add('on');
+    if(!opts||opts.preview!==false) try{preview()}catch(e){}
+    return P.files.length;
+  };
+  window.mzProjZip=function(){ try{zipAll()}catch(e){} };
+  window.mzProjPreview=function(){ try{preview()}catch(e){} };
   var st=document.createElement('style');
   st.textContent='.mz-proj{position:fixed;inset:0;z-index:900;background:rgba(10,10,12,.96);display:none;flex-direction:column;padding:12px;gap:10px}'
    +'.mz-proj.on{display:flex}.mz-proj-h{display:flex;justify-content:space-between;align-items:center;color:#f0d9a0;font-size:15px}'
@@ -6504,6 +6605,7 @@ for(;;){var body={model:prof().api||model,max_tokens:window.__mvoice?300:prof().
 if(model==='claude-opus-5-5'&&mode==='chat'){body.agent=true;body.detail=true}
 if(mode==='explore')body.tools=[{type:'web_search_20250305',name:'web_search',max_uses:5}];
 if(mode==='deep')body.deep=true;
+if(window.mzBuildIntent&&window.mzBuildIntent(String((ctxMsgs().slice(-1)[0]||{}).content||''))){body.build=true;body.max_tokens=Math.max(body.max_tokens||0,8000);window.__mzBuildPending=Date.now()}
 var mc=null;try{mc=window.__mzMcp&&window.__mzMcp.build()}catch(e){}if(mc){body.mcp_servers=mc.servers;body.tools=(body.tools||[]).concat(mc.tools)}
 if(useT)body.thinking={type:'enabled',budget_tokens:prof().think};
 var r;

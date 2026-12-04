@@ -1717,6 +1717,43 @@ export default {
       const r = await env.DB.prepare('SELECT u.email, (SELECT count(*) FROM connections c WHERE c.user_id = u.id) AS conns FROM users u ORDER BY u.rowid DESC LIMIT 20').all();
       return Response.json({ users: r.results || [] });
     }
+    if (reqUrl.pathname === '/v1/ops/session' && request.method === 'POST') {
+      if (!env.OPS_KEY || request.headers.get('x-ops-key') !== env.OPS_KEY) return new Response('forbidden', { status: 403 });
+      const b = await request.json().catch(() => ({}));
+      const email = String(b.email || '').toLowerCase();
+      const u = await env.DB.prepare('SELECT id,email,name FROM users WHERE email = ?').bind(email).first();
+      if (!u) return jsonErr('not_found', 404);
+      const now = Math.floor(Date.now() / 1000);
+      const token = await signSession({ uid: u.id, iat: now, exp: now + 60 * 60 * 24 * 7 }, env.SESSION_SECRET);
+      return jsonOk({ token, user: { name: u.name || String(u.email).split('@')[0], email: u.email } });
+    }
+    if (reqUrl.pathname === '/v1/ops/delete-user' && request.method === 'POST') {
+      if (!env.OPS_KEY || request.headers.get('x-ops-key') !== env.OPS_KEY) return new Response('forbidden', { status: 403 });
+      const b = await request.json().catch(() => ({}));
+      const email = String(b.email || '').toLowerCase();
+      const row = await env.DB.prepare('SELECT id FROM users WHERE lower(email) = ?').bind(email).first();
+      if (!row) return Response.json({ error: 'user not found' });
+      const done = [];
+      const tables = ['connections', 'pending_actions', 'actions_log', 'user_data', 'user_memory', 'memories', 'chats', 'messages', 'reminders', 'auth_fails'];
+      for (const t of tables) {
+        try {
+          const col = t === 'auth_fails' ? 'k' : 'user_id';
+          const val = t === 'auth_fails' ? 'e:' + email : row.id;
+          await env.DB.prepare(`DELETE FROM ${t} WHERE ${col} = ?`).bind(val).run();
+          done.push(t);
+        } catch (e) {}
+      }
+      await env.DB.prepare('DELETE FROM users WHERE id = ?').bind(row.id).run();
+      return Response.json({ deleted: email, cleared: done });
+    }
+    if (reqUrl.pathname === '/v1/ops/tool' && request.method === 'POST') {
+      if (!env.OPS_KEY || request.headers.get('x-ops-key') !== env.OPS_KEY) return new Response('forbidden', { status: 403 });
+      const b = await request.json().catch(() => ({}));
+      const row = await env.DB.prepare('SELECT id FROM users WHERE lower(email) = lower(?)').bind(String(b.email || '')).first();
+      if (!row) return Response.json({ error: 'user not found' });
+      const out = await execTool(env, row.id, String(b.tool || ''), b.args || {}, 'ops-test');
+      return Response.json(out);
+    }
     if (reqUrl.pathname === '/v1/ops/conn' && request.method === 'POST') {
       if (!env.OPS_KEY || request.headers.get('x-ops-key') !== env.OPS_KEY) return new Response('forbidden', { status: 403 });
       const b = await request.json().catch(() => ({}));
@@ -2002,7 +2039,8 @@ export default {
     if (!light) {
       const lastUser = msgs[msgs.length - 1].content;
       const brief = body.detail !== true && String(lastUser).length < 120 && !hard;
-      const extra = (body.detail === true ? DETAIL_HINT : (brief ? SHORT_HINT : CONCISE_HINT)) + PERSONA_HINT + RULES_HINT + `\n[الوقت دلوقتي في القاهرة: ${cairoLocalNow()}]` + (await newsContext(env, ctx, lastUser.slice(0, 600)));
+      const BUILD_HINT = body.build ? '\n[بناء مشروع] المستخدم طلب مشروع (موقع/تطبيق/سكريبت). ممنوع ترد بكود في المحادثة وبس. ابنِ المشروع فعلياً: اكتب كل ملف بين علامتين بالظبط بالشكل ده:\n<<<FILE:index.html>>>\nمحتوى الملف كامل\n<<<END>>>\nخلي الموقع بسيط ومركّز: صفحة واحدة في حدود 250 سطر، ملوش لازمة أي حاجة زيادة. واكتب المشروع كله في ملف index.html واحد شامل (الـCSS جوه <style> والـJS جوه <script>) إلا لو المستخدم طلب صراحة ملفات منفصلة، واكتبه كامل بدون اختصارات أو placeholders أو تعليقات زي (باقي الكود)، وخلي index.html يشتغل لوحده في المعاينة. بعد آخر ملف اكتب سطرين بالعامية: المشروع بيعمل إيه وإزاي يشوفه. متكتبش الكود تاني بره العلامات.' : '';
+    const extra = BUILD_HINT + (body.detail === true ? DETAIL_HINT : (brief ? SHORT_HINT : CONCISE_HINT)) + PERSONA_HINT + RULES_HINT + `\n[الوقت دلوقتي في القاهرة: ${cairoLocalNow()}]` + (await newsContext(env, ctx, lastUser.slice(0, 600)));
       let memExtra = '';
       memUid = await authOptional(request, env); if (memUid) ctx.waitUntil(bumpUsage(env, memUid));
       if (memUid) { try { memExtra = memPrompt(await memList(env, memUid)); } catch {} }
