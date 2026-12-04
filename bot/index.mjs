@@ -364,6 +364,8 @@ async function handleCallback(cq, env, ctx) {
 __name(handleCallback, "handleCallback");
 __name2(handleCallback, "handleCallback");
 __name22(handleCallback, "handleCallback");
+const OWNER_CHAT = "8337947068";
+
 async function handleUpdate(update, env, ctx) {
   if (update && update.callback_query) {
     await handleCallback(update.callback_query, env, ctx);
@@ -420,6 +422,8 @@ async function handleUpdate(update, env, ctx) {
     const clean = await condense(env, messages, stripMarkers(reply));
     await save(env, chatId, [...messages, { role: "assistant", content: clean }]);
     const pref = await voicePref(env, chatId);
+    // Built-in default with no stored mode at all: auto — a voice note in gets a voice note back, plain text
+    // gets text. /voice on|off|auto is only an optional override; nothing has to be set for the default to work.
     const withVoice = pref === "1" ? true : pref === "0" ? false : !!wasVoice;
     const needsText = clean.length > 280 || /```|\d/.test(clean) || /https?:\/\//.test(clean);
     if (withVoice && !needsText) {
