@@ -3,6 +3,8 @@ import { synthSpeech } from './tts.js';
 import { handleBench } from './bench.js';
 import { groundedNotes, SEARCH_RE } from './search.js';
 import { deepResearch, DEEP_RE } from './research.js';
+// Sources are only shown when the person actually asked for research or search.
+const ASKED_SRC_RE = /(ابحث|ابحثلي|ابحث لي|اعمل بحث|بحث معمق|بحث عميق|هات مصادر|المصادر|مصادر|قارن|مقارنة|\bresearch\b|\bsources?\b)/i;
 import { PERSONA, LIGHT_PERSONA } from './persona.js';
 import { sharedCooldowns, markCool, isCool, describe as describeProviders } from './router.js';
 import { toolCatalog, execTool, handleActionDecision, runPendingAction, listActionLog, agentLoop } from './agent.js';
@@ -1932,7 +1934,7 @@ export default {
       const feeling = /(تعبان|تعبت|مضايق|زعلان|زهقان|حاسس|حاسسني|مبسوط|خايف|قلقان|مش عارف|مش قادر|محتار|فرحان|مكتئب|مليت|طفشت)/.test(lastUser);
       const wantsDeep = !feeling && (body.deep === true || DEEP_RE.test(lastUser)) && !(body.agent === true && AGENT_RE.test(lastUser));
       if (wantsDeep) { try { const dr = await deepResearch(env, lastUser); webExtra = (dr && dr.notes) || ''; webSources = (dr && dr.sources) || []; } catch {} }
-      else if (SEARCH_RE.test(lastUser) && !feeling && !(body.agent === true && AGENT_RE.test(lastUser))) { try { const gr = await groundedNotes(env, lastUser, msgs); webExtra = (gr && gr.notes) || ''; webSources = (gr && gr.sources) || []; } catch {} }
+      else if (SEARCH_RE.test(lastUser) && !feeling && !(body.agent === true && AGENT_RE.test(lastUser))) { try { const gr = await groundedNotes(env, lastUser, msgs); webExtra = (gr && gr.notes) || ''; webSources = ASKED_SRC_RE.test(lastUser) ? ((gr && gr.sources) || []) : []; } catch {} }
       if (String(webExtra || '').trim().length >= 80) webExtra += '\n[قاعدة الأرقام] انقل أي رقم من البيانات الحية زي ما هو بالظبط. ممنوع تألف نطاق أو تحسب متوسط من عندك، وممنوع تجمع رقمين مختلفين في جملة واحدة. لو مفيش رقم واضح في البيانات، قول إنك مش شايف سعر حديث دلوقتي. ولو البيانات الحية كلها بتواريخ أقدم من النهاردة، اذكر الرقم مع تاريخه وقل إنه آخر رقم متاح، وممنوع تقدّمه على إنه رقم النهاردة أو رقم دلوقتي.';
       if ((SEARCH_RE.test(lastUser) || wantsDeep) && String(webExtra || '').trim().length < 80) webExtra += '\n[مفيش نتائج مؤكدة] البحث مجابش نتايج موثوقة. قول إنك مش متأكد ومتألفش أسماء أو أرقام أو نتايج؛ ولو ينفع اسأله يوضح أكتر.';
       noLive = !feeling && (SEARCH_RE.test(lastUser) || wantsDeep) && String(webExtra || '').trim().length < 80;
