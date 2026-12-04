@@ -137,10 +137,16 @@
     return box;
   }
 
+  var AR = /[\u0600-\u06FF]/;
+  function dirOf(t) { return AR.test(String(t)) ? 'rtl' : 'ltr' }
   function line(html, color) {
     ui();
     var d = document.createElement('div');
     d.innerHTML = html;
+    var plain = d.textContent || '';
+    var dir = dirOf(plain);
+    d.setAttribute('dir', dir);
+    d.style.textAlign = dir === 'rtl' ? 'right' : 'left';
     if (color) d.style.color = color;
     logEl.appendChild(d);
     logEl.scrollTop = logEl.scrollHeight;
@@ -171,6 +177,7 @@
     d.rows.slice(0, 200).forEach(function (r) {
       var l = document.createElement('div');
       l.textContent = r.t + ' ' + r.s;
+      l.setAttribute('dir', 'ltr');
       l.style.cssText = 'padding:0 8px;white-space:pre-wrap;color:' + (r.t === '+' ? '#6cc76c' : r.t === '-' ? '#e06c6c' : '#9a9a9e') + ';background:' + (r.t === '+' ? 'rgba(60,160,60,.12)' : r.t === '-' ? 'rgba(180,60,60,.12)' : 'transparent');
       body.appendChild(l);
     });
@@ -251,7 +258,7 @@
         if (out && out.diff) { diffBlock(out.diff); out = out.text }
         var obs = typeof out === 'string' ? out : JSON.stringify(out);
         if (tool === 'run') lastRun = obs;
-        line('  ' + obs.split('\n').slice(0, 6).join('\n  '), obs.indexOf('أخطاء') === 0 ? '#e06c6c' : '#8f8f95');
+        obs.split('\n').slice(0, 6).forEach(function (o) { line('  ' + o, obs.indexOf('أخطاء') === 0 ? '#e06c6c' : '#8f8f95') });
         doneIdx = Math.min(plan.length, doneIdx + (tool === 'run' ? 0 : 1));
         drawPlan(plan, doneIdx);
 

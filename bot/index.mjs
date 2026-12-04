@@ -373,6 +373,7 @@ async function handleUpdate(update, env, ctx) {
   if (!msg || !msg.chat) return;
   const chatId = msg.chat.id;
   let text = typeof msg.text === "string" ? msg.text.trim() : "";
+  const wasVoice = !text && !!msg.voice;
   if (!text && msg.voice) {
     text = (await transcribe(env, msg.voice.file_id)).trim();
     if (!text) {
@@ -418,8 +419,16 @@ async function handleUpdate(update, env, ctx) {
     const reply = await ask(env, messages, mode, TIERS[tier].id, mem);
     const clean = await condense(env, messages, stripMarkers(reply));
     await save(env, chatId, [...messages, { role: "assistant", content: clean }]);
-    await sendLong(env, chatId, clean, buttonsFor(clean));
-    if (await voiceOn(env, chatId)) await sendVoiceReply(env, chatId, clean);
+    const pref = await voicePref(env, chatId);
+    const withVoice = pref === "1" ? true : pref === "0" ? false : !!wasVoice;
+    const needsText = clean.length > 280 || /```|\d/.test(clean) || /https?:\/\//.test(clean);
+    if (withVoice && !needsText) {
+      const said = await sendVoiceReply(env, chatId, clean);
+      if (!said) await sendLong(env, chatId, clean, buttonsFor(clean));
+    } else {
+      await sendLong(env, chatId, clean, buttonsFor(clean));
+      if (withVoice) await sendVoiceReply(env, chatId, clean);
+    }
   } finally {
     stopTyping();
   }
@@ -493,7 +502,15 @@ async function botCall(env, path, payload) {
   return r.json().catch(() => ({}));
 }
 
+async function voicePref(env, chatId) {
+  var m = memGet("v:" + chatId);
+  if (m != null) return String(m);
+  try { var v = await kvGet(env, "v:" + chatId); return v == null ? null : String(v); } catch (e) { return null }
+}
 async function voiceOn(env, chatId) {
+  return (await voicePref(env, chatId)) === "1";
+}
+async function voiceOnOld(env, chatId) {
   var mvv = memGet("v:" + chatId);
   if (mvv != null) return mvv === "1";
   try { return (await kvGet(env, "v:" + chatId)) === "1"; } catch (e) { return false; }
@@ -661,9 +678,16 @@ async function command(env, chatId, text) {
     const v = String(arg || "").toLowerCase();
     const on = v === "on" || v === "1" || v === "تشغيل";
     const off = v === "off" || v === "0" || v === "ايقاف" || v === "إيقاف";
-    if (!on && !off) {
-      const cur = await voiceOn(env, chatId);
-      await tg(env, "sendMessage", { chat_id: chatId, text: "الرد الصوتي: " + (cur ? "شغال" : "مقفول") + "\n/voice on — أرد عليك برسالة صوتية كمان\n/voice off — نص بس" });
+    const auto = v === "auto" || v === "تلقائي";
+    if (!on && !off && !auto) {
+      const cur = await voicePref(env, chatId);
+      const label = cur === "1" ? "دايماً صوت" : cur === "0" ? "نص بس" : "تلقائي (لو بعتت فويس ترد فويس)";
+      await tg(env, "sendMessage", { chat_id: chatId, text: "الرد الصوتي: " + label + "\n/voice on — صوت دايماً\n/voice off — نص بس\n/voice auto — تلقائي" });
+      return;
+    }
+    if (auto) {
+      memSet("v:" + chatId, ""); await kvDel(env, "v:" + chatId);
+      await tg(env, "sendMessage", { chat_id: chatId, text: "تمام، تلقائي: لو بعتت فويس هرد فويس، ولو كتبت هرد نص." });
       return;
     }
     memSet("v:" + chatId, on ? "1" : "0");
