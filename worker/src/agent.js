@@ -490,14 +490,21 @@ export async function agentLoop({ llm, exec, cat, msgs, maxSteps = 6 }) {
   const cards = [];
   const trace = [];
   const seen = new Map();
+  let plan = '';
   for (let step = 0; step < maxSteps; step++) {
     const out = String(await llm(work) || '').replace(/<think[\s\S]*?(<\/think>|$)/g, '').trim();
     const m = out.match(/\{[\s\S]*"tool"[\s\S]*\}/);
     let call = null;
     if (m) { try { const j = JSON.parse(m[0]); if (j && typeof j.tool === 'string') call = j; } catch (e) {} }
+    // A plan the model wrote before its tool call is kept and shown once, so a multi-step task is visible, not silent.
+    if (call && step === 0 && m) {
+      const before = out.slice(0, out.indexOf(m[0])).trim().replace(/^[-*•\s]+/, '');
+      if (before) plan = before.slice(0, 240);
+    }
     if (!call || !cat.find((t) => t.name === call.tool)) {
       trace.push({ step, done: true });
-      return { text: (cards.length ? out.replace(/(?:^|\n)[ \t]*<<[^\n]*$/, '') : out) + cards.map((c) => `\n\n[[modrek-confirm:${c.id}|${c.summary.replace(/\|/g, '/').replace(/\]\]/g, '')}]]`).join(''), cards, steps: step + 1, trace };
+      const body = (cards.length ? out.replace(/(?:^|\n)[ \t]*<<[^\n]*$/, '') : out) + cards.map((c) => `\n\n[[modrek-confirm:${c.id}|${c.summary.replace(/\|/g, '/').replace(/\]\]/g, '')}]]`).join('');
+      return { text: (plan && !body.includes(plan) ? plan + '\n\n' + body : body), cards, steps: step + 1, trace, plan };
     }
     const sig = call.tool + ':' + JSON.stringify(call.args || {});
     if (seen.get(sig)) {
