@@ -204,6 +204,7 @@ async function groqChat(env, msgs, maxTokens, stream, hard) {
   if (!env.GROQ_API_KEY) return null;
   for (const model of GROQ_MODELS) {
     if (groqCool.get(model) > Date.now() || isCool(env, 'groq:' + model)) continue;
+    const t0 = Date.now();
     try {
       const ac = new AbortController(); const timer = setTimeout(() => ac.abort(), hard ? (stream ? 15000 : 45000) : 8000);
       const oss = model.startsWith('openai/gpt-oss');
@@ -214,10 +215,11 @@ async function groqChat(env, msgs, maxTokens, stream, hard) {
       clearTimeout(timer);
       if (r.status === 429 || r.status === 413) { groqCool.set(model, Date.now() + 60000); markCool(env, 'groq:' + model, 120); continue; }
       if (!r.ok) continue;
-      if (stream) return r.body;
+      if (stream) { lastGem = { model, ms: Date.now() - t0 }; return r.body; }
       const j = await r.json();
       const t = j && j.choices && j.choices[0] && j.choices[0].message && j.choices[0].message.content;
       if (!t) continue;
+      lastGem = { model, ms: Date.now() - t0 };
       return { response: t, usage: j.usage };
     } catch {}
   }
@@ -231,6 +233,7 @@ async function orChat(env, msgs, maxTokens, stream, hard) {
   const list = hard ? OR_MODELS : [OR_MODELS[1], OR_MODELS[0], OR_MODELS[2]];
   for (const model of list) {
     if (orCool.get(model) > Date.now() || isCool(env, 'openrouter:' + model)) continue;
+    const t0 = Date.now();
     try {
       const ac = new AbortController(); const timer = setTimeout(() => ac.abort(), hard ? (stream ? 15000 : 45000) : 8000);
       const r = await fetch('https://openrouter.ai/api/v1/chat/completions', {
@@ -240,10 +243,11 @@ async function orChat(env, msgs, maxTokens, stream, hard) {
       clearTimeout(timer);
       if (r.status === 429 || r.status === 402 || r.status === 413) { orCool.set(model, Date.now() + 60000); markCool(env, 'openrouter:' + model, 120); continue; }
       if (!r.ok) continue;
-      if (stream) return r.body;
+      if (stream) { lastGem = { model, ms: Date.now() - t0 }; return r.body; }
       const j = await r.json();
       const t = j && j.choices && j.choices[0] && j.choices[0].message && j.choices[0].message.content;
       if (!t) continue;
+      lastGem = { model, ms: Date.now() - t0 };
       return { response: t, usage: j.usage };
     } catch {}
   }
@@ -1551,6 +1555,22 @@ export default {
     if (request.method === 'GET') {
       const u = new URL(request.url);
       if (u.pathname === '/v1/providers') { try { env.__cool = await sharedCooldowns(env); } catch (e) {} return jsonOk(describeProviders(env), origin); }
+      if (u.pathname === '/v1/now') {
+        try { env.__cool = await sharedCooldowns(env); } catch (e) {}
+        const cool = env.__cool || {};
+        const free = (k) => !(Number(cool[k]) > Date.now());
+        let model = '', provider = '';
+        const fast = GEMINI_ORDER.filter((o2) => !o2.strong).find((o2) => free('gemini:' + o2.m));
+        const strong = GEMINI_ORDER.filter((o2) => o2.strong).find((o2) => free('gemini:' + o2.m));
+        const gq = GROQ_MODELS.find((m) => free('groq:' + m));
+        const orm = OR_MODELS.find((m) => free('openrouter:' + m));
+        if (fast) { model = fast.m; provider = 'gemini'; }
+        else if (strong) { model = strong.m; provider = 'gemini'; }
+        else if (gq) { model = gq; provider = 'groq'; }
+        else if (orm) { model = orm; provider = 'openrouter'; }
+        else { model = MODEL; provider = 'cloudflare'; }
+        return new Response(JSON.stringify({ model, provider }), { headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', ...corsHeaders(origin) } });
+      }
       if (u.pathname === '/ai-status') {
         if (rateHit('st:' + (request.headers.get('CF-Connecting-IP') || 'unknown'), 6)) return jsonError(429, 'حاول بعد دقيقة', origin, 'rate_limit_error');
         if (env.GROQ_API_KEY) return jsonOk({ ok: true, ai: true }, origin);
@@ -1988,7 +2008,7 @@ export default {
           output_tokens: (usage && usage.completion_tokens) || 0,
         },
       }),
-      { headers: { 'Content-Type': 'application/json', ...corsHeaders(origin) } }
+      { headers: { 'Content-Type': 'application/json', 'X-Modrek-Model': lastGem.model || 'cloudflare', ...corsHeaders(origin) } }
     );
   },
 };

@@ -3079,10 +3079,9 @@ async function modrekDeleteAccount() {
         <svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M3 12h18M3 6h18M3 18h18"/></svg>
       </button>
 
-      <div class="model-select" onclick="showToast('🚀 تمام، اخترنا!')">
+      <div class="model-select" id="mzModelChip" title="الموديل اللي بيرد دلوقتي" style="cursor:default;pointer-events:none;opacity:.85">
         <div class="model-dot"></div>
-        <span>Modrek Pro</span>
-        <svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><polyline points="6 9 12 15 18 9"/></svg>
+        <span id="mzModelName" dir="ltr" style="font-size:12px;font-weight:500;color:var(--muted);letter-spacing:.2px">…</span>
       </div>
 
       <div class="topbar-tools">
@@ -5219,6 +5218,22 @@ async function mzPw(mode){var e=document.getElementById('mzPwErr');e.textContent
 })();
 </script>
 
+<script id="modrek-model-chip">
+// The header shows the model that actually answered, taken from the response header, never a guess.
+window.mzSetModel=function(name){
+  try{var el=document.getElementById('mzModelName'); if(!el) return;
+    var n=String(name||'').trim(); if(!n) return;
+    el.textContent=n.replace(/^@cf\//,'').replace(/^openai\//,'');
+    el.title='الموديل اللي رد: '+n;
+  }catch(e){}
+};
+(function(){
+  function now(){ try{
+    fetch('https://modrek-ai.shenoudaemadofficialpage.workers.dev/v1/now',{cache:'no-store'}).then(function(r){return r.ok?r.json():null}).then(function(j){ if(j&&j.model) window.mzSetModel(j.model) }).catch(function(){});
+  }catch(e){} }
+  if(document.readyState==='complete') now(); else addEventListener('load', now);
+})();
+</script>
 </body>
 </html>
 
@@ -6278,6 +6293,7 @@ function sched(){if(tmr)return;var gap=Math.min(250,60+full.length/60);tmr=setTi
 currentAbortController=new AbortController();
 try{
 var r=await request(function(m){phase=m;if(!full)bub.innerHTML=lab()});
+try{var _mm=r.headers.get('x-modrek-model');if(_mm&&window.mzSetModel)window.mzSetModel(_mm)}catch(e){}
 phase=prof().wait;
 var rd=r.body.getReader(),dc=new TextDecoder(),buf='';
 for(;;){var x=await rd.read();if(x.done)break;buf+=dc.decode(x.value,{stream:true});var ls=buf.split('\n');buf=ls.pop();
@@ -6462,7 +6478,7 @@ var SUG={'claude-sonnet-5-5':['اكتب لي بريداً رسمياً لطلب 
 'claude-opus-5-5':['حلّل مزايا وعيوب بدء مشروع صغير برأس مال محدود','قارن بين الذهب والعقار كوسيلة ادخار طويلة المدى','ساعدني أقيّم قراراً مهنياً صعباً: ','ضع إطاراً لاختيار التخصص الجامعي المناسب'],
 'claude-haiku-5-5':['ما الفرق بين «إنّ» و«أنّ»؟','ترجم للإنجليزية: صباح الخير','اقترح عنواناً قصيراً لمنشور عن القهوة','كم دقيقة في 3.5 ساعة؟'],
 'modrek-code':['اكتب API بسيط بـ Node.js وExpress مع JWT','ساعدني أصلح هذا الخطأ: ','صمّم قاعدة بيانات لمتجر إلكتروني','راجع هذا الكود وحسّنه: ']};
-function greet(){var h=new Date().getHours(),n='';try{n=(JSON.parse(localStorage.getItem('modrek_session')||'{}').name||'').split(' ')[0].trim()}catch(e){}var hello=(h>=5&&h<12?'صباح الخير':'مساء الخير');if(window.__mzAdmin)return hello+' يا مدير'+(n?' '+n:'')+' 👑 النظام تحت أمرك';if(!n)return hello+'… بماذا تفكّر اليوم؟';var ar=/[\u0600-\u06FF]/.test(n);var L=String.fromCharCode(0x2066),P=String.fromCharCode(0x2069);return hello+' '+L+n+P+'… بماذا تفكّر اليوم؟'}
+function greet(){var h=new Date().getHours(),n='';try{n=(JSON.parse(localStorage.getItem('modrek_session')||'{}').name||'').split(' ')[0].trim()}catch(e){}var hello=(h>=5&&h<12?'صباح الخير':'مساء الخير');if(window.__mzAdmin){var A=String.fromCharCode(0x2066),Z=String.fromCharCode(0x2069);return hello+' يا مدير'+(n?' '+A+n+Z:'')+' 👑، النظام تحت أمرك'}if(!n)return hello+'… بماذا تفكّر اليوم؟';var ar=/[\u0600-\u06FF]/.test(n);var L=String.fromCharCode(0x2066),P=String.fromCharCode(0x2069);return hello+' '+L+n+P+'… بماذا تفكّر اليوم؟'}
 function DK(){return'modrek_draft_'+model}
 function decorate(){document.documentElement.style.setProperty('--mz-greet',JSON.stringify(TEMP?'محادثة مؤقتة':greet()));var w=$('#welcomeScreen');if(!w)return;
 
@@ -7167,7 +7183,7 @@ function us(){return api('/admin/users').then(function(d){body('<input type="tex
 function fl(){return api('/admin/flags').then(function(f){body('<label style="display:flex;gap:10px;align-items:center;margin:8px 0"><input type="checkbox" id="mzSg" '+(f.signups_open?'checked':'')+'> السماح بتسجيل مستخدمين جدد</label><div style="margin:12px 0 6px">إعلان يظهر لكل المستخدمين (اتركه فارغًا لإخفائه)</div><input type="text" id="mzAn" maxlength="300" value="'+esc(f.announcement)+'"><div style="margin-top:12px"><button class="act" id="mzSv">حفظ</button></div><div class="note">إغلاق التسجيل بيمنع الحسابات الجديدة فقط، والحسابات الحالية بتكمل عادي.</div>');pan.querySelector('#mzSv').onclick=function(){api('/admin/flags',{signups_open:pan.querySelector('#mzSg').checked,announcement:pan.querySelector('#mzAn').value}).then(function(){alert('تم الحفظ');showAnn()}).catch(function(e){alert(e.message)})}})}
 function au(){return api('/admin/audit').then(function(d){body('<table><tr><th>الوقت</th><th>الإجراء</th><th>الهدف</th></tr>'+(d.audit.map(function(r){return '<tr><td>'+esc(r.created_at)+'</td><td>'+esc(r.action)+'</td><td>'+esc(r.target||'')+'</td></tr>'}).join('')||'<tr><td colspan="3">مفيش إجراءات لسه</td></tr>')+'</table>')})}
 function showAnn(){fetch(B+'/flags').then(function(r){return r.json()}).then(function(f){var e=document.getElementById('mzAnn');if(!f.announcement){if(e)e.remove();return}if(!e){e=document.createElement('div');e.id='mzAnn';e.style.cssText='position:fixed;top:0;left:0;right:0;z-index:9980;text-align:center;padding:8px 12px;font-size:13.5px;background:linear-gradient(90deg,#3b2a78,#7c5cdb);color:#fff';document.body.appendChild(e)}e.textContent=f.announcement}).catch(function(){})}
-function init(){showAnn();if(!tok())return;fetch(B+'/auth/session',{headers:{Authorization:'Bearer '+tok()}}).then(function(r){return r.ok?r.json():null}).then(function(j){if(j&&j.is_admin){window.__mzAdmin=true;document.documentElement.setAttribute('data-admin','');ensure();try{decorate&&0}catch(e){}document.documentElement.style.setProperty('--mz-greet',JSON.stringify((new Date().getHours()>=5&&new Date().getHours()<12?'صباح الخير':'مساء الخير')+' يا مدير 👑 النظام تحت أمرك'))}}).catch(function(){})}
+function init(){showAnn();if(!tok())return;fetch(B+'/auth/session',{headers:{Authorization:'Bearer '+tok()}}).then(function(r){return r.ok?r.json():null}).then(function(j){if(j&&j.is_admin){window.__mzAdmin=true;document.documentElement.setAttribute('data-admin','');ensure();try{decorate&&0}catch(e){}document.documentElement.style.setProperty('--mz-greet',JSON.stringify((new Date().getHours()>=5&&new Date().getHours()<12?'صباح الخير':'مساء الخير')+' يا مدير 👑، النظام تحت أمرك'))}}).catch(function(){})}
 setTimeout(init,1200);
 })();
 </script>
