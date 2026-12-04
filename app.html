@@ -2026,7 +2026,9 @@ body{background:var(--bg);font-family:var(--font-body);-webkit-font-smoothing:an
 .topbar{height:56px;padding:0 12px;background:transparent;border-bottom:none;backdrop-filter:none;box-shadow:none}
 .topbar-toggle,.icon-btn{width:36px;height:36px;border:none;border-radius:10px;color:#b4b4b4;background:transparent}
 .topbar-toggle:hover,.icon-btn:hover{background:var(--gpt-hover);color:#fff}
-.mz-n{unicode-bidi:isolate;direction:ltr}
+.msg-bubble-ai ol{list-style-position:inside}
+.mz-li{margin:3px 0;padding-inline-start:0}
+.msg-bubble-ai ol>li{padding-inline-start:0}
 .model-select{border:none;background:transparent;padding:8px 12px;border-radius:12px;font-size:18px;font-weight:500;color:var(--text);gap:6px}
 .model-select:hover{background:var(--gpt-hover);border:none}
 .model-dot{display:none}
@@ -6172,7 +6174,7 @@ function flush(){if(!buf.length)return;var q=buf.map(function(x){return x.replac
 L.forEach(function(l){var m=l.match(/^\s*(?:[-*•◦]|\d+[.)]|[٠-٩]+[.)])\s+(.*\S)\s*$/);if(m){buf.push(m[1].replace(/\*\*/g,''));return}flush();out.push(l.replace(/^\s*#{1,6}\s+/,'').replace(/^\*\*([^*]+)\*\*\s*:?\s*$/,'$1'))});flush();
 return out.join('\n')}catch(e){return t}}
 window.md=md;
-function mkn(s){return String(s).replace(/^(\s*)([0-9\u0660-\u0669]{1,2})\s*([.)\u066B])\s*/,function(_,sp,num,d){return sp+'<span class="mz-n" dir="ltr">'+num+d+'</span> '})}
+function mkn(s){var L=String.fromCharCode(0x2066),P=String.fromCharCode(0x2069);return String(s).replace(/^(\s*)([0-9\u0660-\u0669]{1,2})\s*([.)\u066B])\s*/,function(_,sp,num,d){return sp+L+num+d+P+' '})}
 function md(t){
 var bl=[];t=t.replace(/```(\w*)\n?([\s\S]*?)(```|$)/g,function(_,l,c,e){bl.push((l==='svg'&&e?svgPrev(c):'')+'<div class="code-block"><div class="code-lang">'+(l||'code')+'</div>'+esc(c.replace(/\n$/,''))+'</div>');return '\u0000'+(bl.length-1)+'\u0000'});
 var L=esc(t).split('\n'),o=[],list=null,tb=[],p=[];
@@ -6186,7 +6188,7 @@ if((m=l.match(/^\u0000(\d+)\u0000$/))){fp();fl();o.push(bl[m[1]]);return}
 if((m=l.match(/^(#{1,4})\s+(.*)/))){fp();fl();o.push('<h'+m[1].length+'>'+mkn(inl(m[2]))+'</h'+m[1].length+'>');return}
 if(/^-{3,}$/.test(l.trim())){fp();fl();o.push('<hr>');return}
 if((m=l.match(/^\s*[-*•]\s+(.*)/))){fp();if(list!=='ul'){fl();o.push('<ul>');list='ul'}o.push('<li>'+mkn(inl(m[1]))+'</li>');return}
-if((m=l.match(/^\s*\d+[.)]\s+(.*)/))){fp();if(list!=='ol'){fl();o.push('<ol>');list='ol'}o.push('<li>'+mkn(inl(m[1]))+'</li>');return}
+if((m=l.match(/^\s*\d+[.)]\s+(.*)/))){fp();fl();o.push('<div class="mz-li">'+mkn(inl(l.trim()))+'</div>');return}
 if((m=l.match(/^&gt;\s?(.*)/))){fp();fl();o.push('<blockquote>'+mkn(inl(m[1]))+'</blockquote>');return}
 if(!l.trim()){fp();fl();return}fl();p.push(l)});
 fp();fl();ft();return o.join('')}
