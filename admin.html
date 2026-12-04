@@ -76,13 +76,17 @@ input[type=text],textarea{width:100%;background:#0d111a;border:1px solid var(--l
 (function(){
   var API='https://modrek-ai.shenoudaemadofficialpage.workers.dev';
   function tok(){
+    var raw='';
+    try{ raw=localStorage.getItem('modrek_session')||''; }catch(e){ return ''; }
+    // a bare JWT string, or JSON that contains one: both are valid here
+    var m=raw.match(/eyJ[\w-]+\.[\w-]+\.[\w-]+/);
+    if(m) return m[0];
     try{
-      var raw=localStorage.getItem('modrek_session')||'';
       var o=JSON.parse(raw||'{}');
       var ks=['token','jwt','session','id_token','access_token'];
       for(var i=0;i<ks.length;i++){if(typeof o[ks[i]]==='string'&&o[ks[i]])return o[ks[i]]}
       for(var k in o){if(typeof o[k]==='string'&&/^eyJ[\w-]+\./.test(o[k]))return o[k]}
-      var m=raw.match(/eyJ[\w-]+\.[\w-]+\.[\w-]+/);return m?m[0]:'';
+      return '';
     }catch(e){return ''}
   }
   function H(extra){var t=tok();var h=extra||{};if(t)h['Authorization']='Bearer '+t;return h}
