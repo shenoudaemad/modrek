@@ -1338,7 +1338,7 @@ async function handleTranscribe(request, env, origin) {
 
 
 // ── Agent mode (Modrek Max with connected accounts) ──
-const AGENT_RE = /(بريد|ايميل|إيميل|جيميل|gmail|mail|رسالة|ميعاد|موعد|اجتماع|تقويم|calendar|درايف|drive|ملف|github|جيت|repo|issue|notion|نوشن|slack|سلاك|dropbox|دروب|spotify|سبوتيفاي|linkedin|لينكد|فيسبوك|facebook|انستجرام|إنستجرام|instagram|بوست|ابعت|ارسل|أرسل|افتح|اعمل لي|اعملي|دوّر في)/i;
+const AGENT_RE = /(طقس|الجو |weather|ويكيبيديا|wikipedia|حوّل|حول لي|تحويل عملة|convert|إشعار|اشعار|notify|ntfy|بريد|ايميل|إيميل|جيميل|gmail|mail|رسالة|ميعاد|موعد|اجتماع|تقويم|calendar|درايف|drive|ملف|github|جيت|repo|issue|notion|نوشن|slack|سلاك|dropbox|دروب|spotify|سبوتيفاي|linkedin|لينكد|فيسبوك|facebook|انستجرام|إنستجرام|instagram|بوست|ابعت|ارسل|أرسل|افتح|اعمل لي|اعملي|دوّر في)/i;
 function agentSystem(cat) {
   const list = cat.map((t) => `- ${t.name}(${Object.keys(t.params).join(', ')}): ${t.desc}`).join('\n');
   return '\n[وضع التنفيذ] عندك أدوات على حسابات المستخدم المربوطة:\n' + list +

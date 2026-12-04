@@ -1,4 +1,5 @@
 import { groundedNotes } from './search.js';
+import { execTool, runPendingAction } from './agent.js';
 // Admin-only benchmark runner: POST /admin/bench with header x-bench-key. Runs one prompt on one named model.
 export async function handleBench(request, env, anyChat) {
   const key = request.headers.get('x-bench-key') || '';
@@ -7,6 +8,12 @@ export async function handleBench(request, env, anyChat) {
   if (!b || !b.model || !Array.isArray(b.messages)) return new Response('bad', { status: 400 });
   const t0 = Date.now();
   try {
+    if (b.provider === 'tool') { // admin proof of a tool through the real execTool / confirm path, as a synthetic user
+      const uid = 'bench-user';
+      const r = await execTool(env, uid, b.tool, b.args || {}, 'bench');
+      if (r.pending && b.confirm) { const d = await runPendingAction(env, uid, r.pending.id, true, 'bench'); return Response.json({ stage: 'confirmed', card: r.pending.summary, done: d }); }
+      return Response.json(r);
+    }
     if (b.provider === 'chain') { // failover test: drop named keys so the chain must fall through
       const e2 = Object.assign({}, env); for (const k of (b.drop || [])) e2[k] = undefined;
       const r = await anyChat(e2, b.messages, b.max_tokens || 400, false, !!b.hard);

@@ -24,7 +24,54 @@ function bodyText(p) {
 const mime = (to, subject, body, extra = '') => b64u(`To: ${to}\r\nSubject: =?UTF-8?B?${btoa(unescape(encodeURIComponent(subject)))}?=\r\nContent-Type: text/plain; charset=UTF-8\r\n${extra}\r\n${body}`);
 const short = (s, n = 300) => String(s || '').slice(0, n);
 
+async function ntfyTopic(env, uid) {
+  const d = new TextEncoder().encode('modrek-ntfy:' + uid + ':' + (env.BENCH_KEY || 'k'));
+  const h = [...new Uint8Array(await crypto.subtle.digest('SHA-256', d))].map((x) => x.toString(16).padStart(2, '0')).join('');
+  return 'modrek-' + h.slice(0, 20);
+}
+
 export const MORE_TOOLS = {
+
+  // ── Keyless public tools (provider "public": always available, no account needed) ──
+  web_search: { provider: 'public', effect: false, desc: 'Search the live web (Tavily) and return top results with snippets.', params: { query: 'search query' },
+    async run(env, uid, a) {
+      if (!env.TAVILY_API_KEY) throw new Error('search unavailable');
+      const r = await fetch('https://api.tavily.com/search', { method: 'POST', headers: { ...J, Authorization: 'Bearer ' + env.TAVILY_API_KEY }, body: JSON.stringify({ query: short(a.query, 300), max_results: 5, include_answer: true }), signal: AbortSignal.timeout(15000) });
+      const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error('http ' + r.status);
+      return { answer: short(j.answer, 600), results: (j.results || []).map((x) => ({ title: short(x.title, 100), url: x.url, snippet: short(x.content, 240) })) };
+    } },
+  weather: { provider: 'public', effect: false, desc: 'Current weather and 3-day forecast for a city (Open-Meteo).', params: { city: 'city name, e.g. Alexandria' },
+    async run(env, uid, a) {
+      const g = await (await fetch('https://geocoding-api.open-meteo.com/v1/search?count=1&name=' + encodeURIComponent(short(a.city, 80)), { signal: AbortSignal.timeout(10000) })).json();
+      const p = g.results && g.results[0]; if (!p) throw new Error('city not found');
+      const w = await (await fetch(`https://api.open-meteo.com/v1/forecast?latitude=${p.latitude}&longitude=${p.longitude}&current=temperature_2m,apparent_temperature,relative_humidity_2m,wind_speed_10m,weather_code&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max&forecast_days=3&timezone=auto`, { signal: AbortSignal.timeout(10000) })).json();
+      return { place: p.name + ', ' + (p.country || ''), now: w.current, daily: w.daily };
+    } },
+  currency_convert: { provider: 'public', effect: false, desc: 'Convert an amount between currencies with a live rate (e.g. USD to EGP).', params: { amount: 'number', from: 'ISO code like USD', to: 'ISO code like EGP' },
+    async run(env, uid, a) {
+      const f = String(a.from || '').toUpperCase(), to = String(a.to || '').toUpperCase(); if (!/^[A-Z]{3}$/.test(f) || !/^[A-Z]{3}$/.test(to)) throw new Error('bad currency');
+      const j = await (await fetch('https://open.er-api.com/v6/latest/' + f, { signal: AbortSignal.timeout(10000) })).json();
+      const rate = j.rates && j.rates[to]; if (!rate) throw new Error('rate unavailable');
+      const amt = Number(a.amount) || 1; return { rate, amount: amt, result: Math.round(amt * rate * 100) / 100, from: f, to, updated: j.time_last_update_utc };
+    } },
+  wiki_summary: { provider: 'public', effect: false, desc: 'Short Wikipedia summary of a topic. lang is ar or en.', params: { topic: 'topic title', lang: 'ar or en' },
+    async run(env, uid, a) {
+      const l = String(a.lang) === 'en' ? 'en' : 'ar';
+      const s = await (await fetch(`https://${l}.wikipedia.org/w/rest.php/v1/search/title?limit=1&q=${encodeURIComponent(short(a.topic, 100))}`, { headers: { 'User-Agent': 'modrek-ai/1.0 (https://modrek.pages.dev)' }, signal: AbortSignal.timeout(10000) })).json();
+      const pg = s.pages && s.pages[0]; if (!pg) throw new Error('not found');
+      const j = await (await fetch(`https://${l}.wikipedia.org/api/rest_v1/page/summary/${encodeURIComponent(pg.key)}`, { headers: { 'User-Agent': 'modrek-ai/1.0 (https://modrek.pages.dev)' }, signal: AbortSignal.timeout(10000) })).json();
+      return { title: j.title, summary: short(j.extract, 900), url: j.content_urls && j.content_urls.desktop && j.content_urls.desktop.page };
+    } },
+  push_notify: { provider: 'public', effect: true, desc: 'Send a push notification to the user phone through ntfy (topic is private to the user). Needs confirmation.', params: { title: 'short title', message: 'notification text' },
+    summary: (a) => `إرسال إشعار على موبايلك: ${short(a.title, 80)}\n${short(a.message, 300)}`,
+    async run(env, uid, a) {
+      const topic = await ntfyTopic(env, uid);
+      const r = await fetch('https://ntfy.sh/' + topic, { method: 'POST', headers: { Title: encodeURIComponent(short(a.title, 80) || 'Modrek'), 'Content-Type': 'text/plain; charset=utf-8' }, body: short(a.message, 1000), signal: AbortSignal.timeout(10000) });
+      const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error('http ' + r.status);
+      return { sent: true, topic, id: j.id };
+    } },
+  push_topic: { provider: 'public', effect: false, desc: 'Show the private ntfy topic name the user should subscribe to in the ntfy app.', params: {},
+    async run(env, uid) { return { topic: await ntfyTopic(env, uid), how: 'install the ntfy app and subscribe to this topic' }; } },
   // ── Gmail ──
   gmail_read: { provider: 'google', effect: false, desc: 'Read one Gmail message (headers + text body) by id from gmail_search.', params: { id: 'message id' },
     async run(env, uid, a, t) { const d = await call(`https://gmail.googleapis.com/gmail/v1/users/me/messages/${gid(a.id)}?format=full`, t); return { id: d.id, thread: d.threadId, from: hdr(d, 'From'), to: hdr(d, 'To'), subject: hdr(d, 'Subject'), date: hdr(d, 'Date'), body: short(bodyText(d.payload) || d.snippet, 6000) }; } },

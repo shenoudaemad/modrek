@@ -377,7 +377,7 @@ async function gh(url, t) {
 }
 
 export function toolCatalog(providers) {
-  const have = new Set(providers.map((p) => p.provider));
+  const have = new Set([...providers.map((p) => p.provider), 'public']);
   return Object.entries(TOOLS).filter(([, t]) => have.has(t.provider)).map(([name, t]) => ({
     name, effect: t.effect, desc: t.desc, params: t.params,
   }));
@@ -408,7 +408,7 @@ export async function execTool(env, uid, name, args, channel) {
   const t = TOOLS[name];
   if (!t) return { error: 'unknown tool' };
   await ensureConnSchema(env);
-  const tok = await getAccessToken(env, uid, t.provider);
+  const tok = t.provider === 'public' ? 'public' : await getAccessToken(env, uid, t.provider);
   if (!tok) {
     await logAction(env, uid, t.provider, name, t.effect, argsSummary(t, args), 'no_account', '', channel);
     return { error: 'account not connected' };
@@ -460,7 +460,7 @@ export async function runPendingAction(env, uid, id, confirm, channel) {
     return { status: 'failed' };
   }
   try {
-    const tok = await getAccessToken(env, uid, row.provider);
+    const tok = row.provider === 'public' ? 'public' : await getAccessToken(env, uid, row.provider);
     if (!tok) throw new Error('account not connected');
     const res = await t.run(env, uid, JSON.parse(row.args_json), tok);
     await env.DB.prepare("UPDATE pending_actions SET status='done', result_text=? WHERE id = ?").bind(JSON.stringify(res).slice(0, 500), id).run();
