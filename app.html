@@ -5007,6 +5007,7 @@ function line(c,m){var s=el('span',c,m+(/\n$/.test(m)?'':'\n'));pre.appendChild(
 function on(d){if(d.t==='out'){n++;line('',d.m)}else if(d.t==='err'){n++;line('e',d.m);errs.push(d.m)}else if(d.t==='error'){n++;line('e',d.m);errs.push(d.m)}else if(d.t==='status'){st.textContent=d.m}
 else if(d.t==='done'){var sec=((Date.now()-t0)/1000).toFixed(1);if(!n)line('s','(لا توجد مخرجات)');st.textContent=(errs.length?'انتهى بأخطاء':'اكتمل')+' • '+sec+' ث';
 if(errs.length){var fx=el('button',null,'أصلح الخطأ');fx.type='button';fx.onclick=function(){ask('هذا الكود أعطى خطأً عند التشغيل. أصلحه وأعطني النسخة الكاملة المصححة مع شرح مختصر لسبب الخطأ:\n\n'+fence(lang,code)+'\n\nالخطأ:\n'+fence('',errs.join('\n').slice(0,3000)))};h.insertBefore(fx,cl)}}}
+if(/^html$/.test(lang)){var fr=document.createElement('iframe');fr.setAttribute('sandbox','allow-scripts allow-forms');fr.style.cssText='width:100%;height:320px;border:1px solid var(--border);border-radius:10px;background:#fff;margin-top:8px';fr.srcdoc=code;o.appendChild(fr);st.textContent='معاينة مباشرة';return}
 if(/^(py|python)$/.test(lang))runPy(code,on);else runJS(code,on)}
 /* ---- ZIP (store only) ---- */
 var CT=(function(){var t=[],c,i,k;for(i=0;i<256;i++){c=i;for(k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;t[i]=c>>>0}return t})();
@@ -5030,6 +5031,7 @@ chat.addEventListener('scroll',function(){AM.classList.remove('on')},{passive:tr
 function decor(){if(busy())return;[].forEach.call(chat.querySelectorAll('.msg-bubble-ai .code-block:not([data-mz18])'),function(b){b.dataset.mz18=1;var h=b.querySelector('.code-lang');if(!h)return;
 var host=h.querySelector('.mz-cbar')||h,l=langOf(b);function mk(t,f,c){var x=el('button',c||null,t);x.type='button';x.onclick=f;return x}
 if(/^(py|python|js|javascript|mjs)$/.test(l))host.insertBefore(mk('تشغيل',function(){panel(b,l,codeOf(b))}),host.firstChild);
+else if(/^html$/.test(l))host.insertBefore(mk('معاينة',function(){panel(b,l,codeOf(b))}),host.firstChild);
 host.appendChild(mk('⋯',function(ev){var r=ev.currentTarget.getBoundingClientRect();cur={l:l,c:codeOf(b)};AM.classList.add('on');AM.style.top=Math.min(r.bottom+4,innerHeight-AM.offsetHeight-8)+'px';AM.style.left=Math.max(8,Math.min(r.left,innerWidth-AM.offsetWidth-8))+'px'},'mz-am-btn'));
 var all=[].slice.call(b.closest('.msg-bubble-ai').querySelectorAll('.code-block'));
 if(all.length>1&&all[0]===b)host.appendChild(mk('تنزيل الكل ZIP',function(){projectZip([].slice.call(b.closest('.msg-bubble-ai').querySelectorAll('.code-block')))}))})}
