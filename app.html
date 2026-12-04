@@ -1388,7 +1388,7 @@
 .msg-bubble-ai,.msg-bubble-user{font-size:var(--mz-fs,16px)}
 /* greeting */
 .welcome h1{font-size:0!important;line-height:1.3!important}
-.welcome h1::after{content:var(--mz-greet,'بماذا تفكّر اليوم؟')!important;font-size:30px!important;font-weight:500;display:block}
+.welcome h1::after{content:var(--mz-greet,'بماذا تفكّر اليوم؟')!important;font-size:30px!important;font-weight:500;display:block;white-space:pre-line;unicode-bidi:plaintext}
 .mz-sugg{display:grid;grid-template-columns:1fr 1fr;gap:8px;width:min(640px,100%);margin:26px auto 0}
 .mz-sugg button{padding:12px 16px;border:1px solid var(--border);border-radius:16px;background:transparent;color:var(--text);font:inherit;font-size:14px;line-height:1.5;text-align:start;cursor:pointer;transition:background .15s}
 .mz-sugg button:hover{background:var(--gpt-hover)}
@@ -2062,7 +2062,7 @@ body{background:var(--bg);font-family:var(--font-body);-webkit-font-smoothing:an
 .welcome > div:first-child{display:none!important}
 .welcome h1{font-size:0;line-height:1.3}
 .welcome h1 *{display:none}
-.welcome h1::after{content:'بماذا تفكّر اليوم؟';font-size:32px;font-weight:500;color:var(--text);font-family:var(--font-display)}
+.welcome h1::after{content:'بماذا تفكّر اليوم؟';font-size:32px;font-weight:500;color:var(--text);font-family:var(--font-display);white-space:pre-line;unicode-bidi:plaintext}
 .welcome p{display:none}
 .welcome p ~ div{background:transparent!important;border:none!important;padding:0!important;margin-top:28px!important}
 .welcome p ~ div > div{background:none!important;-webkit-text-fill-color:#6f6f6f!important;color:#6f6f6f!important;animation:none!important;letter-spacing:1.5px!important;font-size:11px!important;font-weight:500!important;margin:2px 0!important}
@@ -6357,7 +6357,7 @@ var SUG={'claude-sonnet-5-5':['اكتب لي بريداً رسمياً لطلب 
 'claude-opus-5-5':['حلّل مزايا وعيوب بدء مشروع صغير برأس مال محدود','قارن بين الذهب والعقار كوسيلة ادخار طويلة المدى','ساعدني أقيّم قراراً مهنياً صعباً: ','ضع إطاراً لاختيار التخصص الجامعي المناسب'],
 'claude-haiku-5-5':['ما الفرق بين «إنّ» و«أنّ»؟','ترجم للإنجليزية: صباح الخير','اقترح عنواناً قصيراً لمنشور عن القهوة','كم دقيقة في 3.5 ساعة؟'],
 'modrek-code':['اكتب API بسيط بـ Node.js وExpress مع JWT','ساعدني أصلح هذا الخطأ: ','صمّم قاعدة بيانات لمتجر إلكتروني','راجع هذا الكود وحسّنه: ']};
-function greet(){var h=new Date().getHours(),n='';try{n=(JSON.parse(localStorage.getItem('modrek_session')||'{}').name||'').split(' ')[0]}catch(e){}if(window.__mzAdmin)return(h>=5&&h<12?'صباح الخير':'مساء الخير')+' يا مدير'+(n?' '+n:'')+' 👑 النظام تحت أمرك';return(h>=5&&h<12?'صباح الخير':'مساء الخير')+(n?'، '+n:'')+'… بماذا تفكّر اليوم؟'}
+function greet(){var h=new Date().getHours(),n='';try{n=(JSON.parse(localStorage.getItem('modrek_session')||'{}').name||'').split(' ')[0].trim()}catch(e){}var hello=(h>=5&&h<12?'صباح الخير':'مساء الخير');if(window.__mzAdmin)return hello+' يا مدير'+(n?' '+n:'')+' 👑 النظام تحت أمرك';if(!n)return hello+'… بماذا تفكّر اليوم؟';var ar=/[\u0600-\u06FF]/.test(n);return hello+' '+n+(ar?'… ':'\n')+'بماذا تفكّر اليوم؟'}
 function DK(){return'modrek_draft_'+model}
 function decorate(){document.documentElement.style.setProperty('--mz-greet',JSON.stringify(TEMP?'محادثة مؤقتة':greet()));var w=$('#welcomeScreen');if(!w)return;
 
