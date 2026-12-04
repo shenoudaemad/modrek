@@ -53,7 +53,7 @@
   // ── model calls ────────────────────────────────────────────────
   // A single call that runs past CALL_CAP ms is dropped and retried once on the
   // next model up (strong) instead of waiting out a 20-30s stall.
-  var CALL_CAP = 15000;
+  var CALL_CAP = 30000;
   async function askOnce(messages, maxTokens, strong, capMs) {
     var ctl = new AbortController(), to = setTimeout(function () { ctl.abort() }, capMs || 0);
     try {
@@ -72,7 +72,8 @@
     try {
       return await askOnce(messages, maxTokens, strong, CALL_CAP);
     } catch (e) {
-      if (!e || e.name !== 'AbortError') throw e;
+      var aborted = !!e && (e.name === 'AbortError' || /abort/i.test(String(e.message || '')));
+      if (!aborted) throw e;
       if (strong) throw new Error('الموديل خد أكتر من ' + Math.round(CALL_CAP / 1000) + ' ثانية ووقفناه');
       return await askOnce(messages, maxTokens, true, CALL_CAP);
     }
@@ -496,6 +497,7 @@
         if (noopHit) {
           var nk = tool + ':' + (args.path || '') + ':' + String(args.old || '').slice(0, 160) + '>' + String(args.new || '').slice(0, 160);
           if (nk === lastNoop) noopCount++; else { lastNoop = nk; noopCount = 1 }
+          if (!strongMode) { strongMode = true; line('⬆️ التعديل مسجلش أي تغيير — ببدّل لأقوى موديل مجاني', '#e0b36a') }
           if (noopCount >= 2) {
             summary = 'وقفت: ' + (args.path || 'الملف') + ' اتعدل مرتين ومفيش أي سطر اتغير، فالملف زي ما هو. محتاج تعديل واضح أو إعادة كتابة الملف كامل.';
             line('⚠️ نفس التعديل من غير أي تغيير مرتين — وقفت', '#e0b36a');
