@@ -997,18 +997,96 @@ const IMG_SIZES = {
 const IMG_PRO = '@cf/black-forest-labs/flux-2-klein-9b';
 const IMG_MID = '@cf/black-forest-labs/flux-2-klein-4b';
 const IMG_QUALITY = ', professional photography quality, sharp focus, rich detail, natural color grading, balanced composition';
-const ENHANCE_SYS = 'You write prompts for an image generator. Turn the user request (any language, often Egyptian Arabic) into ONE detailed English prompt, max 70 words: subject, setting, style/medium, lighting, composition, camera or art details, mood. Keep every concrete detail the user gave. If the request mentions Egyptian places, people or culture, describe them accurately. Never add text or captions inside the image unless asked. Output only the prompt, no quotes, no explanation.';
+const ENHANCE_SYS = `You are an expert prompt engineer for FLUX and Stable Diffusion image models. The user request may be in Egyptian Arabic or English. Rewrite it as a professional English image prompt and a negative prompt.
+Rules:
+- Keep the user's intent and every concrete detail exactly. Do NOT invent subjects, clothing, accessories, props, landmarks, people, brands, text or captions the user did not ask for. Only add craft: style, lighting, lens, composition, palette, mood, quality cues.
+- Build the prompt as a flowing description (45 to 90 words): subject and action first, then setting, style or medium, lighting, camera and lens (for photos: focal length, aperture, depth of field), composition and framing, color palette, mood, quality cues.
+- Pick the style that fits the request: photoreal portrait, product photography, cinematic wide scene, illustration, 3D render, etc. If the user names a style, use it.
+- Egyptian places, clothing, food and culture must be described accurately and respectfully.
+- Negative prompt: short comma list of defects to avoid (blurry, low quality, deformed hands, extra fingers, watermark, text, logo, oversaturated, plastic skin, cropped).
+Return ONLY JSON: {"prompt":"...","negative":"..."}`;
+
+function parseEnhanced(t) {
+  t = String(t || '').replace(/<think>[\s\S]*?<\/think>/g, '');
+  const m = t.match(/\{[\s\S]*\}/);
+  if (!m) return null;
+  try {
+    const j = JSON.parse(m[0]);
+    const p = String(j.prompt || '').replace(/\s+/g, ' ').trim();
+    if (p.length > 25 && !/[\u0600-\u06FF]/.test(p)) return { prompt: p.slice(0, 900), negative: String(j.negative || '').slice(0, 300) };
+  } catch (e) { /* ignore */ }
+  return null;
+}
 
 async function enhancePrompt(env, prompt) {
+  const msgs = [{ role: 'system', content: ENHANCE_SYS }, { role: 'user', content: prompt }];
+  if (env.GROQ_API_KEY) {
+    try {
+      const r = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+        method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + env.GROQ_API_KEY },
+        body: JSON.stringify({ model: 'openai/gpt-oss-120b', messages: msgs, max_tokens: 700, reasoning_effort: 'low', temperature: 0.6 }),
+        signal: AbortSignal.timeout(9000),
+      });
+      if (r.ok) { const j = await r.json(); const e = parseEnhanced(j.choices && j.choices[0] && j.choices[0].message && j.choices[0].message.content); if (e) return e; }
+    } catch (e) { /* next */ }
+  }
+  if (env.GEMINI_API_KEY) {
+    try {
+      const r = await fetch('https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-lite:generateContent', {
+        method: 'POST', headers: { 'Content-Type': 'application/json', 'x-goog-api-key': env.GEMINI_API_KEY },
+        body: JSON.stringify({ systemInstruction: { parts: [{ text: ENHANCE_SYS }] }, contents: [{ parts: [{ text: prompt }] }], generationConfig: { temperature: 0.6, maxOutputTokens: 600 } }),
+        signal: AbortSignal.timeout(9000),
+      });
+      if (r.ok) { const j = await r.json(); const e = parseEnhanced(j.candidates && j.candidates[0] && j.candidates[0].content && j.candidates[0].content.parts && j.candidates[0].content.parts.map(p => p.text || '').join('')); if (e) return e; }
+    } catch (e) { /* next */ }
+  }
   try {
     const r = await Promise.race([
-      env.AI.run(LIGHT_MODEL, { messages: [{ role: 'system', content: ENHANCE_SYS }, { role: 'user', content: prompt }], max_tokens: 160 }),
+      env.AI.run(LIGHT_MODEL, { messages: msgs, max_tokens: 400 }),
       new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), 7000)),
     ]);
-    const t = String((r && r.response) || '').replace(/<think>[\s\S]*?<\/think>/g, '').replace(/^["'\s]+|["'\s]+$/g, '').replace(/\n+/g, ' ');
-    if (t.length > 20 && !/[\u0600-\u06FF]/.test(t)) return t.slice(0, 700);
+    const e = parseEnhanced(r && r.response);
+    if (e) return e;
   } catch (e) { /* fall back to the raw prompt */ }
-  return prompt;
+  return { prompt, negative: '' };
+}
+
+// ── Hugging Face Spaces (free ZeroGPU, FLUX.1-dev / schnell / SD3.5-large) ──
+const HF_SPACES = {
+  dev: { host: 'black-forest-labs-flux-1-dev.hf.space', label: 'FLUX.1-dev', args: (p, n, w, h, seed) => [p, seed, false, w, h, 3.5, 28] },
+  schnell: { host: 'black-forest-labs-flux-1-schnell.hf.space', label: 'FLUX.1-schnell', args: (p, n, w, h, seed) => [p, seed, false, w, h, 4] },
+  sd35: { host: 'stabilityai-stable-diffusion-3-5-large.hf.space', label: 'SD3.5-large', args: (p, n, w, h, seed) => [p, n || '', seed, false, w, h, 4.5, 30] },
+};
+async function hfSpaceImage(env, key, prompt, negative, w, h, dbg) {
+  if (!env.HF_TOKEN) { if (dbg) dbg.push('hf:no-token'); return null; }
+  const sp = HF_SPACES[key];
+  const seed = Math.floor(Math.random() * 2147483000);
+  const auth = { Authorization: 'Bearer ' + env.HF_TOKEN };
+  try {
+    const r = await fetch('https://' + sp.host + '/gradio_api/call/infer', {
+      method: 'POST', headers: { 'Content-Type': 'application/json', ...auth },
+      body: JSON.stringify({ data: sp.args(prompt, negative, w, h, seed) }), signal: AbortSignal.timeout(15000),
+    });
+    if (!r.ok) { if (dbg) dbg.push('hf-' + key + ':' + r.status); return null; }
+    const { event_id } = await r.json();
+    const s = await fetch('https://' + sp.host + '/gradio_api/call/infer/' + event_id, { headers: auth, signal: AbortSignal.timeout(75000) });
+    if (!s.ok) { if (dbg) dbg.push('hf-' + key + ':sse' + s.status); return null; }
+    const txt = await s.text();
+    const parts = txt.split(/\n\n/);
+    let url = null, err = false;
+    for (const part of parts) {
+      const ev = (part.match(/^event: (\w+)/m) || [])[1];
+      const data = (part.match(/^data: (.*)$/m) || [])[1];
+      if (ev === 'error') err = true;
+      if (ev === 'complete' && data) { try { const d = JSON.parse(data); const f = d && d[0]; url = f && (f.url || (f.path && 'https://' + sp.host + '/gradio_api/file=' + f.path)); } catch (e) { /* */ } }
+    }
+    if (!url) { if (dbg) dbg.push('hf-' + key + (err ? ':err' : ':nourl')); return null; }
+    const ir = await fetch(url, { headers: auth, signal: AbortSignal.timeout(30000) });
+    if (!ir.ok) { if (dbg) dbg.push('hf-' + key + ':file' + ir.status); return null; }
+    const buf = new Uint8Array(await ir.arrayBuffer());
+    if (buf.length < 5000) { if (dbg) dbg.push('hf-' + key + ':small'); return null; }
+    return { img: bytesToB64(buf), model: sp.label };
+  } catch (e) { if (dbg) dbg.push('hf-' + key + ':exc'); return null; }
 }
 
 async function runFlux2(env, model, prompt, w, h) {
@@ -1077,47 +1155,59 @@ async function pollinationsImage(prompt, w, h, dbg) {
   } catch (e) { if (dbg) dbg.push('poll:err'); return null; }
 }
 
+function sniffImgMime(b64) {
+  if (b64.startsWith('iVBOR')) return 'image/png';
+  if (b64.startsWith('UklG')) return 'image/webp';
+  return 'image/jpeg';
+}
+
 async function handleImage(env, prompt, ib, origin) {
   const dbg = [];
   const ratio = IMG_SIZES[ib.ratio] ? ib.ratio : '1:1';
   const [w, h] = IMG_SIZES[ratio];
-  const pro = ib.quality !== 'fast';
-  let finalPrompt = prompt;
-  if (/[\u0600-\u06FF]/.test(prompt) || ib.enhance === true) finalPrompt = await enhancePrompt(env, prompt);
-  const chain = ib.quality === 'ultra' ? [IMG_PRO, IMG_MID, IMAGE_MODEL] : pro ? [IMG_MID, IMAGE_MODEL] : [IMAGE_MODEL];
-  let lastErr = null, img = null, used = '';
-  for (const m of chain) {
+  const fast = ib.quality === 'fast';
+  let finalPrompt = prompt, negative = '';
+  if (/[\u0600-\u06FF]/.test(prompt) || ib.enhance !== false) {
+    const e = await enhancePrompt(env, prompt);
+    finalPrompt = e.prompt; negative = e.negative || '';
+  }
+  let img = null, used = '', lastErr = null;
+  const tryHf = async (key) => {
+    for (let i = 0; i < 2 && !img; i++) {
+      const g = await hfSpaceImage(env, key, finalPrompt, negative, w, h, dbg);
+      if (g) { img = g.img; used = g.model; }
+    }
+  };
+  // Free chain, best quality first: HF FLUX.1-dev, Cloudflare FLUX.2 / FLUX.1, HF SD3.5-large / schnell, Gemini image.
+  // (Pollinations was dropped: lower quality and a forced watermark.)
+  const tryCf = async (m) => {
+    if (img) return;
     try {
-      if (m === IMAGE_MODEL) {
-        const o = await env.AI.run(m, { prompt: finalPrompt.slice(0, 1000), steps: 8 });
-        img = o && o.image;
-      } else {
-        img = await runFlux2(env, m, pro ? finalPrompt + IMG_QUALITY : finalPrompt, w, h);
-      }
-      if (img) { used = m; break; }
+      const o = m === IMAGE_MODEL ? await env.AI.run(m, { prompt: finalPrompt.slice(0, 1000), steps: 8 }) : { image: await runFlux2(env, m, finalPrompt + IMG_QUALITY, w, h) };
+      if (o && o.image) { img = o.image; used = m; }
     } catch (e) {
-      lastErr = e;
-      const msg = (e && e.message) || '';
-      if (/NSFW|flag|safety|moderat|filtered/i.test(msg)) return jsonError(400, 'تعذّر توليد هذا الوصف — جرّب صياغة أخرى', origin, 'invalid_request_error');
+      lastErr = e; dbg.push('cf:' + (((e && e.message) || '').slice(0, 40).replace(/[;\r\n]/g, ' ')));
+      if (/NSFW|flag|safety|moderat|filtered/i.test((e && e.message) || '')) throw new Error('SAFETY');
     }
-  }
-  if (!img) {
-    // Cloudflare free quota out (or model error) - try free external providers
-    const g = await geminiImage(env, pro ? finalPrompt + IMG_QUALITY : finalPrompt, ratio, dbg);
-    if (g) { img = g.img; used = g.model; }
-    if (!img) {
-      const p = await pollinationsImage(finalPrompt, w, h, dbg);
-      if (p) { img = p.img; used = p.model; }
+  };
+  try {
+    if (fast) { await tryHf('schnell'); await tryCf(IMAGE_MODEL); }
+    else {
+      await tryHf('dev');
+      await tryCf(IMG_PRO); await tryCf(IMG_MID);
+      if (!img) await tryHf('sd35');
+      if (!img) await tryHf('schnell');
+      await tryCf(IMAGE_MODEL);
     }
+  } catch (e) {
+    if (e && e.message === 'SAFETY') return jsonError(400, 'تعذّر توليد هذا الوصف — جرّب صياغة أخرى', origin, 'invalid_request_error');
   }
+  if (!img) { const g = await geminiImage(env, finalPrompt + IMG_QUALITY, ratio, dbg); if (g) { img = g.img; used = g.model; } }
   if (!img) {
-    const m = (lastErr && lastErr.message) || '';
     const dh = { 'X-Img-Debug': dbg.join(';').slice(0, 200) };
-    if (/limit|quota|exceed|usage|allocation|neurons/i.test(m)) return new Response(JSON.stringify({ type: 'error', error: { type: 'daily_limit_error', message: 'خلص الحد اليومي المجاني — بيتجدد الساعة 00:00 UTC (٢ الفجر بتوقيت القاهرة)' } }), { status: 429, headers: { 'Content-Type': 'application/json', ...dh, ...corsHeaders(origin) } });
-    return new Response(JSON.stringify({ type: 'error', error: { type: 'api_error', message: 'تعذّر توليد الصورة الآن — حاول تاني' } }), { status: 500, headers: { 'Content-Type': 'application/json', ...dh, ...corsHeaders(origin) } });
+    return new Response(JSON.stringify({ type: 'error', error: { type: 'api_error', message: 'مولّد الصور مشغول دلوقتي — جرّب تاني كمان شوية' } }), { status: 503, headers: { 'Content-Type': 'application/json', ...dh, ...corsHeaders(origin) } });
   }
-  const isPng = img.startsWith('iVBOR');
-  return new Response(JSON.stringify({ image: img, mime: isPng ? 'image/png' : 'image/jpeg', model: used.split('/').pop(), width: w, height: h, prompt: finalPrompt }), {
+  return new Response(JSON.stringify({ image: img, mime: sniffImgMime(img), model: used.split('/').pop(), width: w, height: h, prompt: finalPrompt }), {
     headers: { 'Content-Type': 'application/json', ...corsHeaders(origin) },
   });
 }
