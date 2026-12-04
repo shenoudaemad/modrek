@@ -5224,6 +5224,7 @@ window.mzSetModel=function(name){
   try{var el=document.getElementById('mzModelName'); if(!el) return;
     var n=String(name||'').trim(); if(!n) return;
     el.textContent=n.replace(/^@cf\//,'').replace(/^openai\//,'');
+    window.__mzModelName=el.textContent;
     el.title='الموديل اللي رد: '+n;
   }catch(e){}
 };
@@ -6411,7 +6412,7 @@ var o=m.fb||0;m.fb=o===v?0:v;try{analyticsData.likes+=(m.fb===1?1:0)-(o===1?1:0)
 document.addEventListener('click',function(e){var b=e.target.closest('.me-feat-btn');if(b&&b.textContent.indexOf('تحليل صورة')>-1){e.stopImmediatePropagation();e.preventDefault();fi.accept='image/*';fi.click();showToast('📎 اختار صورة وهترفقها في المحادثة')}},true);
 /* ── Model picker ── */
 var ms=$('.model-select'),tbar=$('.topbar'),menu=null;
-function lbl(){var m=MODELS.filter(function(x){return x[0]===model})[0]||MODELS[0];document.documentElement.toggleAttribute('data-max',model==='claude-opus-5-5');ms.querySelector('span').textContent='مُدرِك';field.placeholder='اكتب رسالتك'} 
+function lbl(){var m=MODELS.filter(function(x){return x[0]===model})[0]||MODELS[0];document.documentElement.toggleAttribute('data-max',model==='claude-opus-5-5');ms.querySelector('span').textContent=(window.__mzModelName||'مُدرِك');field.placeholder='اكتب رسالتك'} 
 function switchModel(id){if(id===model)return;if(isTyping){showToast('استنى لما الرد الحالي يخلص');return}
 save();model=id;localStorage.setItem(MK,model);loadChats();lbl();window.newChat();
 }
