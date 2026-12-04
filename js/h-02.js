@@ -39,11 +39,25 @@
 
 // Load HTML into a sandboxed iframe through /sandbox.html (own CSP). Empty html clears the frame.
 window.mzSrcdoc = function (f, html) {
+  if (!window.__mzst) {
+    window.__mzst = {};
+    try { window.__mzst = JSON.parse(localStorage.getItem('modrek_preview_store') || '{}') || {} } catch (e) { window.__mzst = {} }
+    addEventListener('message', function (e) {
+      var d = e.data;
+      if (!d || d.mzsb !== 'st') return;
+      try {
+        if (d.op === 'set') window.__mzst[String(d.k)] = String(d.v).slice(0, 4000);
+        else if (d.op === 'del') delete window.__mzst[String(d.k)];
+        else if (d.op === 'clear') window.__mzst = {};
+        localStorage.setItem('modrek_preview_store', JSON.stringify(window.__mzst).slice(0, 50000));
+      } catch (x) {}
+    });
+  }
   if (f.__mzl) { f.removeEventListener('load', f.__mzl); f.__mzl = null }
   if (!html) { f.src = 'about:blank'; return }
   f.__mzl = function () {
     f.removeEventListener('load', f.__mzl); f.__mzl = null;
-    try { f.contentWindow.postMessage({ mzsb: 'doc', html: html }, '*') } catch (x) {}
+    try { f.contentWindow.postMessage({ mzsb: 'doc', html: html, store: window.__mzst }, '*') } catch (x) {}
   };
   f.addEventListener('load', f.__mzl);
   f.src = '/sandbox?' + Date.now();

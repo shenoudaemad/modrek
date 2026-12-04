@@ -63,21 +63,44 @@
         body: JSON.stringify({ model: 'modrek-code', max_tokens: maxTokens || 2500, stream: false, system: '', strong: !!strong, messages: messages }),
         signal: ctl.signal
       });
+      if (r.status === 429) { var re = new Error('HTTP 429'); re.rate = true; throw re }
       if (!r.ok) throw new Error('HTTP ' + r.status);
       var j = await r.json().catch(function () { return {} });
       return (j.content || []).filter(function (c) { return c && c.type === 'text' }).map(function (c) { return c.text }).join('').trim();
     } finally { clearTimeout(to) }
   }
+  var BUSY = 'الموديلات المجانية مشغولة دلوقتي، جرب بعد دقيقة';
+  function wait(ms) { return new Promise(function (r) { setTimeout(r, ms) }) }
   async function ask(messages, maxTokens, strong) {
-    try {
-      return await askOnce(messages, maxTokens, strong, CALL_CAP);
-    } catch (e) {
-      var aborted = !!e && (e.name === 'AbortError' || /abort/i.test(String(e.message || '')));
-      if (!aborted) throw e;
-      if (strong) throw new Error('الموديل خد أكتر من ' + Math.round(CALL_CAP / 1000) + ' ثانية ووقفناه');
-      return await askOnce(messages, maxTokens, true, CALL_CAP);
+    var tries = 0;
+    while (true) {
+      try {
+        return await askOnce(messages, maxTokens, strong, CALL_CAP);
+      } catch (e) {
+        var rate = !!e && e.rate;
+        var aborted = !!e && (e.name === 'AbortError' || /abort/i.test(String(e.message || '')));
+        if (rate) {
+          if (tries < 2) { tries++; await wait(tries === 1 ? 1500 : 4000); continue }
+          if (!strong) { strong = true; tries = 0; line('⬆️ المزود رد بحد للاستخدام — بجرب الموديل اللي بعده', '#e0b36a'); continue }
+          var be = new Error(BUSY); be.busy = true; throw be
+        }
+        if (!aborted) throw e;
+        if (strong) throw new Error('الموديل خد أكتر من ' + Math.round(CALL_CAP / 1000) + ' ثانية ووقفناه');
+        return await askOnce(messages, maxTokens, true, CALL_CAP);
+      }
     }
   }
+
+  // A rate-limited run keeps its work: the conversation is parked and the launcher
+  // resumes from it instead of starting over.
+  var RESUME_KEY = 'modrek_agent_resume';
+  function saveResume(prompt, msgs, rounds) {
+    try { localStorage.setItem(RESUME_KEY, JSON.stringify({ prompt: prompt, msgs: (msgs || []).slice(-12), rounds: rounds || 0, ts: Date.now() })) } catch (e) {}
+  }
+  function loadResume() {
+    try { var r = JSON.parse(localStorage.getItem(RESUME_KEY) || 'null'); return (r && r.msgs && r.msgs.length) ? r : null } catch (e) { return null }
+  }
+  function clearResume() { try { localStorage.removeItem(RESUME_KEY) } catch (e) {} }
 
   // Pull the first JSON object out of a model reply, tolerating prose around it.
   function pickJson(text) {
@@ -391,6 +414,8 @@
 
   async function start(userPrompt) {
     if (running) return;
+    var parked = null;
+    if (!userPrompt) { parked = loadResume(); if (parked) userPrompt = parked.prompt }
     running = true;
     ui();
     box.style.display = 'flex';
@@ -409,8 +434,9 @@
     REQS = await extractReqs(userPrompt);
     SAT = {}; drawReqs();
     if (REQS.length) ctx += '\n\nالمتطلبات:\n' + REQS.map(function (r, i) { return i + ') ' + r.t }).join('\n');
-    var msgs = [{ role: 'user', content: SYS + '\n\n' + ctx }];
     var plan = [], doneIdx = 0, summary = '', rounds = 0, lastRun = '', bad = 0, doneTried = false, lastErr = '', errRepeat = 0, strongMode = false, strongFails = 0, verifyCount = 0, gaps = [], lastNoop = '', noopCount = 0, lastChangeRound = 0;
+    var msgs = parked ? parked.msgs.slice() : [{ role: 'user', content: SYS + '\n\n' + ctx }];
+    if (parked) { rounds = parked.rounds || 0; line('↩️ بكمل من المكان اللي وقفنا فيه', '#e0b36a') }
 
     try {
       while (rounds < TOTAL_ROUNDS) {
@@ -564,10 +590,15 @@
       line('— ' + summary, '#f0d9a0', 'rtl');
       try { window.mzProjOpen && window.mzProjOpen(); window.mzProjPreview && window.mzProjPreview() } catch (e) {}
       try { await saveMemory(userPrompt, summary) } catch (e) {}
+      clearResume();
       if (window.showToast) try { showToast('الوكيل خلص') } catch (e) {}
     } catch (e) {
       statusEl.textContent = 'وقفت';
-      line('⚠️ ' + (e && e.message || e), '#e06c6c');
+      if (e && e.busy) {
+        line('⚠️ ' + e.message, '#e0b36a');
+        saveResume(userPrompt, msgs, rounds);
+        line('الشغل محفوظ — اضغط «الوكيل» تاني وهنكمل من مكانه', '#e0b36a');
+      } else line('⚠️ ' + (e && e.message || e), '#e06c6c');
     } finally {
       running = false;
     }
@@ -584,6 +615,7 @@
     b.textContent = 'الوكيل';
     b.style.cssText = 'background:#f0d9a0;color:#151517;border:0;border-radius:8px;padding:6px 12px;font-family:inherit;font-weight:600;cursor:pointer';
     b.onclick = function () {
+      if (loadResume()) { start(''); return }
       var p = prompt('عايز تبني إيه؟');
       if (p) start(p);
     };
