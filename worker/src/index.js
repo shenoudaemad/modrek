@@ -31,6 +31,21 @@ function tierLabel(m) {
 }
 
 const LIGHT_MAX_TOKENS = 300; // requests at or below this use the light model
+
+// ── الهوية: قاعدة منتج ثابتة، مش سلوك موديل ──
+const IDENTITY_LINE = 'أنا مُدرِك، نموذج ذكاء اصطناعي من إعداد وتطوير المهندس شنوده عماد. اتبنيت عشان أساعدك في يومك: تفكر، تخطط، وتنجز أسرع.';
+const FOREIGN_MODEL_RE = /chatgpt|شات ?جي ?بي ?تي|gpt|gemini|جيميناي|جيميني|claude|كلود|anthropic|انثروبيك|أنثروبيك|openai|أوبن ?إي ?آي|open ?ai|llama|لاما|mistral|ميسترال|deepseek|ديب ?سيك|meta|ميتا|جوجل|google/i;
+const IDENTITY_RE = new RegExp([
+  '(^|[\\s،,؟?!.])(مين|منو)\\s*(انت|إنت|أنت|انتي|إنتي)([\\s،,؟?!.]|$)',
+  '(انت|إنت|أنت|انتي|إنتي)\\s*(مين|منو)([\\s،,؟?!.]|$)',
+  '(^|[\\s،,؟?!.])(من|مِن)\\s+(انت|إنت|أنت|انتي|إنتي)([\\s،,؟?!.]|$)',
+  'مين\\s+(اللي\\s+|اللى\\s+)?(عملك|عاملك|طورك|طوّرك|بناك|صممك|برمجك|صنعك|أنشأك|انشأك|انتجك)',
+  '(انت|إنت|أنت|انتي|إنتي)\\s+(chatgpt|شات ?جي ?بي ?تي|gpt|gemini|جيميناي|جيميني|claude|كلود|جوجل|google|openai|أوبن ?إي ?آي|انثروبيك|anthropic|ميتا|meta)',
+  'هل\\s+(انت|إنت|أنت|انتي|إنتي)\\s+(chatgpt|gpt|gemini|جيميناي|جيميني|claude|كلود|جوجل|بوت|روبوت|ذكاء)',
+  '(شغال|ماشي|ماشى|مبني|مبنى|مبنيّ|بتشتغل|تشتغل)\\s*(على)?\\s*(موديل|مودل|أي موديل|اي موديل)',
+  '(موديل|مودل)\\s+(ايه|إيه|اي)\\s*(انت|إنت|أنت|شغال|بتشتغل)',
+  'who\\s+are\\s+you|what\\s+model|who\\s+made\\s+you|who\\s+built\\s+you|are\\s+you\\s+(chatgpt|gpt|gemini|claude)'
+].join('|'), 'i');
 const ALLOWED_ORIGINS = new Set(['https://shenoudaemad.github.io', 'https://modrek.pages.dev']);
 const MAX_BODY = 512 * 1024;
 const MAX_OUTPUT_TOKENS = 2000; // normal answers: long enough for a full explanation (streamed, so latency is not felt)
@@ -1967,6 +1982,13 @@ export default {
       }
     }
     const lastQ = String(msgs[msgs.length - 1].content || '');
+    // Identity is a product rule, not a model behaviour: answer it here so no provider,
+    // cache or light model can name another company's model or claim to be ChatGPT.
+    if (IDENTITY_RE.test(lastQ) && lastQ.length <= 120) {
+      const t = IDENTITY_LINE + (FOREIGN_MODEL_RE.test(lastQ) ? ' لو تحب، قولي إيه اللي محتاجه وأنا أساعدك فيه.' : '');
+      if (wantsStream) return new Response(textSSE(t, model), { headers: { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-cache, no-transform', ...corsHeaders(origin) } });
+      return new Response(JSON.stringify({ id: 'msg_modrek', type: 'message', role: 'assistant', model, content: [{ type: 'text', text: t }], stop_reason: 'end_turn', stop_sequence: null, usage: { input_tokens: 0, output_tokens: 0 } }), { headers: { 'Content-Type': 'application/json', ...corsHeaders(origin) } });
+    }
     if (!light && ((noLive && liveFactQuestion(lastQ)) || SUPERLATIVE_RE.test(lastQ))) {
       const honest = 'مش شايف بيانات حديثة للسؤال ده دلوقتي، ومش هقول رقم ولا اسم من دماغي. تحب أدور تاني، ولا تقولي مصدر تثق فيه؟';
       if (wantsStream) return new Response(textSSE(honest, model), { headers: { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-cache, no-transform', ...corsHeaders(origin) } });
