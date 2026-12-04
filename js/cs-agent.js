@@ -284,13 +284,13 @@
 
   async function extractReqs(userPrompt) {
     try {
-      var r = await ask([{ role: 'user', content: 'استخرج المتطلبات القابلة للتحقق من الطلب ده (٦ بنود كتير). لكل متطلب اكتب تعبير regex بسيط يتأكد إن الكود فيه الحاجة دي فعلاً. مثال: {"t":"إضافة مهمة","re":"push\\\\(|unshift\\\\("} و{"t":"زرار دارك مود","re":"dark|classList.toggle"}. رد بـ JSON واحد بس: {"reqs":[{"t":"...","re":"..."}]}\n\nالطلب: ' + userPrompt }], 600);
+      var r = await ask([{ role: 'user', content: 'استخرج المتطلبات القابلة للتحقق من الطلب ده (٦ بنود كتير). لكل متطلب عنوان قصير بالمصري. لو عندك تعبير regex بسيط يساعد كفلتر سريع اكتبه في re، ومش شرط. رد بـ JSON واحد بس: {"reqs":[{"t":"...","re":"..."}]}\n\nالطلب: ' + userPrompt }], 600);
       var o = pickJson(r);
       if (o && Array.isArray(o.reqs)) {
         return o.reqs.map(function (x) {
           if (typeof x === 'string') return { t: x, re: '' };
           return { t: String((x && x.t) || ''), re: String((x && x.re) || '') };
-        }).filter(function (x) { return x.t && x.re }).slice(0, 6);
+        }).filter(function (x) { return x.t }).slice(0, 6);
       }
     } catch (e) {}
     return [];
@@ -302,7 +302,7 @@
     try { all = files().map(function (f) { return f.n + '\n' + f.t }).join('\n') } catch (e) {}
     SAT = {};
     REQS.forEach(function (r, i) {
-      try { if (new RegExp(r.re, 'i').test(all)) SAT[i] = true } catch (e) {}
+      try { if (r.re && new RegExp(r.re, 'i').test(all)) SAT[i] = true } catch (e) {}
     });
     drawReqs();
   }
@@ -453,15 +453,16 @@
             drawReqs();
             unmarked = REQS.map(function (r, i) { return SAT[i] ? null : r.t }).filter(Boolean);
           }
+          // The verifier read the real files and is the authority. A requirement it
+          // cannot confirm is recorded by name and the run ends clean; no round can
+          // settle a disagreement that is about how the code is written.
           if (unmarked.length) {
-            line('🔍 مراجعة المتطلبات: ناقص — ' + unmarked.join(' / '), '#e0b36a');
+            line('🔍 متطلبات مش قادر أتأكد منها من الكود: ' + unmarked.join(' / '), '#e0b36a');
             gaps = unmarked.slice();
-            msgs.push({ role: 'assistant', content: JSON.stringify(obj) });
-            msgs.push({ role: 'user', content: 'المراجعة لقت إن ده ناقص في الكود: ' + unmarked.join(' | ') + '\nكمّله الأول (write أو edit) وبعدين run وبعدها done.' });
-            continue
+          } else {
+            line('🔍 كل المتطلبات متأكد منها من الكود', '#7fbf7f');
+            gaps = [];
           }
-          line('🔍 كل المتطلبات اللي في الطلب موجودة في الكود', '#7fbf7f');
-          gaps = [];
           if (lastRun && lastRun.indexOf('أخطاء') === 0 && !doneTried) {
             doneTried = true;
             msgs.push({ role: 'assistant', content: JSON.stringify(obj) });
@@ -529,10 +530,18 @@
           var nk = tool + ':' + (args.path || '') + ':' + String(args.old || '').slice(0, 160) + '>' + String(args.new || '').slice(0, 160);
           if (nk === lastNoop) noopCount++; else { lastNoop = nk; noopCount = 1 }
           if (!strongMode) { strongMode = true; line('⬆️ التعديل مسجلش أي تغيير — ببدّل لأقوى موديل مجاني', '#e0b36a') }
-          if (noopCount >= 2) {
+          var previewBroken = !!(lastRun && lastRun.indexOf('أخطاء') === 0);
+          if (noopCount >= 2 && !previewBroken) {
             summary = 'وقفت: ' + (args.path || 'الملف') + ' اتعدل مرتين ومفيش أي سطر اتغير، فالملف زي ما هو. محتاج تعديل واضح أو إعادة كتابة الملف كامل.';
             line('⚠️ نفس التعديل من غير أي تغيير مرتين — وقفت', '#e0b36a');
             break
+          }
+          if (noopCount >= 2 && previewBroken) {
+            strongMode = true;
+            line('⚠️ تعديل من غير تغيير والمعاينة لسه فيها أخطاء — بطلب إعادة كتابة الملف', '#e0b36a');
+            msgs.push({ role: 'assistant', content: JSON.stringify(obj) });
+            msgs.push({ role: 'user', content: 'التعديل مسجلش أي تغيير، والمعاينة لسه فيها أخطاء:\n' + String(lastRun).split('\n').slice(0, 4).join('\n') + '\n\nاقرا الملف الحالي واكتبه كامل بـ write بعد ما تصلح الخطأ ده. متستخدمش edit تاني. JSON واحد.' });
+            continue
           }
           msgs.push({ role: 'user', content: '[نتيجة edit] ' + obs.slice(0, 3000) + '\n\nمفيش أي سطر اتغير. متعيدش نفس التعديل ده. عدّل نص موجود فعلاً في الملف اللي فوق، أو اكتب الملف كامل بـ write. JSON واحد.' });
           continue
