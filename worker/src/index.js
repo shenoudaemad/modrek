@@ -1158,7 +1158,7 @@ function sniffImgMime(b64) {
   return 'image/jpeg';
 }
 
-const IMG_DAILY_CAP = 8;
+const IMG_DAILY_CAP = 0; // 0 = no per-user cap; only real provider capacity limits. Counting continues.
 const IMG_RESET_TXT = 'بيتجدد الساعة ٢ الفجر بتوقيت القاهرة';
 function imgLimitResponse(origin, msg) {
   return new Response(JSON.stringify({ type: 'error', error: { type: 'daily_limit_error', message: msg } }), { status: 429, headers: { 'Content-Type': 'application/json', ...corsHeaders(origin) } });
@@ -1169,7 +1169,7 @@ async function handleImage(env, prompt, ib, origin, capId) {
   const dayKey = 'imgcap:' + new Date().toISOString().slice(0, 10) + ':' + capId;
   let used0 = 0;
   try { used0 = parseInt(await env.NEWS.get(dayKey) || '0', 10) || 0; } catch (e) { /* ignore */ }
-  if (used0 >= IMG_DAILY_CAP) return imgLimitResponse(origin, 'وصلت للحد اليومي لتوليد الصور (' + IMG_DAILY_CAP + ' صور). ' + IMG_RESET_TXT + '.');
+  if (IMG_DAILY_CAP > 0 && used0 >= IMG_DAILY_CAP) return imgLimitResponse(origin, 'وصلت للحد اليومي لتوليد الصور (' + IMG_DAILY_CAP + ' صور). ' + IMG_RESET_TXT + '.');
   const ratio = IMG_SIZES[ib.ratio] ? ib.ratio : '1:1';
   const [w, h] = IMG_SIZES[ratio];
   const fast = ib.quality === 'fast';
@@ -1216,7 +1216,11 @@ async function handleImage(env, prompt, ib, origin, capId) {
     if (quotaOut) return imgLimitResponse(origin, 'السعة المجانية لتوليد الصور خلصت النهاردة لكل المستخدمين. ' + IMG_RESET_TXT + '. الشات شغال عادي.');
     return new Response(JSON.stringify({ type: 'error', error: { type: 'api_error', message: 'مولّد الصور مشغول دلوقتي — جرّب تاني كمان شوية' } }), { status: 503, headers: { 'Content-Type': 'application/json', ...dh, ...corsHeaders(origin) } });
   }
-  try { await env.NEWS.put(dayKey, String(used0 + 1), { expirationTtl: 172800 }); } catch (e) { /* ignore */ }
+  try {
+    await env.NEWS.put(dayKey, String(used0 + 1), { expirationTtl: 172800 });
+    const gk = 'imgtotal:' + new Date().toISOString().slice(0, 10) + ':' + String(used).split('/').pop();
+    await env.NEWS.put(gk, String((parseInt(await env.NEWS.get(gk) || '0', 10) || 0) + 1), { expirationTtl: 172800 });
+  } catch (e) { /* ignore */ }
   return new Response(JSON.stringify({ image: img, mime: sniffImgMime(img), model: used.split('/').pop(), width: w, height: h, prompt: finalPrompt }), {
     headers: { 'Content-Type': 'application/json', ...corsHeaders(origin) },
   });
