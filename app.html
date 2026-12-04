@@ -3263,7 +3263,7 @@ async function modrekDeleteAccount() {
     let f = document.getElementById('mzDocInput');
     if (!f) {
       f = document.createElement('input');
-      f.type = 'file'; f.accept = '.pdf,.txt,application/pdf,text/plain'; f.id = 'mzDocInput'; f.style.display = 'none';
+      f.type = 'file'; f.accept = '.pdf,.txt,.mp4,.mov,.webm,application/pdf,text/plain,video/*'; f.id = 'mzDocInput'; f.style.display = 'none';
       f.onchange = function () { const file = f.files && f.files[0]; f.value = ''; if (file) sendDoc(file); };
       document.body.appendChild(f);
     }
@@ -3280,7 +3280,8 @@ async function modrekDeleteAccount() {
     const ask = (field.value || '').trim() || 'لخص الملف ده في نقاط قصيرة.';
     const u = document.createElement('div');
     u.className = 'msg-group';
-    u.innerHTML = '<div class="msg-user"><div class="msg-bubble-user">📄 ' + escapeHtml(file.name) + '<br>' + escapeHtml(ask) + '</div><div class="msg-avatar-small msg-avatar-user">أ</div></div>';
+    const icon = /^video\//.test(file.type) || /\.(mp4|mov|webm)$/i.test(file.name) ? '🎬 ' : '📄 ';
+    u.innerHTML = '<div class="msg-user"><div class="msg-bubble-user">' + icon + escapeHtml(file.name) + '<br>' + escapeHtml(ask) + '</div><div class="msg-avatar-small msg-avatar-user">أ</div></div>';
     chat.appendChild(u);
     field.value = '';
     chat.scrollTop = chat.scrollHeight;
@@ -3291,7 +3292,7 @@ async function modrekDeleteAccount() {
     chat.scrollTop = chat.scrollHeight;
     try {
       const b64 = await new Promise(function (res, rej) { const r = new FileReader(); r.onload = function () { res(String(r.result)); }; r.onerror = rej; r.readAsDataURL(file); });
-      const mime = file.type || (/\.pdf$/i.test(file.name) ? 'application/pdf' : 'text/plain');
+      const mime = file.type || (/\.pdf$/i.test(file.name) ? 'application/pdf' : /\.(mp4|mov|webm)$/i.test(file.name) ? 'video/mp4' : 'text/plain');
       const r = await fetch(MODREK_API_BASE + '/v1/doc', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ file: b64, mime: mime, prompt: ask }) });
       const j = await r.json().catch(function () { return {}; });
       const txt = (j && j.text) || 'مقدرتش أقرا الملف دلوقتي — جرّب تاني.';
