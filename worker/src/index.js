@@ -924,6 +924,36 @@ async function ensurePwSchema(env) {
     if (!r) { try { await env.DB.prepare('ALTER TABLE users ADD COLUMN ' + col + ' TEXT').run(); } catch (e) {} }
   }
 }
+// Login brute force is stopped in the database, not in one isolate's memory:
+// the in-memory bucket resets on every edge isolate, so a distributed burst
+// sails through it. Failures are counted per email and per IP for 15 minutes.
+async function ensureFailTable(env) {
+  try {
+    await env.DB.prepare('CREATE TABLE IF NOT EXISTS auth_fails (id TEXT PRIMARY KEY, k TEXT NOT NULL, ts INTEGER NOT NULL)').run();
+    await env.DB.prepare('CREATE INDEX IF NOT EXISTS idx_auth_fails ON auth_fails(k, ts)').run();
+  } catch (e) {}
+}
+async function loginBlocked(env, ip, email) {
+  try {
+    const since = Date.now() - 15 * 60 * 1000;
+    const e = await env.DB.prepare('SELECT count(*) AS n FROM auth_fails WHERE k = ? AND ts > ?').bind('e:' + email, since).first();
+    const i = await env.DB.prepare('SELECT count(*) AS n FROM auth_fails WHERE k = ? AND ts > ?').bind('i:' + ip, since).first();
+    if (Number(e && e.n) >= 8) return 'email';
+    if (Number(i && i.n) >= 25) return 'ip';
+  } catch (e) {}
+  return '';
+}
+async function noteFail(env, ip, email) {
+  try {
+    const now = Date.now();
+    await env.DB.prepare('INSERT INTO auth_fails (id, k, ts) VALUES (?, ?, ?)').bind(crypto.randomUUID(), 'e:' + email, now).run();
+    await env.DB.prepare('INSERT INTO auth_fails (id, k, ts) VALUES (?, ?, ?)').bind(crypto.randomUUID(), 'i:' + ip, now).run();
+  } catch (e) {}
+}
+async function clearFails(env, email) {
+  try { await env.DB.prepare('DELETE FROM auth_fails WHERE k = ?').bind('e:' + email).run(); } catch (e) {}
+}
+
 async function handlePwAuth(request, env, origin, mode) {
   const ip = request.headers.get('CF-Connecting-IP') || 'unknown';
   if (rateHit('pw:' + ip, 10)) return jsonError(429, 'تم تجاوز حد الطلبات — انتظر دقيقة ثم أعد المحاولة', origin, 'rate_limit_error');
@@ -933,7 +963,10 @@ async function handlePwAuth(request, env, origin, mode) {
   const pw = String((body && body.password) || '');
   if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return jsonError(400, 'الإيميل غير صحيح', origin, 'invalid_request_error');
   if (pw.length < 8 || pw.length > 200) return jsonError(400, 'الباسورد لازم يكون 8 حروف على الأقل', origin, 'invalid_request_error');
-  await ensureAdminSchema(env); await ensurePwSchema(env);
+  await ensureAdminSchema(env); await ensurePwSchema(env); await ensureFailTable(env);
+  const blocked = await loginBlocked(env, ip, email);
+  if (blocked === 'email') return jsonError(429, 'محاولات دخول كتير على الحساب ده. جرب تاني بعد ربع ساعة.', origin, 'rate_limit_error');
+  if (blocked === 'ip') return jsonError(429, 'محاولات كتير من الشبكة دي. جرب تاني بعد ربع ساعة.', origin, 'rate_limit_error');
   let user;
   if (mode === 'register') {
     if (isAdminEmail(env, email)) return jsonError(403, 'الإيميل ده لازم يدخل بجوجل', origin, 'permission_error');
@@ -948,10 +981,11 @@ async function handlePwAuth(request, env, origin, mode) {
   } else {
     const row = await env.DB.prepare('SELECT id, email, name, picture, pw_hash, pw_salt, disabled FROM users WHERE google_sub = ?').bind('pw:' + email).first();
     const bad = jsonError(401, 'الإيميل أو الباسورد غلط', origin, 'auth_error');
-    if (!row || !row.pw_hash) return bad;
-    if ((await pwHash(pw, row.pw_salt)) !== row.pw_hash) return bad;
+    if (!row || !row.pw_hash) { await noteFail(env, ip, email); return bad; }
+    if ((await pwHash(pw, row.pw_salt)) !== row.pw_hash) { await noteFail(env, ip, email); return bad; }
     if (row.disabled) return jsonError(403, 'هذا الحساب موقوف. تواصل مع المسؤول.', origin, 'permission_error');
     await env.DB.prepare("UPDATE users SET last_login_at=datetime('now') WHERE id=?").bind(row.id).run();
+    await clearFails(env, email);
     user = row;
   }
   const now = Math.floor(Date.now() / 1000);
