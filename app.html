@@ -3108,14 +3108,6 @@ async function modrekDeleteAccount() {
 
     <!-- Features Bar - مخفي، يظهر عند الضغط على + -->
 
-    <!-- Pinned Memory Bar -->
-    <div class="pinned-memory-bar" id="pinnedMemBar">
-      <svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M12 2a10 10 0 11-10 10A10 10 0 0112 2"/><circle cx="12" cy="12" r="2"/></svg>
-      <span style="font-weight:700;flex-shrink:0">الذاكرة المُفعّلة:</span>
-      <div class="pinned-memory-items" id="pinnedMemItems"></div>
-      <button onclick="closePinnedBar()" style="background:none;border:none;color:var(--muted);cursor:pointer;font-size:16px;padding:0 4px">×</button>
-    </div>
-
     <!-- Chat Area -->
     <div class="chat-area" id="chatArea">
       <!-- Welcome -->
@@ -3709,11 +3701,11 @@ async function modrekDeleteAccount() {
     </div>
     <div class="mem-stat">
       <div class="mem-stat-val" id="memStatPinned" style="color:var(--gold)">0</div>
-      <div class="mem-stat-label">مثبّتة</div>
+      <div class="mem-stat-label">تلقائي</div>
     </div>
     <div class="mem-stat">
       <div class="mem-stat-val" id="memStatSessions" style="color:var(--success)">0</div>
-      <div class="mem-stat-label">جلسات</div>
+      <div class="mem-stat-label">يدوي</div>
     </div>
   </div>
 
@@ -3721,7 +3713,6 @@ async function modrekDeleteAccount() {
 
   <div class="memory-tabs">
     <button class="mem-tab active" onclick="switchMemTab(this,'all')">الكل</button>
-    <button class="mem-tab" onclick="switchMemTab(this,'pinned')">مثبّتة</button>
     <button class="mem-tab" onclick="switchMemTab(this,'auto')">تلقائية</button>
     <button class="mem-tab" onclick="switchMemTab(this,'manual')">يدوية</button>
   </div>
@@ -3741,35 +3732,11 @@ async function modrekDeleteAccount() {
 <div class="modal-overlay" id="addMemModal" onclick="if(event.target===this)this.classList.remove('open')">
   <div class="modal" onclick="event.stopPropagation()" style="max-width:500px">
     <div class="modal-title">➕ إضافة ذاكرة جديدة</div>
-    <div class="modal-sub">ضيف معلومة عايز مُدرِك يفتكرها في كل محادثاتك</div>
+    <div class="modal-sub">ضيف معلومة عايز مُدرِك يفتكرها في كل محادثاتك — بتتحفظ في حسابك وبتوصل مع كل سؤال</div>
     <div style="display:flex;flex-direction:column;gap:14px">
       <div>
-        <label style="font-size:12px;font-weight:700;color:var(--muted);display:block;margin-bottom:6px">العنوان</label>
-        <input id="memAddTitle" placeholder="عنوان الذاكرة..." style="width:100%;padding:10px 14px;background:var(--surface2);border:1px solid var(--border);border-radius:10px;color:var(--text);font-family:inherit;font-size:13px;outline:none">
-      </div>
-      <div>
         <label style="font-size:12px;font-weight:700;color:var(--muted);display:block;margin-bottom:6px">المحتوى</label>
-        <textarea id="memAddContent" placeholder="عايز مُدرِك يفتكر إيه..." rows="4" style="width:100%;padding:10px 14px;background:var(--surface2);border:1px solid var(--border);border-radius:10px;color:var(--text);font-family:inherit;font-size:13px;outline:none;resize:none"></textarea>
-      </div>
-      <div>
-        <label style="font-size:12px;font-weight:700;color:var(--muted);display:block;margin-bottom:6px">الفئة</label>
-        <div style="display:flex;gap:6px;flex-wrap:wrap" id="memCatBtns">
-          <button class="mem-tab active" onclick="selectMemCat(this,'شخصي')">👤 شخصي</button>
-          <button class="mem-tab" onclick="selectMemCat(this,'مهني')">💼 مهني</button>
-          <button class="mem-tab" onclick="selectMemCat(this,'تقني')">💻 تقني</button>
-          <button class="mem-tab" onclick="selectMemCat(this,'تفضيلات')">⭐ تفضيلات</button>
-          <button class="mem-tab" onclick="selectMemCat(this,'أخرى')">📌 أخرى</button>
-        </div>
-      </div>
-      <div style="display:flex;align-items:center;gap:10px">
-        <label style="font-size:12px;font-weight:700;color:var(--muted)">الأهمية:</label>
-        <div style="display:flex;gap:6px">
-          <button onclick="setMemImportance(1)" class="mem-tab" id="mim1">★</button>
-          <button onclick="setMemImportance(2)" class="mem-tab" id="mim2">★★</button>
-          <button onclick="setMemImportance(3)" class="mem-tab active" id="mim3">★★★</button>
-        </div>
-        <label style="font-size:12px;font-weight:700;color:var(--muted);margin-right:auto">تثبيت:</label>
-        <label class="auto-toggle"><input type="checkbox" id="memPinCheck"><span class="auto-toggle-slider"></span></label>
+        <textarea id="memAddContent" maxlength="200" placeholder="مثلاً: بدرس هندسة في إسكندرية" rows="4" style="width:100%;padding:10px 14px;background:var(--surface2);border:1px solid var(--border);border-radius:10px;color:var(--text);font-family:inherit;font-size:13px;outline:none;resize:none"></textarea>
       </div>
       <div style="display:flex;gap:8px;justify-content:flex-end">
         <button onclick="document.getElementById('addMemModal').classList.remove('open')" style="padding:10px 20px;border-radius:10px;border:1px solid var(--border);background:transparent;color:var(--text);font-family:inherit;cursor:pointer">إلغاء</button>
@@ -3927,36 +3894,44 @@ async function modrekDeleteAccount() {
 // ════════════════════════════════════════════════════
 // EXTENDED MEMORY SYSTEM
 // ════════════════════════════════════════════════════
-let memoryDB = JSON.parse(localStorage.getItem('modrek_memory') || '[]');
+let memoryDB = [];                 // facts from GET /memory — the same list the model receives
 let memoryCategory = 'all';
-let memoryImportance = 3;
-let memoryCategory_selected = 'شخصي';
 let memSessionCount = parseInt(localStorage.getItem('modrek_sessions') || '0');
-
-function saveMemoryDB() {
-  localStorage.setItem('modrek_memory', JSON.stringify(memoryDB));
-  updateMemoryStats();
-  updateMemCountBadge();
-}
+let memState = 'idle';
 
 function updateMemoryStats() {
   const total = memoryDB.length;
-  const pinned = memoryDB.filter(m => m.pinned).length;
-  document.getElementById('memStatTotal').textContent = total;
-  document.getElementById('memStatPinned').textContent = pinned;
-  document.getElementById('memStatSessions').textContent = memSessionCount;
-}
-
-function updateMemCountBadge() {
+  const auto = memoryDB.filter(m => (m.source || 'auto') === 'auto').length;
+  const set = (id, v) => { const e = document.getElementById(id); if (e) e.textContent = v; };
+  set('memStatTotal', total); set('memStatPinned', auto); set('memStatSessions', total - auto);
   const badge = document.getElementById('memCountBadge');
-  if (badge) badge.textContent = memoryDB.length;
+  if (badge) badge.textContent = total;
+}
+function updateMemCountBadge() { updateMemoryStats(); }
+function saveMemoryDB() { updateMemoryStats(); }
+
+function memSearchVal() { const i = document.getElementById('memSearch'); return i ? i.value : ''; }
+
+async function memRefresh() {
+  const list = document.getElementById('memoryList');
+  try {
+    const j = await mzMemCall('/memory');
+    memoryDB = (j && j.facts) || []; memState = 'ready';
+  } catch (e) {
+    memoryDB = []; memState = 'error';
+    if (list) list.innerHTML = '<div style="text-align:center;padding:36px 20px;color:var(--muted);font-size:13px;line-height:1.9">سجّل الدخول بحسابك عشان تشوف ذاكرتك.<br>الذاكرة بتتحفظ في حسابك مش في المتصفح.</div>';
+  }
+  updateMemoryStats();
+  if (memState === 'ready') renderMemories(memSearchVal());
 }
 
 function openMemoryPanel() {
   document.getElementById('memoryPanel').classList.add('open');
   document.getElementById('memPanelOverlay').style.display = 'block';
-  renderMemories();
+  const list = document.getElementById('memoryList');
+  if (list) list.innerHTML = '<div style="text-align:center;padding:30px;color:var(--muted);font-size:13px">⏳ بجيب ذاكرتك...</div>';
   updateMemoryStats();
+  memRefresh();
 }
 
 function closeMemoryPanel() {
@@ -3965,180 +3940,98 @@ function closeMemoryPanel() {
 }
 
 function switchMemTab(btn, cat) {
-  document.querySelectorAll('.mem-tab').forEach(t => t.classList.remove('active'));
-  btn.classList.add('active');
+  document.querySelectorAll('#memoryPanel .mem-tab').forEach(t => t.classList.remove('active'));
+  if (btn) btn.classList.add('active');
   memoryCategory = cat;
-  renderMemories();
+  renderMemories(memSearchVal());
 }
 
-function filterMemories(q) {
-  renderMemories(q);
-}
-
-function renderMemories(query = '') {
-  const list = document.getElementById('memoryList');
-  if (!list) return;
-  let items = memoryDB;
-  if (memoryCategory === 'pinned') items = items.filter(m => m.pinned);
-  if (memoryCategory === 'auto') items = items.filter(m => m.type === 'auto');
-  if (memoryCategory === 'manual') items = items.filter(m => m.type === 'manual');
-  if (query) {
-    const q = query.toLowerCase();
-    items = items.filter(m => m.title.toLowerCase().includes(q) || m.content.toLowerCase().includes(q));
-  }
-  if (items.length === 0) {
-    list.innerHTML = `<div style="text-align:center;padding:40px 20px;color:var(--muted)"><div style="font-size:36px;margin-bottom:10px">🧠</div><div style="font-size:13px">لا توجد ذكريات بعد.<br>ابدأ محادثة وسيتعلم مُدرِك منك!</div></div>`;
-    return;
-  }
-  list.innerHTML = items.map(m => `
-    <div class="memory-item" onclick="togglePinMemory(${m.id})">
-      <div class="memory-item-header">
-        <span class="memory-item-icon">${m.icon || '🧠'}</span>
-        <span class="memory-item-title">${m.title}</span>
-        <span style="color:${m.pinned?'var(--gold)':'var(--muted)'};font-size:14px;cursor:pointer" onclick="event.stopPropagation();togglePinMemory(${m.id})">${m.pinned?'📌':'📍'}</span>
-        <span class="memory-item-time">${formatMemDate(m.date)}</span>
-      </div>
-      <div class="memory-item-content">${m.content}</div>
-      <div style="display:flex;align-items:center;gap:8px;margin-top:8px">
-        <div class="mem-importance">${[1,2,3].map(i=>`<div class="mem-imp-dot ${i<=m.importance?'filled':''}"></div>`).join('')}</div>
-        <div class="memory-item-tags">
-          <span class="mem-tag">${m.category || 'عام'}</span>
-          <span class="mem-tag" style="background:rgba(43,95,217,0.1);color:var(--accent3);border-color:rgba(43,95,217,0.2)">${m.type==='auto'?'🤖 تلقائي':'✍️ يدوي'}</span>
-        </div>
-        <button onclick="event.stopPropagation();injectMemoryToChat(${m.id})" style="margin-right:auto;padding:3px 10px;border-radius:6px;border:1px solid var(--border);background:transparent;color:var(--muted);font-size:11px;cursor:pointer;font-family:inherit" onmouseover="this.style.borderColor='var(--accent)';this.style.color='var(--accent)'" onmouseout="this.style.borderColor='var(--border)';this.style.color='var(--muted)'">
-          تفعيل في المحادثة
-        </button>
-        <button onclick="event.stopPropagation();deleteMemory(${m.id})" style="padding:3px 8px;border-radius:6px;border:1px solid transparent;background:transparent;color:var(--muted);font-size:11px;cursor:pointer" onmouseover="this.style.color='var(--danger)'" onmouseout="this.style.color='var(--muted)'">×</button>
-      </div>
-    </div>
-  `).join('');
-}
+function filterMemories(q) { renderMemories(q); }
 
 function formatMemDate(iso) {
   if (!iso) return '';
-  const d = new Date(iso);
-  const now = new Date();
-  const diff = Math.floor((now - d) / 60000);
+  const d = new Date(String(iso).replace(' ', 'T') + (String(iso).indexOf('Z') > -1 ? '' : 'Z'));
+  if (isNaN(d.getTime())) return '';
+  const diff = Math.floor((Date.now() - d.getTime()) / 60000);
   if (diff < 1) return 'الآن';
-  if (diff < 60) return `${diff} دقيقة مضت`;
-  if (diff < 1440) return `${Math.floor(diff/60)} ساعة مضت`;
-  return `${Math.floor(diff/1440)} يوم مضى`;
+  if (diff < 60) return diff + ' دقيقة';
+  if (diff < 1440) return Math.floor(diff / 60) + ' ساعة';
+  return Math.floor(diff / 1440) + ' يوم';
 }
 
-function togglePinMemory(id) {
-  const m = memoryDB.find(x => x.id === id);
-  if (m) { m.pinned = !m.pinned; saveMemoryDB(); renderMemories(); updatePinnedBar(); }
-}
-
-function deleteMemory(id) {
-  memoryDB = memoryDB.filter(m => m.id !== id);
-  saveMemoryDB();
-  renderMemories();
-  updatePinnedBar();
-  if (typeof showToast === 'function') showToast('🗑️ الذاكرة اتمسحت');
-}
-
-function injectMemoryToChat(id) {
-  const m = memoryDB.find(x => x.id === id);
-  if (!m) return;
-  const field = document.getElementById('inputField');
-  if (field) {
-    field.value = field.value ? field.value + '\n[ذاكرة: ' + m.content + ']' : '[ذاكرة: ' + m.content + ']';
+function renderMemories(query) {
+  const list = document.getElementById('memoryList');
+  if (!list) return;
+  query = query || '';
+  let items = memoryDB.slice();
+  if (memoryCategory === 'auto') items = items.filter(m => (m.source || 'auto') === 'auto');
+  if (memoryCategory === 'manual') items = items.filter(m => m.source === 'manual');
+  if (query) { const q = query.toLowerCase(); items = items.filter(m => String(m.fact || '').toLowerCase().indexOf(q) > -1); }
+  if (!items.length) {
+    list.innerHTML = '<div style="text-align:center;padding:36px 20px;color:var(--muted);font-size:13px;line-height:1.9">' + (memoryDB.length ? 'مفيش معلومة مطابقة للبحث.' : 'لسه مفيش حاجة في ذاكرتك.<br>كل مرة تقول معلومة عنك، مُدرِك يفتكرها هنا.') + '</div>';
+    return;
   }
-  closeMemoryPanel();
-  if (typeof showToast === 'function') showToast('🧠 الذاكرة شغّالة في المحادثة دي');
+  list.innerHTML = items.map(m => {
+    const auto = (m.source || 'auto') === 'auto';
+    return '<div class="memory-item">'
+      + '<div class="memory-item-content" style="color:var(--text);font-size:13.5px;line-height:1.7">' + mzMemEsc(m.fact || '') + '</div>'
+      + '<div style="display:flex;align-items:center;gap:8px;margin-top:8px">'
+      + '<span class="mem-tag" style="background:rgba(43,95,217,0.1);color:var(--accent3);border-color:rgba(43,95,217,0.2)">' + (auto ? '🤖 تلقائي' : '✍️ يدوي') + '</span>'
+      + '<span class="memory-item-time">' + formatMemDate(m.created_at) + '</span>'
+      + '<button data-mid="' + mzMemEsc(m.id) + '" style="margin-right:auto;padding:3px 10px;border-radius:6px;border:1px solid var(--border);background:transparent;color:var(--muted);font-size:11px;cursor:pointer;font-family:inherit">حذف</button>'
+      + '</div></div>';
+  }).join('');
+  list.querySelectorAll('button[data-mid]').forEach(b => { b.onclick = () => deleteMemory(b.dataset.mid); });
 }
 
-function updatePinnedBar() {
-  const pinned = memoryDB.filter(m => m.pinned);
-  const bar = document.getElementById('pinnedMemBar');
-  const items = document.getElementById('pinnedMemItems');
-  if (!bar || !items) return;
-  if (pinned.length > 0) {
-    bar.classList.add('show');
-    items.innerHTML = pinned.map(m => `<span class="pinned-mem-pill" onclick="injectMemoryToChat(${m.id})" title="${m.content}">${m.icon||'🧠'} ${m.title}</span>`).join('');
-  } else {
-    bar.classList.remove('show');
-  }
-}
-
-function closePinnedBar() {
-  document.getElementById('pinnedMemBar').classList.remove('show');
+async function deleteMemory(id) {
+  try {
+    const j = await mzMemCall('/memory/delete/' + encodeURIComponent(id), 'POST');
+    memoryDB = (j && j.facts) || memoryDB.filter(m => m.id !== id);
+    updateMemoryStats(); renderMemories(memSearchVal());
+    if (typeof showToast === 'function') showToast('اتمسحت من الذاكرة');
+  } catch (e) { if (typeof showToast === 'function') showToast('تعذّر الحذف'); }
 }
 
 function showAddMemoryModal() {
-  document.getElementById('addMemModal').classList.add('open');
+  const m = document.getElementById('addMemModal');
+  if (m) m.classList.add('open');
 }
 
-function selectMemCat(btn, cat) {
-  document.querySelectorAll('#memCatBtns .mem-tab').forEach(b => b.classList.remove('active'));
-  btn.classList.add('active');
-  memoryCategory_selected = cat;
-}
-
-function setMemImportance(n) {
-  memoryImportance = n;
-  [1,2,3].forEach(i => {
-    const el = document.getElementById('mim'+i);
-    if (el) el.classList.toggle('active', i <= n);
-  });
-}
-
-function saveNewMemory() {
-  const title = document.getElementById('memAddTitle').value.trim();
-  const content = document.getElementById('memAddContent').value.trim();
-  if (!title || !content) { if (typeof showToast==='function') showToast('⚠️ اكتب العنوان والمحتوى'); return; }
-  const icons = {'شخصي':'👤','مهني':'💼','تقني':'💻','تفضيلات':'⭐','أخرى':'📌'};
-  const pinned = document.getElementById('memPinCheck').checked;
-  const mem = {
-    id: Date.now(), title, content, category: memoryCategory_selected,
-    icon: icons[memoryCategory_selected]||'📌', importance: memoryImportance,
-    type: 'manual', pinned, date: new Date().toISOString()
-  };
-  memoryDB.unshift(mem);
-  saveMemoryDB();
-  document.getElementById('addMemModal').classList.remove('open');
-  document.getElementById('memAddTitle').value = '';
-  document.getElementById('memAddContent').value = '';
-  renderMemories();
-  updatePinnedBar();
-  if (typeof showToast==='function') showToast('🧠 الذاكرة اتحفظت!');
-}
-
-// Auto-save memory after conversations
-function autoSaveMemoryFromConversation(userMsg, aiResponse) {
-  const keywords = ['اسمي','أنا','أعمل','أسكن','أدرس','أحب','أكره','عمري','لغتي'];
-  const hasPersonalInfo = keywords.some(k => userMsg.includes(k));
-  if (hasPersonalInfo && aiResponse.length > 50) {
-    const mem = {
-      id: Date.now(), title: 'معلومة من المحادثة',
-      content: userMsg.slice(0, 200), category: 'شخصي', icon: '🤖',
-      importance: 2, type: 'auto', pinned: false, date: new Date().toISOString()
-    };
-    memoryDB.unshift(mem);
-    if (memoryDB.length > 100) memoryDB = memoryDB.slice(0, 100);
-    saveMemoryDB();
+async function saveNewMemory() {
+  const f = (document.getElementById('memAddContent') || {}).value || '';
+  const v = f.trim();
+  if (v.length < 4) { if (typeof showToast === 'function') showToast('اكتب معلومة أطول شوية'); return; }
+  try {
+    const j = await mzMemCall('/memory', 'POST', { fact: v });
+    memoryDB = (j && j.facts) || memoryDB;
+    document.getElementById('addMemModal').classList.remove('open');
+    document.getElementById('memAddContent').value = '';
+    updateMemoryStats(); renderMemories(memSearchVal());
+    if (typeof showToast === 'function') showToast('اتحفظت في ذاكرتك');
+  } catch (e) {
+    if (typeof showToast === 'function') showToast(e && e.message ? e.message : 'تعذّرت الإضافة');
   }
 }
 
-function saveSelectionAsMemory() {
-  const sel = window.getSelection().toString().trim();
-  if (!sel) return;
-  const mem = {
-    id: Date.now(), title: sel.slice(0,60) + (sel.length>60?'...':''),
-    content: sel, category: 'أخرى', icon: '📝',
-    importance: 2, type: 'manual', pinned: false, date: new Date().toISOString()
-  };
-  memoryDB.unshift(mem);
-  saveMemoryDB();
-  if (typeof showToast==='function') showToast('🧠 النص المحدد اتحفظ في الذاكرة!');
-}
+/* kept so older markup/calls don't throw */
+function selectMemCat() {}
+function setMemImportance() {}
+function togglePinMemory() {}
+function updatePinnedBar() {}
+function closePinnedBar() {}
+function injectMemoryToChat() {}
+function buildMemoryContext() { return ''; }        /* the worker injects memory server-side */
+function autoSaveMemoryFromConversation() {}        /* the worker extracts facts server-side */
 
-// Build memory context string to inject into system prompt
-function buildMemoryContext() {
-  const relevant = memoryDB.filter(m => m.pinned || m.importance >= 3).slice(0, 10);
-  if (relevant.length === 0) return '';
-  return '\n\n[ذاكرة المستخدم الممتدة]\n' + relevant.map(m => `- ${m.title}: ${m.content}`).join('\n') + '\n[نهاية الذاكرة]';
+function saveSelectionAsMemory() {
+  const sel = (window.getSelection() ? window.getSelection().toString() : '').trim();
+  if (!sel) return;
+  const fact = sel.slice(0, 200);
+  mzMemCall('/memory', 'POST', { fact }).then(j => {
+    memoryDB = (j && j.facts) || memoryDB; updateMemoryStats();
+    if (typeof showToast === 'function') showToast('اتحفظ في ذاكرتك');
+  }).catch(() => { if (typeof showToast === 'function') showToast('سجّل الدخول الأول'); });
 }
 
 // ════════════════════════════════════════════════════
@@ -4353,7 +4246,8 @@ async function generateInsights() {
     return;
   }
   loadAnalyticsData();
-  const summary = `المحادثات: ${analyticsData.messages}، الذكريات: ${memoryDB.length}، أكثر مواضيع: برمجة، تحليل، ترجمة`;
+  try { const mj = await mzMemCall('/memory'); memoryDB = (mj && mj.facts) || memoryDB; } catch(e) {}
+  const summary = `عدد الرسائل المسجّلة على الجهاز: ${analyticsData.messages}، عدد المعلومات في الذاكرة: ${memoryDB.length}`;
   try {
     const resp = await fetch('https://modrek-ai.shenoudaemadofficialpage.workers.dev/v1/messages', {
       method:'POST',
