@@ -914,6 +914,10 @@ async function handleAccountDelete(request, env, origin) {
   const a = await requireAuth(request, env, origin);
   if (a.error) return a.error;
   await ensureMemSchema(env);
+  // optional tables are created lazily elsewhere; a missing one must not block deletion
+  for (const t of ['connections', 'pending_actions', 'actions_log', 'reminders', 'usage_daily', 'bot_links']) {
+    try { await env.DB.prepare('DELETE FROM ' + t + ' WHERE user_id = ?').bind(a.user.id).run(); } catch (e) { /* table may not exist yet */ }
+  }
   await env.DB.batch([
     env.DB.prepare('DELETE FROM user_data WHERE user_id = ?').bind(a.user.id),
     env.DB.prepare('DELETE FROM user_memory WHERE user_id = ?').bind(a.user.id),
