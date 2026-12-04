@@ -174,10 +174,11 @@ async function geminiOnce(env, model, msgs, maxTokens, stream, ac, ms, strong, p
       body: JSON.stringify({ model, messages: msgs, max_tokens: Math.max(maxTokens, hard ? 6000 : 700), stream: !!stream, ...(effort ? { reasoning_effort: effort } : {}) }),
       signal: ac.signal,
     });
-    // 'none' is not a safe shortcut: measured on Gemini it either 400s or makes flash-lite think for 12s before the
-    // first visible token (ops probe, 2026-12-04). Ask for minimal effort and fall back to no effort parameter at all.
-    let r = await mk(hard ? (strong ? 'medium' : 'low') : 'minimal');
-    if (r.status === 400) r = await mk(null);
+    // Measured on the ops probe (2026-12-04): for a normal question the fastest first visible token comes from sending
+    // NO reasoning-effort parameter at all (266ms). 'none' made flash-lite think 12.5s, 'minimal' returned 503 on one
+    // model and 481ms on another. So: no parameter for normal questions, real effort only when the question is hard.
+    let r = hard ? await mk(strong ? 'medium' : 'low') : await mk(null);
+    if (r.status === 400 || r.status === 503) r = await mk(null);
     clearTimeout(timer);
     if (r.status === 429) {
       // health tracking: 429 twice within 10 min means the daily quota is gone, so skip the model for an hour
@@ -260,22 +261,24 @@ async function anyChat(env, msgs, maxTokens, stream, hard) {
 // Speed lane: race the engine against Cloudflare's own free pool on first visible text, not on headers.
 // Measured 2026-12-04: Gemini flash-lite takes 6-12s to its first visible token, Cloudflare answers in 0.8-1.3s.
 // First lane that shows real text wins; the other is cancelled. Returns null if neither shows text in 6.5s.
+let lastLane = '', lastCfErr = '';
 async function fastLane(env, msgs, maxTokens, hard) {
   let won = false;
-  const pick = (mk) => (async () => {
+  const pick = (mk, name) => (async () => {
     let src = null;
     try {
       const r = await mk();
-      if (!r) return null;
+      if (!r) { if (name === 'cf') lastCfErr = 'no result'; return null; }
       src = r.body || r;
       const st = await peekVisible(src, new AbortController());
       if (won) { try { st.cancel(); } catch (e) {} return null; }
-      won = true;
+      won = true; lastLane = name;
       return st;
-    } catch (e) { try { src && src.cancel && src.cancel(); } catch (e2) {} return null; }
+    } catch (e) { if (name === 'cf') lastCfErr = String((e && e.message) || e).slice(0, 120); try { src && src.cancel && src.cancel(); } catch (e2) {} return null; }
   })();
-  const tasks = [pick(() => anyChat(env, msgs, maxTokens, true, hard))];
-  if (env.AI) tasks.push(pick(() => env.AI.run(MODEL, { messages: trimContext(msgs, CF_CTX_CHARS), max_tokens: maxTokens, stream: true })));
+  lastLane = ''; lastCfErr = '';
+  const tasks = [pick(() => anyChat(env, msgs, maxTokens, true, hard), 'engine')];
+  if (env.AI && Date.now() > cfExhaustedUntil) tasks.push(pick(() => env.AI.run(MODEL, { messages: trimContext(msgs, CF_CTX_CHARS), max_tokens: maxTokens, stream: true }), 'cf'));
   return new Promise((res) => {
     let left = tasks.length, done = false;
     const timer = setTimeout(() => { if (!done) { done = true; res(null); } }, 6500);
@@ -1841,7 +1844,7 @@ export default {
         }
         return new Response(liveSSE(st, model, false), {
           headers: {
-            'X-Modrek-Model': lastGem.model || 'cloudflare', 'X-Modrek-First-Ms': String(lastGem.ms), 'X-Modrek-Attempt': String(lastAttempt), 'X-Modrek-Lane': 'race',
+            'X-Modrek-Model': lastGem.model || 'cloudflare', 'X-Modrek-First-Ms': String(lastGem.ms), 'X-Modrek-Attempt': String(lastAttempt), 'X-Modrek-Lane': 'race:' + lastLane, 'X-Modrek-CFErr': lastCfErr,
             'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-cache, no-transform', 'X-Accel-Buffering': 'no',
             ...corsHeaders(origin),
           },
@@ -1857,7 +1860,8 @@ export default {
     } catch (e) {
       const m = (e && e.message) || 'unknown';
       if (/limit|quota|exceed|usage|allocation|neurons/i.test(m)) {
-        if (!/cached/.test(m)) { cfExhaustedUntil = Date.now() + 60000; ctx.waitUntil(env.NEWS.put('cf_exhausted', '1', { expirationTtl: 60 }).catch(() => {})); }
+        const hrs = /neuron/i.test(m) ? 3600 : 60;
+        if (!/cached/.test(m)) { cfExhaustedUntil = Date.now() + hrs * 1000; ctx.waitUntil(env.NEWS.put('cf_exhausted', '1', { expirationTtl: hrs }).catch(() => {})); }
         const g = await anyChat(env, msgs, maxTokens, wantsStream, hard);
         if (g) { result = g; cleanStray = false; }
         else return jsonError(429, 'خلص الحد اليومي المجاني — بيتجدد الساعة 00:00 UTC (٢ الفجر بتوقيت القاهرة)', origin, 'daily_limit_error');
