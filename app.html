@@ -3299,7 +3299,7 @@ async function modrekDeleteAccount() {
       const ty = document.getElementById('typing'); if (ty) ty.remove();
       const a = document.createElement('div');
       a.className = 'msg-group';
-      a.innerHTML = '<div class="msg-ai"><div class="msg-bubble-ai">' + escapeHtml(txt).replace(/\n/g, '<br>') + '</div></div>';
+      a.innerHTML = '<div class="msg-ai"><div class="msg-bubble-ai">' + (typeof md === 'function' ? md(txt) : escapeHtml(txt).replace(/\n/g, '<br>')) + '</div></div>';
       chat.appendChild(a);
       chat.scrollTop = chat.scrollHeight;
       addHistory('📄 ' + file.name + ' — ' + ask);
@@ -3338,7 +3338,7 @@ async function modrekDeleteAccount() {
       const ty = document.getElementById('typing'); if (ty) ty.remove();
       const a = document.createElement('div');
       a.className = 'msg-group';
-      a.innerHTML = '<div class="msg-ai"><div class="msg-bubble-ai">' + escapeHtml(txt).replace(/\n/g, '<br>') + '</div></div>';
+      a.innerHTML = '<div class="msg-ai"><div class="msg-bubble-ai">' + (typeof md === 'function' ? md(txt) : escapeHtml(txt).replace(/\n/g, '<br>')) + '</div></div>';
       chat.appendChild(a);
       chat.scrollTop = chat.scrollHeight;
       addHistory('📷 ' + ask);
@@ -6154,6 +6154,7 @@ var L=t.split('\n'),out=[],buf=[];
 function flush(){if(!buf.length)return;var q=buf.map(function(x){return x.replace(/[\s.،؛:]+$/,'')+'.'});for(var k=0;k<q.length;k+=2){out.push(q.slice(k,k+2).join(' '));if(k+2<q.length)out.push('')}buf=[]}
 L.forEach(function(l){var m=l.match(/^\s*(?:[-*•◦]|\d+[.)]|[٠-٩]+[.)])\s+(.*\S)\s*$/);if(m){buf.push(m[1].replace(/\*\*/g,''));return}flush();out.push(l.replace(/^\s*#{1,6}\s+/,'').replace(/^\*\*([^*]+)\*\*\s*:?\s*$/,'$1'))});flush();
 return out.join('\n')}catch(e){return t}}
+window.md=md;
 function md(t){
 var bl=[];t=t.replace(/```(\w*)\n?([\s\S]*?)(```|$)/g,function(_,l,c,e){bl.push((l==='svg'&&e?svgPrev(c):'')+'<div class="code-block"><div class="code-lang">'+(l||'code')+'</div>'+esc(c.replace(/\n$/,''))+'</div>');return '\u0000'+(bl.length-1)+'\u0000'});
 var L=esc(t).split('\n'),o=[],list=null,tb=[],p=[];
