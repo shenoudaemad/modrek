@@ -1,0 +1,63 @@
+// Runs the bot worker in Node with Telegram and the engine stubbed, so the new
+// paths can be proven without touching his live chat.
+import bot from './index.mjs';
+
+const calls = [];
+const kv = new Map();
+const env = {
+  TG_TOKEN: 'TESTTOKEN', TG_SECRET: 'tgsecret', BOT_SECRET: 'botsecret',
+  ADMIN_CHAT: '42', ALLOWED_CHATS: '42',
+  ENGINE_URL: 'https://engine.test',
+  TG: { async get(k){ return kv.has(k) ? kv.get(k) : null }, async put(k,v){ kv.set(k,v) }, async delete(k){ kv.delete(k) } },
+};
+
+const FILES_REPLY = 'حاضر، عملتلك الموقع.\n<<<FILE:index.html>>>\n<!DOCTYPE html>\n<html lang="ar" dir="rtl"><head><meta charset="UTF-8"><title>مطعم</title></head>\n<body><h1>مطعم النيل</h1></body></html>\n<<<END>>>\n<<<FILE:style.css>>>\nh1{color:#8b1e1e}\n<<<END>>>\nاتفضل، جاهز.';
+
+globalThis.fetch = async (url, init = {}) => {
+  const u = String(url);
+  if (u.includes('api.telegram.org')) {
+    const method = u.split('/').pop();
+    if (init.body instanceof FormData) {
+      const name = init.body.get('document')?.name || '';
+      const size = init.body.get('document')?.size || 0;
+      calls.push({ method, name, size });
+    } else {
+      let payload = {};
+      try { payload = JSON.parse(init.body || '{}') } catch {}
+      calls.push({ method, text: payload.text || '', chat_id: payload.chat_id });
+    }
+    return new Response(JSON.stringify({ ok: true, result: { message_id: calls.length } }), { headers: { 'content-type': 'application/json' } });
+  }
+  if (u.includes('/v1/messages')) {
+    const body = JSON.parse(init.body || '{}');
+    calls.push({ method: 'ENGINE', model: body.model, build: !!body.build, max_tokens: body.max_tokens });
+    return new Response(JSON.stringify({ content: [{ type: 'text', text: FILES_REPLY }] }), { headers: { 'content-type': 'application/json' } });
+  }
+  if (u.includes('/v1/vision')) {
+    calls.push({ method: 'VISION' });
+    return new Response(JSON.stringify({ text: 'الصورة فيها قطة على كرسي.' }), { headers: { 'content-type': 'application/json' } });
+  }
+  return new Response('{}', { headers: { 'content-type': 'application/json' } });
+};
+
+async function send(text, extra = {}) {
+  const update = { update_id: Math.floor(Math.random() * 1e9), message: { message_id: 1, chat: { id: 42 }, text, ...extra } };
+  const req = new Request('https://bot.test/', {
+    method: 'POST',
+    headers: { 'X-Telegram-Bot-Api-Secret-Token': 'tgsecret', 'content-type': 'application/json' },
+    body: JSON.stringify(update),
+  });
+  await bot.fetch(req, env, { waitUntil() {} });
+  return calls.splice(0);
+}
+
+const show = (label, rows) => {
+  console.log('\n== ' + label);
+  for (const r of rows) console.log('   ' + JSON.stringify(r));
+};
+
+show('project request: اعملي موقع لمطعم', await send('اعملي موقع لمطعم'));
+show('/model max', await send('/model max'));
+show('/model (show current)', await send('/model'));
+show('normal question', await send('ايه أسرع طريقة أتعلم بيها بايثون؟'));
+console.log('\nKV mdl:42 =', kv.get('mdl:42'));

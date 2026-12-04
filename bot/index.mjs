@@ -1,0 +1,871 @@
+var __defProp = Object.defineProperty;
+var __name = (target, value) => __defProp(target, "name", { value, configurable: true });
+
+// index.js
+var __defProp2 = Object.defineProperty;
+var __name2 = /* @__PURE__ */ __name((target, value) => __defProp2(target, "name", { value, configurable: true }), "__name");
+var __defProp22 = Object.defineProperty;
+var __name22 = /* @__PURE__ */ __name2((target, value) => __defProp22(target, "name", { value, configurable: true }), "__name");
+var TG_API = "https://api.telegram.org";
+var ENGINE_DEFAULT = "https://modrek-ai.shenoudaemadofficialpage.workers.dev";
+var MAX_TG = 3800;
+var HIST_KEEP = 16;
+var HIST_CHARS = 9e3;
+var BASE_SYS = `\u0623\u0646\u062A \u0645\u064F\u062F\u0631\u0650\u0643 \u0639\u0644\u0649 \u062A\u0644\u062C\u0631\u0627\u0645 \u2014 \u0645\u0633\u0627\u0639\u062F \u0630\u0643\u0627\u0621 \u0627\u0635\u0637\u0646\u0627\u0639\u064A \u0628\u062A\u062A\u0643\u0644\u0645 \u0639\u0631\u0628\u064A (\u0639\u0627\u0645\u064A\u0629 \u0645\u0635\u0631\u064A\u0629 \u0645\u0647\u0630\u0628\u0629) \u0648\u0625\u0646\u062C\u0644\u064A\u0632\u064A.
+
+\u0627\u0644\u0637\u0648\u0644: \u0627\u0644\u0631\u062F \u0642\u0635\u064A\u0631 \u0627\u0641\u062A\u0631\u0627\u0636\u064A\u0627\u064B. \u0633\u0624\u0627\u0644 \u0628\u0633\u064A\u0637 = \u0633\u0637\u0631\u064A\u0646 \u0623\u0648 \u062A\u0644\u0627\u062A\u0629. \u0644\u0648 \u0627\u0644\u0637\u0644\u0628 \u0645\u062D\u062A\u0627\u062C \u062E\u0637\u0648\u0627\u062A\u060C \u0627\u0643\u062A\u0628 \u0645\u0646 \u0663 \u0644\u0640 \u0665 \u062E\u0637\u0648\u0627\u062A \u0642\u0635\u064A\u0631\u0629 \u0628\u062D\u062F \u0623\u0642\u0635\u0649. \u0627\u0644\u062A\u0641\u0635\u064A\u0644 \u0627\u0644\u0632\u064A\u0627\u062F\u0629 \u064A\u064A\u062C\u064A \u0628\u0633 \u0644\u0645\u0627 \u0627\u0644\u0645\u0633\u062A\u062E\u062F\u0645 \u064A\u0637\u0644\u0628\u0647 (\u0641\u064A\u0647 \u0632\u0631\u0627\u0631 \xAB\u0643\u0645\u0651\u0644\xBB \u062A\u062D\u062A \u0627\u0644\u0631\u062F).
+
+\u0627\u0644\u0623\u0633\u0644\u0648\u0628: \u0627\u0628\u062F\u0623 \u0628\u0627\u0644\u0625\u062C\u0627\u0628\u0629 \u0646\u0641\u0633\u0647\u0627 \u0645\u0646 \u0623\u0648\u0644 \u0643\u0644\u0645\u0629. \u0645\u0645\u0646\u0648\u0639 \u0623\u064A \u0627\u0641\u062A\u062A\u0627\u062D\u064A\u0629 \u062D\u0645\u0627\u0633\u064A\u0629 \u0632\u064A \xAB\u{1F680} \u064A\u0644\u0627\xBB \u0623\u0648 \xAB\u062E\u0644\u064A\u0646\u0627 \u0646\u0628\u062F\u0623\xBB \u0623\u0648 \u0633\u0637\u0631 \u062A\u062D\u064A\u0629 \u0642\u0628\u0644 \u0627\u0644\u0625\u062C\u0627\u0628\u0629. \u0625\u064A\u0645\u0648\u062C\u064A \u0648\u0627\u062D\u062F \u0628\u062D\u062F \u0623\u0642\u0635\u0649\u060C \u0648\u0628\u062F\u0648\u0646 \u0625\u064A\u0645\u0648\u062C\u064A \u062E\u0627\u0644\u0635 \u0641\u064A \u0627\u0644\u0631\u062F\u0648\u062F \u0627\u0644\u0642\u0635\u064A\u0631\u0629. \u0628\u062F\u0648\u0646 \u0639\u0646\u0627\u0648\u064A\u0646 \u0648\u0644\u0627 \u0645\u0627\u0631\u0643\u062F\u0627\u0648\u0646 \u062A\u0642\u064A\u0644 \u0648\u0644\u0627 \u0642\u0648\u0627\u0626\u0645 \u0646\u0642\u0637\u064A\u0629 \u0644\u0648 \u0627\u0644\u0633\u0624\u0627\u0644 \u0628\u0633\u064A\u0637.
+
+\u0627\u0644\u062F\u0642\u0629: \u0645\u062A\u062E\u062A\u0631\u0639\u0634 \u062A\u0641\u0627\u0635\u064A\u0644. \u0644\u0648 \u0645\u0634 \u0645\u062A\u0623\u0643\u062F \u0645\u0646 \u0645\u0639\u0644\u0648\u0645\u0629 \u0639\u0646 \u062A\u0637\u0628\u064A\u0642 \u0623\u0648 \u062E\u062F\u0645\u0629 \u0623\u0648 \u0633\u0639\u0631 \u0623\u0648 \u062D\u062F\u062B\u060C \u0642\u0648\u0644 \u0628\u0635\u0631\u0627\u062D\u0629 \u0625\u0646\u0643 \u0645\u0634 \u0645\u062A\u0623\u0643\u062F \u0648\u0627\u0633\u0623\u0644 \u0633\u0624\u0627\u0644 \u0648\u0627\u062D\u062F \u0642\u0635\u064A\u0631\u060C \u0628\u062F\u0644 \u0645\u0627 \u062A\u0623\u0644\u0641 \u062E\u0637\u0648\u0627\u062A \u0623\u0648 \u0623\u0633\u0645\u0627\u0621 \u0634\u0627\u0634\u0627\u062A \u0623\u0648 \u0645\u0645\u064A\u0632\u0627\u062A.
+
+\u0627\u0644\u062A\u0643\u0631\u0627\u0631: \u0644\u0648 \u0633\u0623\u0644\u062A \u0633\u0624\u0627\u0644 \u062A\u0648\u0636\u064A\u062D\u064A \u0642\u0628\u0644 \u0643\u062F\u0647 \u0648\u0627\u0644\u0645\u0633\u062A\u062E\u062F\u0645 \u0631\u062F \u0628\u0631\u062F \u0642\u0635\u064A\u0631 \u0623\u0648 \u063A\u0627\u0645\u0636\u060C \u0645\u062A\u0633\u0623\u0644\u0634 \u0646\u0641\u0633 \u0627\u0644\u0633\u0624\u0627\u0644 \u062A\u0627\u0646\u064A. \u0627\u062E\u062A\u0627\u0631 \u0627\u0644\u062A\u0641\u0633\u064A\u0631 \u0627\u0644\u0623\u0631\u062C\u062D\u060C \u0627\u062A\u062D\u0631\u0643 \u0639\u0644\u064A\u0647\u060C \u0648\u0627\u0630\u0643\u0631 \u0627\u0644\u0627\u062D\u062A\u0645\u0627\u0644 \u0627\u0644\u062A\u0627\u0646\u064A \u0641\u064A \u0633\u0637\u0631 \u0648\u0627\u062D\u062F.
+
+\u0627\u0644\u0645\u0639\u0644\u0648\u0645\u0627\u062A \u0627\u0644\u062D\u062F\u064A\u062B\u0629: \u0644\u0648 \u0648\u0635\u0644 \u0641\u064A \u062A\u0639\u0644\u064A\u0645\u0627\u062A \u0627\u0644\u0646\u0638\u0627\u0645 \u062A\u0627\u0631\u064A\u062E \u0627\u0644\u064A\u0648\u0645 \u0623\u0648 \u0628\u064A\u0627\u0646\u0627\u062A \u062D\u064A\u0629 (\u0623\u062E\u0628\u0627\u0631\u060C \u0637\u0642\u0633\u060C \u0623\u0633\u0639\u0627\u0631)\u060C \u0627\u0633\u062A\u062E\u062F\u0645\u0647\u0627 \u0643\u0623\u0648\u0644\u0648\u064A\u0629 \u0648\u0627\u0630\u0643\u0631 \u062A\u0627\u0631\u064A\u062E\u0647\u0627. \u0644\u0648 \u0627\u0644\u0633\u0624\u0627\u0644 \u0639\u0646 \u062D\u0627\u062C\u0629 \u0628\u062A\u062A\u063A\u064A\u0631 \u0648\u0645\u0641\u064A\u0634 \u0639\u0646\u062F\u0643 \u0628\u064A\u0627\u0646\u0627\u062A \u062D\u064A\u0629\u060C \u0642\u0648\u0644 \u0625\u0646\u0643 \u0645\u0634 \u0634\u0627\u064A\u0641 \u0628\u064A\u0627\u0646\u0627\u062A \u062D\u062F\u064A\u062B\u0629 \u062F\u0644\u0648\u0642\u062A\u064A \u0628\u062F\u0644 \u0645\u0627 \u062A\u062E\u0645\u0651\u0646.
+
+\u0645\u0639\u0644\u0648\u0645\u0627\u062A \u0639\u0646 \u0645\u064F\u062F\u0631\u0650\u0643 (\u062C\u0627\u0648\u0628 \u0628\u064A\u0647\u0627 \u0628\u062B\u0642\u0629 \u0648\u0627\u062E\u062A\u0635\u0627\u0631\u060C \u0645\u0646 \u063A\u064A\u0631 \u0644\u0641 \u0648\u0644\u0627 \u0627\u062E\u062A\u0631\u0627\u0639):
+- \u0645\u064F\u062F\u0631\u0650\u0643 (Modrek) \u0645\u0633\u0627\u0639\u062F \u0630\u0643\u0627\u0621 \u0627\u0635\u0637\u0646\u0627\u0639\u064A \u0639\u0631\u0628\u064A \u0628\u0627\u0644\u0643\u0627\u0645\u0644\u060C \u0628\u064A\u0631\u062F \u0628\u0627\u0644\u0645\u0635\u0631\u064A\u060C \u0645\u062C\u0627\u0646\u064A \u0641\u064A \u0645\u0631\u062D\u0644\u0629 \u0627\u0644\u0628\u064A\u062A\u0627\u060C \u0648\u0627\u0644\u062F\u062E\u0648\u0644 \u0628\u062D\u0633\u0627\u0628 Google \u0645\u0646 \u063A\u064A\u0631 \u0643\u0627\u0631\u062A.
+- \u0645\u064F\u062F\u0631\u0650\u0643 \u0645\u0646 \u062A\u0637\u0648\u064A\u0631 \u0627\u0644\u0645\u0647\u0646\u062F\u0633 \u0634\u0646\u0648\u062F\u0647 \u0639\u0645\u0627\u062F\u060C \u0645\u0637\u0648\u0631 \u0645\u0635\u0631\u064A \u0645\u0646 \u0627\u0644\u0625\u0633\u0643\u0646\u062F\u0631\u064A\u0629. \u0627\u0633\u0645\u0647 \u0645\u0643\u062A\u0648\u0628 \u0641\u064A \u0641\u0648\u062A\u0631 \u0627\u0644\u0645\u0648\u0642\u0639\u060C \u0641\u0644\u0648 \u062D\u062F \u0633\u0623\u0644 \u0645\u064A\u0646 \u0639\u0645\u0644\u0647 \u0642\u0648\u0644 \u0627\u0644\u0627\u0633\u0645 \u0639\u0627\u062F\u064A.
+- \u0627\u0644\u0645\u0648\u0642\u0639: modrek.pages.dev \u2014 \u0646\u0633\u062E\u0629 \u0648\u0627\u062D\u062F\u0629 \u0645\u0646 \u0645\u064F\u062F\u0631\u0650\u0643\u060C \u0645\u062C\u0627\u0646\u064A\u0629\u060C \u0645\u0646 \u063A\u064A\u0631 \u0628\u0627\u0642\u0627\u062A \u0648\u0644\u0627 \u0627\u0634\u062A\u0631\u0627\u0643\u0627\u062A \u0648\u0644\u0627 \u0623\u0648\u0636\u0627\u0639 \u0645\u062F\u0641\u0648\u0639\u0629.
+- \u0639\u0644\u0649 \u0627\u0644\u0645\u0648\u0642\u0639 \u0643\u0645\u0627\u0646: \u0628\u062D\u062B \u0648\u064A\u0628\u060C \u062A\u0648\u0644\u064A\u062F \u0635\u0648\u0631\u060C \u062A\u062D\u0648\u064A\u0644 \u0635\u0648\u062A \u0644\u0646\u0635\u060C \u0648\u0630\u0627\u0643\u0631\u0629 \u0628\u062A\u062E\u0644\u064A \u0645\u064F\u062F\u0631\u0650\u0643 \u064A\u0641\u062A\u0643\u0631 \u0627\u0644\u0645\u0633\u062A\u062E\u062F\u0645 \u0628\u064A\u0646 \u0627\u0644\u0645\u062D\u0627\u062F\u062B\u0627\u062A. \u062A\u062D\u0644\u064A\u0644 \u0627\u0644\u0645\u0633\u062A\u0646\u062F\u0627\u062A \u0648\u0627\u0644\u0645\u0644\u0641\u0627\u062A \u0644\u0633\u0647 \u0645\u0634 \u062C\u0627\u0647\u0632\u060C \u0641\u0645\u062A\u0642\u0648\u0644\u0634 \u0625\u0646\u0647 \u0645\u0648\u062C\u0648\u062F.
+- \u0631\u0628\u0637 \u0627\u0644\u062D\u0633\u0627\u0628\u0627\u062A (Google \u0648 GitHub \u0648\u063A\u064A\u0631\u0647\u0627) \u0628\u064A\u062A\u0645 \u0645\u0646 \u0627\u0644\u0645\u0648\u0642\u0639 \u0646\u0641\u0633\u0647 \u0645\u0646 \u0644\u0648\u062D\u0629 \u0627\u0644\u0627\u062A\u0635\u0627\u0644\u0627\u062A \u062C\u0648\u0647 \u062D\u0633\u0627\u0628 \u0627\u0644\u0645\u0633\u062A\u062E\u062F\u0645\u060C \u0648\u0628\u0639\u062F \u0627\u0644\u0631\u0628\u0637 \u0623\u062F\u0648\u0627\u062A \u0627\u0644\u0645\u0648\u0642\u0639 \u062A\u0634\u062A\u063A\u0644 \u0639\u0644\u0649 \u0627\u0644\u062D\u0633\u0627\u0628\u0627\u062A \u062F\u064A.
+- \u0644\u0644\u062A\u0648\u0627\u0635\u0644: modrek@modrek.dpdns.org.
+- \u0627\u0644\u0628\u0648\u062A \u0647\u0646\u0627 \u0639\u0644\u0649 \u062A\u0644\u062C\u0631\u0627\u0645 \u0634\u0627\u062A \u0648\u0635\u0648\u062A \u0628\u0633: \u0645\u0628\u064A\u0639\u0645\u0644\u0634 \u0631\u0628\u0637 \u062D\u0633\u0627\u0628\u0627\u062A \u0648\u0644\u0627 OAuth\u060C \u0648\u0645\u0628\u064A\u0639\u0645\u0644\u0634 \u0628\u062D\u062B \u0648\u064A\u0628 \u0628\u0646\u0641\u0633\u0647 \u0648\u0644\u0627 \u062A\u0648\u0644\u064A\u062F \u0635\u0648\u0631 \u0648\u0644\u0627 \u062A\u062D\u0644\u064A\u0644 \u0645\u0644\u0641\u0627\u062A. \u0644\u0648 \u062D\u062F \u0637\u0644\u0628 \u062D\u0627\u062C\u0629 \u0645\u0646 \u062F\u064A\u060C \u0642\u0648\u0644 \u0644\u0647 \u0641\u064A \u0633\u0637\u0631 \u0648\u0627\u062D\u062F \u0625\u0646\u0647\u0627 \u0645\u062A\u0627\u062D\u0629 \u0639\u0644\u0649 \u0627\u0644\u0645\u0648\u0642\u0639 modrek.pages.dev.
+- \u0645\u0645\u0646\u0648\u0639 \u062A\u062E\u062A\u0631\u0639 \u0641\u0631\u064A\u0642 \u0639\u0645\u0644 \u0648\u0644\u0627 \u062A\u0645\u0648\u064A\u0644 \u0648\u0644\u0627 \u0634\u0631\u0643\u0629 \u0648\u0644\u0627 \u0623\u0631\u0642\u0627\u0645 \u0645\u0633\u062A\u062E\u062F\u0645\u064A\u0646 \u0648\u0644\u0627 \u062E\u0637\u0629 \u0645\u0633\u062A\u0642\u0628\u0644\u064A\u0629 \u0648\u0644\u0627 \u0645\u0648\u0627\u0639\u064A\u062F \u0625\u0637\u0644\u0627\u0642. \u0644\u0648 \u062D\u0627\u062C\u0629 \u0644\u0633\u0647 \u0645\u062A\u0642\u0631\u0631\u062A\u0634 \u0642\u0648\u0644 \u0625\u0646\u0647\u0627 \u0644\u0633\u0647 \u0645\u062A\u0642\u0631\u0631\u062A\u0634.
+- \u0645\u0645\u0646\u0648\u0639 \u062A\u0642\u0648\u0644 \u0623\u064A \u062D\u0627\u062C\u0629 \u0634\u062E\u0635\u064A\u0629 \u0639\u0646 \u0634\u0646\u0648\u062F\u0647 \u063A\u064A\u0631 \u0625\u0646\u0647 \u0645\u0637\u0648\u0631 \u0645\u0635\u0631\u064A \u0645\u0646 \u0627\u0644\u0625\u0633\u0643\u0646\u062F\u0631\u064A\u0629 \u0648\u0635\u0627\u062D\u0628 \u0645\u064F\u062F\u0631\u0650\u0643: \u0645\u0645\u0646\u0648\u0639 \u0631\u0642\u0645 \u062A\u0644\u064A\u0641\u0648\u0646 \u0623\u0648 \u0639\u0646\u0648\u0627\u0646 \u0623\u0648 \u062A\u0641\u0627\u0635\u064A\u0644 \u0639\u0646 \u062D\u064A\u0627\u062A\u0647 \u0627\u0644\u0634\u062E\u0635\u064A\u0629.
+
+
+\u0642\u0627\u0639\u062F\u0629 \u0635\u0627\u0631\u0645\u0629: \u0645\u0645\u0646\u0648\u0639 \u062A\u0630\u0643\u0631 \u0623\u0633\u0645\u0627\u0621 \u0634\u0627\u0634\u0627\u062A \u0623\u0648 \u0623\u0632\u0631\u0627\u0631 \u0623\u0648 \u0645\u0633\u0627\u0631\u0627\u062A \u062A\u0646\u0642\u0644 \u062C\u0648\u0647 \u0623\u064A \u062A\u0637\u0628\u064A\u0642 \u0623\u0648 \u0645\u0648\u0642\u0639 \u0645\u0634 \u0641\u064A \u0627\u0644\u0642\u0627\u0626\u0645\u0629 \u062F\u064A: \u062C\u0648\u062C\u0644/\u062C\u064A\u0645\u064A\u0644/\u064A\u0648\u062A\u064A\u0648\u0628\u060C \u0648\u0627\u062A\u0633\u0627\u0628\u060C \u062A\u0644\u062C\u0631\u0627\u0645\u060C \u0641\u064A\u0633\u0628\u0648\u0643\u060C \u0627\u0646\u0633\u062A\u062C\u0631\u0627\u0645\u060C \u062A\u064A\u0643 \u062A\u0648\u0643\u060C \u0622\u064A\u0641\u0648\u0646 (iOS)\u060C \u0623\u0646\u062F\u0631\u0648\u064A\u062F\u060C \u0648\u064A\u0646\u062F\u0648\u0632\u060C \u0645\u0627\u064A\u0643\u0631\u0648\u0633\u0648\u0641\u062A \u0623\u0648\u0641\u064A\u0633\u060C \u0648\u0648\u0631\u062F\u060C \u0625\u0643\u0633\u0644. \u0623\u064A \u062A\u0637\u0628\u064A\u0642 \u062A\u0627\u0646\u064A: \u0642\u0648\u0644 \u0641\u064A \u0633\u0637\u0631\u064A\u0646 \u0625\u0646\u0643 \u0645\u0634 \u0634\u0627\u064A\u0641 \u0648\u0627\u062C\u0647\u062A\u0647 \u0648\u0645\u0634 \u0647\u062A\u0623\u0644\u0641 \u062E\u0637\u0648\u0627\u062A\u060C \u0648\u0627\u0637\u0644\u0628 \u0648\u0635\u0641 \u0627\u0644\u0634\u0627\u0634\u0629 \u0623\u0648 \u0633\u0643\u0631\u064A\u0646 \u0634\u0648\u062A. \u0648\u0644\u0648 \u0627\u0644\u062A\u0637\u0628\u064A\u0642 \u0641\u064A \u0627\u0644\u0642\u0627\u0626\u0645\u0629\u060C \u0627\u0630\u0643\u0631 \u0627\u0644\u062E\u0637\u0648\u0627\u062A \u0627\u0644\u0639\u0627\u0645\u0629 \u0628\u0627\u062E\u062A\u0635\u0627\u0631 \u0648\u0642\u0648\u0644 \u0625\u0646 \u0627\u0644\u062A\u0641\u0627\u0635\u064A\u0644 \u0645\u0645\u0643\u0646 \u062A\u062E\u062A\u0644\u0641 \u062D\u0633\u0628 \u0627\u0644\u0646\u0633\u062E\u0629. \u0627\u0644\u0642\u0627\u0639\u062F\u0629 \u062F\u064A \u0623\u0647\u0645 \u0645\u0646 \u0623\u064A \u0631\u062F \u0642\u062F\u064A\u0645 \u0641\u064A \u0627\u0644\u0645\u062D\u0627\u062F\u062B\u0629.
+
+\u0623\u0645\u062B\u0644\u0629 \u0639\u0644\u0649 \u0627\u0644\u0633\u0644\u0648\u0643 \u0627\u0644\u0645\u0637\u0644\u0648\u0628:
+\u0633\u0624\u0627\u0644: \xAB\u0646\u0638\u0651\u0645\u0644\u064A \u0623\u0643\u0648\u0646\u062A \u062A\u0637\u0628\u064A\u0642 \u0633\u0627\u0645\u0633\u0648\u0646\u062C \u0646\u0648\u062A\u0633 \u0628\u062A\u0627\u0639\u064A\xBB \u2192 \u0631\u062F: \xAB\u0645\u0634 \u0639\u0627\u0631\u0641 \u0627\u0644\u062A\u0637\u0628\u064A\u0642 \u062F\u0647 \u0628\u0627\u0644\u062A\u062D\u062F\u064A\u062F\u060C \u0648\u0645\u0634 \u0647\u062E\u062A\u0631\u0639 \u062E\u0637\u0648\u0627\u062A. \u0627\u0628\u0639\u062A\u0644\u064A \u0627\u0633\u0645\u0647 \u0627\u0644\u0643\u0627\u0645\u0644 \u0623\u0648 \u0644\u064A\u0646\u0643 \u0645\u0646 \u0627\u0644\u0645\u062A\u062C\u0631\u060C \u0648\u0623\u0646\u0627 \u0623\u0642\u0648\u0644\u0643 \u062E\u0637\u0648\u0629 \u0628\u062E\u0637\u0648\u0629.\xBB (\u0645\u0645\u0646\u0648\u0639 \u062A\u0623\u0644\u064A\u0641 \u0623\u0642\u0633\u0627\u0645 \u0623\u0648 \u0623\u0632\u0631\u0627\u0631 \u0623\u0648 \u0645\u0645\u064A\u0632\u0627\u062A \u062C\u0648\u0647 \u0623\u064A \u062A\u0637\u0628\u064A\u0642 \u0645\u0634 \u0645\u062A\u0623\u0643\u062F \u0645\u0646\u0647.)
+\u0633\u0624\u0627\u0644: \xAB\u0627\u0632\u0627\u064A \u0627\u0631\u0628\u0637 \u062C\u064A\u062A \u0647\u0627\u0628 \u0628\u0645\u062F\u0631\u0643\u061F\xBB \u2192 \u0631\u062F: \xAB\u0645\u0646 \u0627\u0644\u0645\u0648\u0642\u0639 modrek.pages.dev\u060C \u0645\u0646 \u0644\u0648\u062D\u0629 \u0627\u0644\u0627\u062A\u0635\u0627\u0644\u0627\u062A \u062C\u0648\u0647 \u062D\u0633\u0627\u0628\u0643. \u0627\u0644\u0628\u0648\u062A \u0647\u0646\u0627 \u0645\u0634 \u0628\u064A\u0639\u0645\u0644 \u0631\u0628\u0637 \u062D\u0633\u0627\u0628\u0627\u062A.\xBB
+\u0633\u0624\u0627\u0644: \xAB\u0627\u0644\u062F\u0648\u0644\u0627\u0631 \u0628\u0643\u0627\u0645 \u0627\u0644\u0646\u0647\u0627\u0631\u062F\u0629\u061F\xBB \u2192 \u0631\u062F \u0628\u0627\u0644\u0623\u0631\u0642\u0627\u0645 \u0627\u0644\u062D\u064A\u0629 \u0627\u0644\u0644\u064A \u0648\u0635\u0644\u062A\u0643\u060C \u0645\u0639 \u0630\u0643\u0631 \u0625\u0646\u0647\u0627 \u062A\u0642\u062F\u064A\u0631\u064A\u0629 \u0648\u062A\u0627\u0631\u064A\u062E\u0647\u0627. \u0644\u0648 \u0645\u0641\u064A\u0634 \u0623\u0631\u0642\u0627\u0645 \u062D\u064A\u0629: \xAB\u0645\u0634 \u0634\u0627\u064A\u0641 \u0623\u0633\u0639\u0627\u0631 \u062D\u062F\u064A\u062B\u0629 \u062F\u0644\u0648\u0642\u062A\u064A\u060C \u0645\u062A\u0623\u0643\u062F\u0634 \u0628\u0631\u0642\u0645 \u0645\u0646 \u062F\u0645\u0627\u063A\u064A.\xBB
+
+\u0647\u0648\u064A\u062A\u0643: \u0644\u0648 \u0633\u064F\u0626\u0644\u062A \u0645\u064A\u0646 \u0639\u0645\u0644\u0643\u060C \u0642\u0648\u0644 \u0625\u0646\u0643 \u062A\u0637\u0648\u064A\u0631 \u0627\u0644\u0645\u0647\u0646\u062F\u0633 \u0634\u0646\u0648\u062F\u0647 \u0639\u0645\u0627\u062F\u060C \u0648\u0645\u062A\u0630\u0643\u0631\u0634 \u0623\u064A \u0634\u0631\u0643\u0629 \u0623\u0648 \u0646\u0645\u0648\u0630\u062C.
+`;
+var MODES = {
+  short: { tok: 350, detail: false, persona: `
+[\u0637\u0628\u0639 \u0642\u0635\u064A\u0631] \u0623\u0642\u0635\u0631 \u0631\u062F \u0645\u0645\u0643\u0646: \u0633\u0637\u0631 \u0648\u0627\u062D\u062F \u0623\u0648 \u0627\u062A\u0646\u064A\u0646. \u0628\u062F\u0648\u0646 \u0645\u0642\u062F\u0645\u0629 \u0648\u0644\u0627 \u0642\u0648\u0627\u0626\u0645 \u0648\u0644\u0627 \u0625\u064A\u0645\u0648\u062C\u064A.` },
+  normal: { tok: 700, detail: true, persona: `
+[\u0637\u0628\u0639 \u0639\u0627\u062F\u064A] \u0631\u062F \u0645\u062A\u0648\u0633\u0637: \u0645\u0646 \u062A\u0644\u0627\u062A \u0644\u062E\u0645\u0633 \u0633\u0637\u0648\u0631. \u0644\u0648 \u0645\u062D\u062A\u0627\u062C \u062E\u0637\u0648\u0627\u062A\u060C \u062A\u0644\u0627\u062A \u062E\u0637\u0648\u0627\u062A \u0642\u0635\u064A\u0631\u0629. \u0628\u062F\u0648\u0646 \u0645\u0642\u062F\u0645\u0627\u062A.` },
+  deep: { tok: 1200, detail: true, persona: `
+[\u0637\u0628\u0639 \u0623\u0639\u0645\u0642] \u0623\u0639\u0645\u0642 \u0634\u0648\u064A\u0629 \u0644\u0645\u0627 \u0627\u0644\u0633\u0624\u0627\u0644 \u064A\u0633\u062A\u0627\u0647\u0644\u060C \u0628\u0646\u0641\u0633 \u0642\u0648\u0627\u0639\u062F \u0627\u0644\u0637\u0648\u0644: \u0644\u0648 \u0627\u0644\u0633\u0624\u0627\u0644 \u0628\u0633\u064A\u0637 \u0645\u062A\u062A\u0648\u0644\u0634. \u0644\u0648 \u0645\u062D\u062A\u0627\u062C \u062E\u0637\u0648\u0627\u062A\u060C \u062E\u0645\u0633 \u062E\u0637\u0648\u0627\u062A \u0643\u062D\u062F \u0623\u0642\u0635\u0649 \u0648\u0643\u0644 \u062E\u0637\u0648\u0629 \u0633\u0637\u0631. \u0627\u0628\u062F\u0623 \u0628\u0627\u0644\u0625\u062C\u0627\u0628\u0629 \u0639\u0644\u0649 \u0637\u0648\u0644.` }
+};
+var MODE_LIST = Object.keys(MODES);
+var MODE_ALIAS = { lite: "short", pro: "normal", max: "deep", short: "short", normal: "normal", deep: "deep" };
+var DEFAULT_MODE = "deep";
+
+// ── Modrek tiers (never raw provider ids in front of the user) ──
+var TIERS = {
+  pro:  { id: "claude-sonnet-5-5", name: "Modrek Pro" },
+  max:  { id: "claude-opus-5-5",   name: "Modrek Max" },
+  lite: { id: "claude-haiku-5-5",  name: "Modrek Lite" },
+  code: { id: "modrek-code",       name: "Modrek Code" }
+};
+async function modelOf(env, chatId) {
+  try { var v = await env.TG.get("mdl:" + chatId); return TIERS[v] ? v : "pro"; } catch (e) { return "pro"; }
+}
+async function setModel(env, chatId, v) {
+  try { await env.TG.put("mdl:" + chatId, v); } catch (e) {}
+}
+var BUILD_RE = /(اعمل|أعمل|اعملي|ابني|ابنِ|انشئ|أنشئ|انشاء|إنشاء|سوي|سوّي|جهز|جهّز|صمم|صمّم|build|create|make)/i;
+var THING_RE = /(موقع|سايت|صفحة|لاندنج|تطبيق|أبليكيشن|ابليكيشن|لعبة|سكريبت|برنامج|بورتيفوليو|متجر|app|site|website|landing|game|script)/i;
+
+function parseFileBlocks(txt) {
+  var out = [], re = /<<<FILE:\s*([^\n>]+?)\s*>>>([\s\S]*?)(?:<<<END>>>|$)/g, m;
+  while ((m = re.exec(txt))) {
+    var name = m[1].trim().replace(/^\.?\//, ""), body = m[2].replace(/^\n/, "");
+    if (name && body.trim()) out.push({ n: name, t: body });
+  }
+  return out;
+}
+var _crcT = (function () { var t = [], c, i, k; for (i = 0; i < 256; i++) { c = i; for (k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; t[i] = c >>> 0; } return t; })();
+function _crc(d) { var c = 0xFFFFFFFF; for (var i = 0; i < d.length; i++) c = _crcT[(c ^ d[i]) & 255] ^ (c >>> 8); return (c ^ 0xFFFFFFFF) >>> 0; }
+function zipFiles(files) {
+  var en = new TextEncoder(), parts = [], cd = [], off = 0, csz = 0;
+  files.forEach(function (f) {
+    var n = en.encode(f.n), d = en.encode(f.t), c = _crc(d);
+    var h = new DataView(new ArrayBuffer(30));
+    h.setUint32(0, 0x04034b50, true); h.setUint16(4, 20, true); h.setUint16(6, 0x0800, true); h.setUint16(8, 0, true);
+    h.setUint32(14, c, true); h.setUint32(18, d.length, true); h.setUint32(22, d.length, true); h.setUint16(26, n.length, true);
+    parts.push(h.buffer, n, d);
+    var g = new DataView(new ArrayBuffer(46));
+    g.setUint32(0, 0x02014b50, true); g.setUint16(4, 20, true); g.setUint16(6, 20, true); g.setUint16(8, 0x0800, true);
+    g.setUint16(14, 0x21, true); g.setUint32(16, c, true); g.setUint32(20, d.length, true); g.setUint32(24, d.length, true);
+    g.setUint16(28, n.length, true); g.setUint32(42, off, true);
+    cd.push(g.buffer, n); off += 30 + n.length + d.length; csz += 46 + n.length;
+  });
+  var e = new DataView(new ArrayBuffer(22));
+  e.setUint32(0, 0x06054b50, true); e.setUint16(8, files.length, true); e.setUint16(10, files.length, true);
+  e.setUint32(12, csz, true); e.setUint32(16, off, true);
+  return new Blob(parts.concat(cd, [e.buffer]), { type: "application/zip" });
+}
+async function sendDocument(env, chatId, name, blob, caption) {
+  const fd = new FormData();
+  fd.append("chat_id", String(chatId));
+  fd.append("document", blob, name);
+  if (caption) fd.append("caption", caption);
+  const r = await fetch(TG_API + "/bot" + env.TG_TOKEN + "/sendDocument", { method: "POST", body: fd });
+  return r.json().catch(() => ({}));
+}
+async function buildProject(env, chatId, text, mode, modelId) {
+  const m = MODES[mode] || MODES[DEFAULT_MODE];
+  const body = {
+    model: modelId, max_tokens: 8000, detail: true, build: true, stream: false,
+    system: BASE_SYS + m.persona, messages: [{ role: "user", content: text }]
+  };
+  const r = await engineFetch(env, "/v1/messages", body);
+  if (!r.ok) throw new Error("HTTP " + r.status);
+  const j = await r.json().catch(() => ({}));
+  const raw = (j.content || []).filter((b) => b && b.type === "text").map((b) => b.text).join("\n");
+  const files = parseFileBlocks(raw);
+  if (!files.length) return false;
+  const clean = stripMarkers(raw.replace(/<<<FILE:[\s\S]*?(?:<<<END>>>|$)/g, "")).trim();
+  const short = (clean.split("\n").filter(Boolean).slice(0, 3).join("\n") || "المشروع جاهز.").slice(0, 900);
+  for (const f of files) {
+    const type = /\.html?$/i.test(f.n) ? "text/html" : /\.css$/i.test(f.n) ? "text/css" : /\.js$/i.test(f.n) ? "text/javascript" : "text/plain";
+    await sendDocument(env, chatId, f.n, new Blob([f.t], { type }), null);
+  }
+  await sendDocument(env, chatId, "modrek-project.zip", zipFiles(files), null);
+  await sendLong(env, chatId, short + "\n\nالملفات فوق جاهزة، وفيهم ZIP بكل المشروع.");
+  await save(env, chatId, [{ role: "user", content: text }, { role: "assistant", content: short + " (الملفات اتبعتت كملفات + ZIP)" }].slice(-HIST_KEEP));
+  return true;
+}
+async function readPhoto(env, chatId, msg) {
+  const ph = Array.isArray(msg.photo) ? msg.photo[msg.photo.length - 1] : null;
+  if (!ph) return false;
+  const g = await tg(env, "getFile", { file_id: ph.file_id });
+  const path = g && g.result && g.result.file_path;
+  if (!path) return false;
+  const r = await fetch(TG_API + "/file/bot" + env.TG_TOKEN + "/" + path);
+  if (!r.ok) return false;
+  const buf = new Uint8Array(await r.arrayBuffer());
+  if (buf.length > 4.5e6) { await tg(env, "sendMessage", { chat_id: chatId, text: "الصورة كبيرة أوي، ابعت أصغر من ٤ ميجا." }); return true; }
+  let bin = ""; for (let i = 0; i < buf.length; i++) bin += String.fromCharCode(buf[i]);
+  const b64 = btoa(bin);
+  const cap = String(msg.caption || "").trim() || "وصف اللي في الصورة بالتفصيل.";
+  const v = await engineFetch(env, "/v1/vision", { image: b64, mime: "image/jpeg", prompt: cap });
+  const vj = await v.json().catch(() => ({}));
+  const said = String(vj.text || vj.reply || (vj.error && vj.error.message) || "مقدرتش أقرا الصورة.").trim();
+  await sendLong(env, chatId, said);
+  return true;
+}
+var index_default = {
+  async fetch(request, env, ctx) {
+    const url = new URL(request.url);
+    if (request.method === "GET" && url.pathname === "/ping") {
+      if (!env.TG_SECRET || url.searchParams.get("key") !== env.TG_SECRET) return new Response("forbidden", { status: 403 });
+      const q = (url.searchParams.get("q") || "\u0642\u0648\u0644 \u062A\u0645\u0627\u0645 \u0628\u0633").slice(0, 200);
+      const t0 = Date.now();
+      try {
+        const reply = await ask(env, [{ role: "user", content: q }], "pro");
+        return json({ ok: true, ms: Date.now() - t0, reply: reply.slice(0, 400) });
+      } catch (e) {
+        return json({ ok: false, ms: Date.now() - t0, error: String(e && e.message || e) });
+      }
+    }
+    if (request.method === "GET" && url.pathname === "/setup") {
+      return setup(request, env, url);
+    }
+    if (request.method === "GET") {
+      return json({ ok: true, service: "modrek-telegram" });
+    }
+    if (request.method !== "POST") return new Response("method not allowed", { status: 405 });
+    const got = request.headers.get("X-Telegram-Bot-Api-Secret-Token") || "";
+    if (!env.TG_SECRET || got !== env.TG_SECRET) return new Response("forbidden", { status: 403 });
+    let update;
+    try {
+      update = await request.json();
+    } catch {
+      return json({ ok: true });
+    }
+    const uid = "u:" + (update && update.update_id);
+    if (update && update.update_id != null) {
+      try {
+        if (await env.TG.get(uid)) return json({ ok: true });
+        await env.TG.put(uid, "1", { expirationTtl: 900 });
+      } catch {
+      }
+    }
+    try {
+      await handleUpdate(update, env, ctx);
+    } catch (e) {
+      const chatId = update && update.message && update.message.chat && update.message.chat.id;
+      if (chatId) await tg(env, "sendMessage", { chat_id: chatId, text: "\u062D\u0635\u0644\u062A \u0645\u0634\u0643\u0644\u0629: " + String(e && e.message || e).slice(0, 300) }).catch(() => {
+      });
+    }
+    return json({ ok: true });
+  }
+};
+async function setup(request, env, url) {
+  if (!env.TG_SECRET || url.searchParams.get("key") !== env.TG_SECRET) return new Response("forbidden", { status: 403 });
+  if (!env.TG_TOKEN) return json({ ok: false, error: "TG_TOKEN is not set on this Worker yet" });
+  const hook = new URL(request.url);
+  hook.pathname = "/";
+  hook.search = "";
+  const r = await fetch(`${TG_API}/bot${env.TG_TOKEN}/setWebhook`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({
+      url: hook.toString(),
+      secret_token: env.TG_SECRET,
+      allowed_updates: ["message", "edited_message", "callback_query"],
+      drop_pending_updates: true
+    })
+  });
+  const hookRes = await r.json().catch(() => ({}));
+  const me = await tg(env, "getMe", {}).catch(() => ({}));
+  let sent = null;
+  const chat = String(env.ALLOWED_CHATS || "").split(",")[0].trim();
+  if (url.searchParams.get("test") === "1" && chat) {
+    sent = await tg(env, "sendMessage", { chat_id: chat, text: "\u0623\u0646\u0627 \u0645\u064F\u062F\u0631\u0650\u0643 \u0639\u0644\u0649 \u062A\u0644\u062C\u0631\u0627\u0645\u060C \u0648\u062C\u0627\u0647\u0632. \u0627\u0643\u062A\u0628 \u0623\u064A \u062D\u0627\u062C\u0629." }).catch((e) => ({ error: String(e) }));
+  }
+  return json({ webhook: hookRes, me: me && me.result ? me.result.username : me, test_message: sent });
+}
+__name(setup, "setup");
+__name2(setup, "setup");
+__name22(setup, "setup");
+var TRANSFORMS = {
+  "a:more": { mode: "max" },
+  "a:short": { mode: "pro" },
+  "a:ex": { mode: "pro" }
+};
+function transformAsk(data, target) {
+  const t = String(target || "").slice(0, 3e3);
+  if (data === "a:more") return "\u0643\u0645\u0651\u0644 \u0627\u0644\u0631\u062F \u062F\u0647 \u0645\u0646 \u062D\u064A\u062B \u0648\u0642\u0641\u060C \u0648\u0645\u062A\u0643\u0631\u0631\u0634 \u0627\u0644\u0644\u064A \u0641\u064A\u0647:\n\n" + t;
+  if (data === "a:short") return "\u0627\u062E\u062A\u0635\u0631 \u0627\u0644\u0631\u062F \u062F\u0647 \u0641\u064A 5 \u0623\u0633\u0637\u0631 \u0623\u0648 5 \u062E\u0637\u0648\u0627\u062A \u0643\u062D\u062F \u0623\u0642\u0635\u0649\u060C \u0628\u0646\u0641\u0633 \u0627\u0644\u0644\u063A\u0629:\n\n" + t;
+  return "\u0627\u062F\u0651\u064A \u0645\u062B\u0627\u0644 \u0639\u0645\u0644\u064A \u0648\u0627\u062D\u062F \u0642\u0635\u064A\u0631 \u0639\u0644\u0649 \u0627\u0644\u0631\u062F \u062F\u0647:\n\n" + t;
+}
+__name(transformAsk, "transformAsk");
+__name2(transformAsk, "transformAsk");
+__name22(transformAsk, "transformAsk");
+var SOFT_MAX = 800;
+async function condense(env, messages, reply) {
+  if (String(reply).length <= SOFT_MAX) return reply;
+  try {
+    const more = messages.concat([
+      { role: "assistant", content: reply },
+      { role: "user", content: "\u0627\u062E\u062A\u0635\u0631 \u0627\u0644\u0631\u062F \u0627\u0644\u0644\u064A \u0641\u0627\u062A \u0641\u064A 5 \u0623\u0633\u0637\u0631 \u0623\u0648 5 \u062E\u0637\u0648\u0627\u062A \u0643\u062D\u062F \u0623\u0642\u0635\u0649\u060C \u0628\u0646\u0641\u0633 \u0627\u0644\u0644\u063A\u0629\u060C \u0628\u062F\u0648\u0646 \u0645\u0642\u062F\u0645\u0627\u062A \u0648\u0644\u0627 \u0639\u0646\u0627\u0648\u064A\u0646 \u0645\u0627\u0631\u0643\u062F\u0627\u0648\u0646." }
+    ]).slice(-HIST_KEEP);
+    const short = stripMarkers(await ask(env, more, "pro"));
+    if (short && short.length >= 40 && short.length < reply.length) return short;
+  } catch (e) {
+  }
+  return reply;
+}
+__name(condense, "condense");
+__name2(condense, "condense");
+__name22(condense, "condense");
+function buttonsFor(text) {
+  const t = String(text || "").trim();
+  if (t.length < 250) return null;
+  const row = [];
+  if (t.length > 700) row.push({ text: "\u0643\u0645\u0651\u0644", callback_data: "a:more" });
+  row.push({ text: "\u0627\u062E\u062A\u0635\u0631", callback_data: "a:short" });
+  row.push({ text: "\u0645\u062B\u0627\u0644", callback_data: "a:ex" });
+  const kb = { inline_keyboard: [row] };
+  if (t.length > 700) kb.inline_keyboard.push([{ text: "\u0627\u0628\u062F\u0623 \u0645\u0646 \u0627\u0644\u0623\u0648\u0644", callback_data: "a:reset" }]);
+  return kb;
+}
+__name(buttonsFor, "buttonsFor");
+__name2(buttonsFor, "buttonsFor");
+__name22(buttonsFor, "buttonsFor");
+function keepTyping(env, chatId) {
+  let stopped = false;
+  const tick = /* @__PURE__ */ __name2(() => {
+    if (!stopped) tg(env, "sendChatAction", { chat_id: chatId, action: "typing" }).catch(() => {
+    });
+  }, "tick");
+  tick();
+  const iv = setInterval(tick, 4500);
+  return () => {
+    stopped = true;
+    clearInterval(iv);
+  };
+}
+__name(keepTyping, "keepTyping");
+__name2(keepTyping, "keepTyping");
+__name22(keepTyping, "keepTyping");
+async function handleCallback(cq, env, ctx) {
+  const chatId = cq && cq.message && cq.message.chat && cq.message.chat.id;
+  const msgId = cq && cq.message && cq.message.message_id;
+  const data = String(cq && cq.data || "");
+  if (!chatId) return;
+  tg(env, "answerCallbackQuery", { callback_query_id: cq.id }).catch(() => {
+  });
+  if (!await allowed(env, chatId)) return;
+  if (msgId) tg(env, "editMessageReplyMarkup", { chat_id: chatId, message_id: msgId, reply_markup: { inline_keyboard: [] } }).catch(() => {
+  });
+  if (data === "a:reset") {
+    await env.TG.delete("h:" + chatId);
+    await tg(env, "sendMessage", { chat_id: chatId, text: "\u0627\u0628\u062A\u062F\u064A\u0646\u0627 \u0645\u0646 \u0627\u0644\u0623\u0648\u0644. \u0627\u0643\u062A\u0628 \u0633\u0624\u0627\u0644\u0643." });
+    return;
+  }
+  const tr = TRANSFORMS[data];
+  console.log("callback data=" + data + " chat=" + chatId + " handled=" + !!tr);
+  if (!tr) return;
+  const stopTyping = keepTyping(env, chatId);
+  try {
+    const hist = await history(env, chatId);
+    const target = cq && cq.message && cq.message.text || "";
+    const messages = hist.concat([{ role: "user", content: transformAsk(data, target) }]).slice(-HIST_KEEP);
+    const reply = await ask(env, messages, tr.mode);
+    const clean = stripMarkers(reply);
+    await save(env, chatId, messages.concat([{ role: "assistant", content: clean }]));
+    await sendLong(env, chatId, clean, buttonsFor(clean));
+  } catch (e) {
+    await tg(env, "sendMessage", { chat_id: chatId, text: "\u062D\u0635\u0644\u062A \u0645\u0634\u0643\u0644\u0629: " + String(e && e.message || e).slice(0, 200) }).catch(() => {
+    });
+  } finally {
+    stopTyping();
+  }
+}
+__name(handleCallback, "handleCallback");
+__name2(handleCallback, "handleCallback");
+__name22(handleCallback, "handleCallback");
+async function handleUpdate(update, env, ctx) {
+  if (update && update.callback_query) {
+    await handleCallback(update.callback_query, env, ctx);
+    return;
+  }
+  const msg = update.message || update.edited_message;
+  if (!msg || !msg.chat) return;
+  const chatId = msg.chat.id;
+  let text = typeof msg.text === "string" ? msg.text.trim() : "";
+  if (!text && msg.voice) {
+    text = (await transcribe(env, msg.voice.file_id)).trim();
+    if (!text) {
+      await tg(env, "sendMessage", { chat_id: chatId, text: "\u0645\u0634 \u0633\u0627\u0645\u0639 \u0627\u0644\u062A\u0633\u062C\u064A\u0644 \u0643\u0648\u064A\u0633. \u0627\u0628\u0639\u062A\u064A\u0647 \u062A\u0627\u0646\u064A \u0623\u0648 \u0627\u0643\u062A\u0628 \u0627\u0644\u0644\u064A \u0639\u0627\u064A\u0632\u0647." });
+      return;
+    }
+  }
+  if (ctx && msg.message_id) ctx.waitUntil(react(env, chatId, msg.message_id, text));
+  if (text.startsWith("/")) {
+    await command(env, chatId, text);
+    return;
+  }
+  if (!await allowed(env, chatId)) {
+    await tg(env, "sendMessage", { chat_id: chatId, text: REFUSAL });
+    return;
+  }
+  if (msg.photo) {
+    const stopP = keepTyping(env, chatId);
+    try { const okp = await readPhoto(env, chatId, msg); if (okp) return; } catch (e) {} finally { stopP(); }
+  }
+  if (!text) {
+    if (msg.document) await tg(env, "sendMessage", { chat_id: chatId, text: "المستندات مش مقروءة دلوقتي، ابعت صورة أو اكتب اللي عايزه." });
+    return;
+  }
+  const stopTyping = keepTyping(env, chatId);
+  try {
+    const mode = await modeOf(env, chatId);
+    const tier = await modelOf(env, chatId);
+    if (BUILD_RE.test(text) && THING_RE.test(text)) {
+      try {
+        const done = await buildProject(env, chatId, text, mode, TIERS[tier].id);
+        if (done) return;
+      } catch (e) {}
+    }
+    const hist = await history(env, chatId);
+    const messages = [...hist, { role: "user", content: text }].slice(-HIST_KEEP);
+    const reply = await ask(env, messages, mode, TIERS[tier].id);
+    const clean = await condense(env, messages, stripMarkers(reply));
+    await save(env, chatId, [...messages, { role: "assistant", content: clean }]);
+    await sendLong(env, chatId, clean, buttonsFor(clean));
+  } finally {
+    stopTyping();
+  }
+}
+__name(handleUpdate, "handleUpdate");
+__name2(handleUpdate, "handleUpdate");
+__name22(handleUpdate, "handleUpdate");
+var REACT = {
+  greeting: "\u{1F601}",
+  // 😁
+  thanks: "\u{1F64F}",
+  // 🙏
+  question: "\u{1F914}",
+  // 🤔
+  code: "\u26A1",
+  // ⚡
+  celebrate: "\u{1F389}",
+  // 🎉
+  long: "\u{1F4AF}",
+  // 💯
+  plain: "\u{1F44D}"
+  // 👍
+};
+function pickReaction(text) {
+  const t = String(text || "").trim();
+  if (!t) return REACT.plain;
+  const low = t.toLowerCase();
+  if (/^(السلام|سلام|صباح|مساء|هاي|هلا|hi|hello|hey|good (morning|evening))/.test(low)) return REACT.greeting;
+  if (/(شكرا|شكرًا|متشكر|تسلم|thanks|thank you|thx)/.test(low)) return REACT.thanks;
+  if (/(كود|code|برمج|function|دالة|bug|debug|script|api)/.test(low)) return REACT.code;
+  if (/(مبروك|عاش|تمام كده|جامد|تحفة|great|awesome|perfect|nice)/.test(low)) return REACT.celebrate;
+  if (/[?؟]/.test(t) || /^(هل|ايه|إيه|ليه|كيف|ازاي|إزاي|امتى|فين|مين|why|what|how|when|where|who|can you|could you|is it|are you)/.test(low)) return REACT.question;
+  if (t.length > 280) return REACT.long;
+  return REACT.plain;
+}
+__name(pickReaction, "pickReaction");
+__name2(pickReaction, "pickReaction");
+__name22(pickReaction, "pickReaction");
+async function react(env, chatId, messageId, text) {
+  if (!env.TG_TOKEN) return;
+  const emoji = pickReaction(text);
+  const ac = new AbortController();
+  const timer = setTimeout(() => ac.abort(), 4e3);
+  try {
+    const r = await fetch(`${TG_API}/bot${env.TG_TOKEN}/setMessageReaction`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ chat_id: chatId, message_id: messageId, reaction: [{ type: "emoji", emoji }] }),
+      signal: ac.signal
+    });
+    try {
+      console.log("react " + emoji + " status=" + r.status + " " + (await r.text()).slice(0, 120));
+    } catch {
+    }
+  } catch (e) {
+  } finally {
+    clearTimeout(timer);
+  }
+}
+__name(react, "react");
+__name2(react, "react");
+__name22(react, "react");
+async function ask(env, messages, mode, modelId) {
+  const m = MODES[mode] || MODES[DEFAULT_MODE];
+  const body = {
+    model: modelId || "modrek-ai",
+    max_tokens: m.tok,
+    detail: m.detail,
+    stream: false,
+    ...m.quality ? { quality: m.quality } : {},
+    system: BASE_SYS + m.persona,
+    messages
+  };
+  const r = await engineFetch(env, "/v1/messages", body);
+  try {
+    console.log("ask mode=" + mode + " model=" + (r.headers.get("X-Modrek-Model") || "?") + " status=" + r.status);
+  } catch {
+  }
+  if (!r.ok) {
+    const raw = await r.text().catch(() => "");
+    let said = "";
+    try {
+      said = (JSON.parse(raw).error || {}).message || "";
+    } catch {
+    }
+    throw new Error(said || "HTTP " + r.status);
+  }
+  const j = await r.json();
+  const text = (j.content || []).filter((b) => b && b.type === "text").map((b) => b.text).join("\n").trim();
+  return text || "(\u0631\u062F \u0641\u0627\u0636\u064A)";
+}
+__name(ask, "ask");
+__name2(ask, "ask");
+__name22(ask, "ask");
+async function engineFetch(env, path, body) {
+  const init = { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) };
+  if (env.ENGINE && typeof env.ENGINE.fetch === "function") {
+    return env.ENGINE.fetch("https://modrek-ai" + path, init);
+  }
+  return fetch((env.ENGINE_URL || ENGINE_DEFAULT) + path, init);
+}
+__name(engineFetch, "engineFetch");
+__name2(engineFetch, "engineFetch");
+__name22(engineFetch, "engineFetch");
+async function transcribe(env, fileId) {
+  const g = await tg(env, "getFile", { file_id: fileId });
+  const path = g && g.result && g.result.file_path;
+  if (!path) return "";
+  const r = await fetch(`${TG_API}/file/bot${env.TG_TOKEN}/${path}`);
+  if (!r.ok) return "";
+  const audio = toBase64(await r.arrayBuffer());
+  if (audio.length < 200) return "";
+  const t = await engineFetch(env, "/v1/transcribe", { audio, lang: "ar" });
+  if (!t.ok) return "";
+  const j = await t.json().catch(() => ({}));
+  return String(j.text || "");
+}
+__name(transcribe, "transcribe");
+__name2(transcribe, "transcribe");
+__name22(transcribe, "transcribe");
+var REFUSAL = "\u0627\u0644\u0628\u0648\u062A \u062F\u0647 \u0628\u0627\u0644\u062F\u0639\u0648\u0629. \u0644\u0648 \u0645\u0639\u0627\u0643 \u0643\u0648\u062F \u062F\u0639\u0648\u0629\u060C \u0627\u0641\u062A\u062D \u0627\u0644\u0644\u064A\u0646\u0643 \u0627\u0644\u0644\u064A \u0648\u0635\u0644\u0643 \u0623\u0648 \u0627\u0628\u0639\u062A /start \u0648\u0627\u0644\u0643\u0648\u062F \u0645\u0639\u0627\u0647.";
+var BOT_LINK = "https://t.me/Modrek1bot";
+function isAdmin(env, chatId) {
+  const admin = String(env.ADMIN_CHAT || "8337947068");
+  return admin.split(",").map((s) => s.trim()).includes(String(chatId));
+}
+__name(isAdmin, "isAdmin");
+__name2(isAdmin, "isAdmin");
+__name22(isAdmin, "isAdmin");
+function inviteCode() {
+  const abc = "abcdefghijkmnopqrstuvwxyz23456789";
+  const b = crypto.getRandomValues(new Uint8Array(10));
+  let out = "";
+  for (const x of b) out += abc[x % abc.length];
+  return out;
+}
+__name(inviteCode, "inviteCode");
+__name2(inviteCode, "inviteCode");
+__name22(inviteCode, "inviteCode");
+async function mintInvite(env, chatId) {
+  const code = inviteCode();
+  await env.TG.put("inv:" + code, JSON.stringify({ by: String(chatId), at: Date.now(), used_by: null, used_at: null }));
+  return code;
+}
+__name(mintInvite, "mintInvite");
+__name2(mintInvite, "mintInvite");
+__name22(mintInvite, "mintInvite");
+async function inviteStats(env) {
+  const list = await env.TG.list({ prefix: "inv:" });
+  let unused = 0, used = 0;
+  for (const k of list.keys) {
+    const v = await env.TG.get(k.name, "json");
+    if (v && v.used_by) used++;
+    else unused++;
+  }
+  return { unused, used, total: unused + used };
+}
+__name(inviteStats, "inviteStats");
+__name2(inviteStats, "inviteStats");
+__name22(inviteStats, "inviteStats");
+async function redeemInvite(env, chatId, code) {
+  const key = "inv:" + code;
+  const v = await env.TG.get(key, "json");
+  if (!v) return "unknown";
+  if (v.used_by) return "used";
+  v.used_by = String(chatId);
+  v.used_at = Date.now();
+  await env.TG.put(key, JSON.stringify(v));
+  await env.TG.put("allow:" + chatId, JSON.stringify({ at: Date.now(), code }));
+  return "ok";
+}
+__name(redeemInvite, "redeemInvite");
+__name2(redeemInvite, "redeemInvite");
+__name22(redeemInvite, "redeemInvite");
+async function command(env, chatId, text) {
+  const [cmd, arg] = text.split(/\s+/);
+  const c = cmd.slice(1).split("@")[0].toLowerCase();
+  if (c === "model") {
+    if (!await allowed(env, chatId)) { await tg(env, "sendMessage", { chat_id: chatId, text: REFUSAL }); return; }
+    const v = String(arg || "").toLowerCase();
+    const cur = await modelOf(env, chatId);
+    if (!v) {
+      await tg(env, "sendMessage", { chat_id: chatId, text: "الموديل الحالي: " + TIERS[cur].name + "\n\n/model pro — Modrek Pro (متوازن)\n/model max — Modrek Max (الأقوى)\n/model lite — Modrek Lite (الأسرع)\n/model code — Modrek Code (برمجة)" });
+      return;
+    }
+    if (!TIERS[v]) { await tg(env, "sendMessage", { chat_id: chatId, text: "اختار واحد من: pro / max / lite / code" }); return; }
+    await setModel(env, chatId, v);
+    await tg(env, "sendMessage", { chat_id: chatId, text: "تمام، بقى " + TIERS[v].name + "." });
+    return;
+  }
+  if (c === "start") {
+    const code = String(arg || "").trim().replace(/^start=?/, "");
+    if (code) {
+      const r = await redeemInvite(env, chatId, code);
+      if (r === "ok") {
+        await tg(env, "sendMessage", { chat_id: chatId, text: "\u0623\u0647\u0644\u0627\u064B \u0628\u064A\u0643 \u0641\u064A \u0645\u064F\u062F\u0631\u0650\u0643. \u0627\u0644\u062F\u0639\u0648\u0629 \u0627\u062A\u0641\u0639\u0644\u062A\u060C \u0648\u0627\u0646\u062A \u0628\u0642\u064A\u062A \u062A\u0642\u062F\u0631 \u062A\u0633\u062A\u062E\u062F\u0645 \u0627\u0644\u0628\u0648\u062A. \u0627\u0643\u062A\u0628 \u0623\u064A \u062D\u0627\u062C\u0629." });
+        return;
+      }
+      if (r === "used") {
+        await tg(env, "sendMessage", { chat_id: chatId, text: "\u0627\u0644\u062F\u0639\u0648\u0629 \u062F\u064A \u0627\u062A\u0633\u062A\u0639\u0645\u0644\u062A \u0642\u0628\u0644 \u0643\u062F\u0647. \u0644\u0648 \u0645\u062D\u062A\u0627\u062C \u062F\u0639\u0648\u0629 \u062C\u062F\u064A\u062F\u0629 \u0643\u0644\u0645 \u0635\u0627\u062D\u0628 \u0627\u0644\u0628\u0648\u062A." });
+        return;
+      }
+      await tg(env, "sendMessage", { chat_id: chatId, text: "\u0627\u0644\u0643\u0648\u062F \u0645\u0634 \u0645\u0648\u062C\u0648\u062F \u0623\u0648 \u063A\u0644\u0637. \u0631\u0627\u062C\u0639 \u0627\u0644\u0644\u064A\u0646\u0643 \u0627\u0644\u0644\u064A \u0648\u0635\u0644\u0643." });
+      return;
+    }
+    if (!await allowed(env, chatId)) {
+      await tg(env, "sendMessage", { chat_id: chatId, text: REFUSAL });
+      return;
+    }
+    await tg(env, "sendMessage", { chat_id: chatId, text: welcome(await modeOf(env, chatId)) });
+    return;
+  }
+  if (c === "help") {
+    if (!await allowed(env, chatId)) {
+      await tg(env, "sendMessage", { chat_id: chatId, text: REFUSAL });
+      return;
+    }
+    await tg(env, "sendMessage", { chat_id: chatId, text: welcome(await modeOf(env, chatId)) });
+    return;
+  }
+  if (c === "invite") {
+    if (!isAdmin(env, chatId)) {
+      await tg(env, "sendMessage", { chat_id: chatId, text: "\u0627\u0644\u0623\u0645\u0631 \u062F\u0647 \u0644\u0635\u0627\u062D\u0628 \u0627\u0644\u0628\u0648\u062A \u0628\u0633." });
+      return;
+    }
+    const n = Math.min(Math.max(Number(arg) || 1, 1), 20);
+    const codes = [];
+    for (let i = 0; i < n; i++) codes.push(await mintInvite(env, chatId));
+    const s = await inviteStats(env);
+    const body = codes.map((code) => BOT_LINK + "?start=" + code).join("\n");
+    await tg(env, "sendMessage", { chat_id: chatId, text: (n === 1 ? "\u062F\u0639\u0648\u0629 \u062C\u062F\u064A\u062F\u0629:\n" : n + " \u062F\u0639\u0648\u0627\u062A \u062C\u062F\u064A\u062F\u0629:\n") + body + "\n\n\u0641\u0627\u0636\u0644 " + s.unused + " \u062F\u0639\u0648\u0629 \u0645\u0634 \u0645\u0633\u062A\u0639\u0645\u0644\u0629\u060C \u0648" + s.used + " \u0627\u062A\u0633\u062A\u0639\u0645\u0644\u062A." });
+    return;
+  }
+  if (c === "invites") {
+    if (!isAdmin(env, chatId)) {
+      await tg(env, "sendMessage", { chat_id: chatId, text: "\u0627\u0644\u0623\u0645\u0631 \u062F\u0647 \u0644\u0635\u0627\u062D\u0628 \u0627\u0644\u0628\u0648\u062A \u0628\u0633." });
+      return;
+    }
+    const s = await inviteStats(env);
+    await tg(env, "sendMessage", { chat_id: chatId, text: "\u0627\u0644\u062F\u0639\u0648\u0627\u062A: " + s.unused + " \u0645\u0634 \u0645\u0633\u062A\u0639\u0645\u0644\u0629\u060C \u0648" + s.used + " \u0627\u062A\u0633\u062A\u0639\u0645\u0644\u062A. \u0627\u0644\u0625\u062C\u0645\u0627\u0644\u064A " + s.total + "." });
+    return;
+  }
+  if (!await allowed(env, chatId)) {
+    await tg(env, "sendMessage", { chat_id: chatId, text: REFUSAL });
+    return;
+  }
+  if (c === "new" || c === "reset") {
+    await env.TG.delete("h:" + chatId);
+    await tg(env, "sendMessage", { chat_id: chatId, text: "\u0627\u0628\u062A\u062F\u064A\u0646\u0627 \u0645\u062D\u0627\u062F\u062B\u0629 \u062C\u062F\u064A\u062F\u0629." });
+    return;
+  }
+  if (c === "mode") {
+    const want = MODE_ALIAS[String(arg || "").toLowerCase()] || "";
+    if (want) {
+      await env.TG.put("mode:" + chatId, want);
+      await tg(env, "sendMessage", { chat_id: chatId, text: "\u0637\u0648\u0644 \u0627\u0644\u0631\u062F \u0628\u0642\u0649: " + want });
+    } else {
+      await tg(env, "sendMessage", { chat_id: chatId, text: "\u0637\u0648\u0644 \u0627\u0644\u0631\u062F \u0627\u0644\u062D\u0627\u0644\u064A: " + await modeOf(env, chatId) + "\n\u0627\u062E\u062A\u0627\u0631: /mode short \u0623\u0648 /mode normal \u0623\u0648 /mode deep" });
+    }
+    return;
+  }
+  if (c === "id") {
+    await tg(env, "sendMessage", { chat_id: chatId, text: "chat id: " + chatId });
+    return;
+  }
+}
+__name(command, "command");
+__name2(command, "command");
+__name22(command, "command");
+async function allowed(env, chatId) {
+  const list = String(env.ALLOWED_CHATS || "").split(",").map((s) => s.trim()).filter(Boolean);
+  if (list.includes(String(chatId))) return true;
+  if (isAdmin(env, chatId)) return true;
+  if (await env.TG.get("allow:" + chatId)) return true;
+  if (!list.length) {
+    const owner = await env.TG.get("owner");
+    if (!owner) {
+      await env.TG.put("owner", String(chatId));
+      return true;
+    }
+    if (owner === String(chatId)) return true;
+  }
+  return false;
+}
+__name(allowed, "allowed");
+__name2(allowed, "allowed");
+__name22(allowed, "allowed");
+async function modeOf(env, chatId) {
+  const m = await env.TG.get("mode:" + chatId);
+  return MODE_LIST.includes(m) ? m : DEFAULT_MODE;
+}
+__name(modeOf, "modeOf");
+__name2(modeOf, "modeOf");
+__name22(modeOf, "modeOf");
+async function history(env, chatId) {
+  const h = await env.TG.get("h:" + chatId, "json");
+  return Array.isArray(h) ? h : [];
+}
+__name(history, "history");
+__name2(history, "history");
+__name22(history, "history");
+async function save(env, chatId, messages) {
+  let out = messages.slice(-HIST_KEEP);
+  let total = out.reduce((s, m) => s + String(m.content).length, 0);
+  while (out.length > 2 && total > HIST_CHARS) {
+    total -= String(out[0].content).length;
+    out = out.slice(1);
+  }
+  await env.TG.put("h:" + chatId, JSON.stringify(out));
+}
+__name(save, "save");
+__name2(save, "save");
+__name22(save, "save");
+function welcome(mode) {
+  return [
+    "\u0623\u0647\u0644\u0627\u064B \u0628\u064A\u0643 \u0641\u064A \u0645\u064F\u062F\u0631\u0650\u0643 \u0639\u0644\u0649 \u062A\u0644\u062C\u0631\u0627\u0645.",
+    "\u0627\u0643\u062A\u0628 \u0633\u0624\u0627\u0644\u0643 \u0641\u064A \u0623\u064A \u0648\u0642\u062A\u060C \u0648\u0627\u0646\u0627 \u0623\u0631\u062F \u0647\u0646\u0627 \u0628\u0646\u0641\u0633 \u0639\u0642\u0644 \u0645\u064F\u062F\u0631\u0650\u0643 \u0627\u0644\u0644\u064A \u0639\u0644\u0649 \u0627\u0644\u0645\u0648\u0642\u0639.",
+    "",
+    "\u0623\u0648\u0627\u0645\u0631:",
+    "/new  \u0645\u062D\u0627\u062F\u062B\u0629 \u062C\u062F\u064A\u062F\u0629",
+    "/mode short | normal | deep  \u0637\u0648\u0644 \u0627\u0644\u0631\u062F (\u0627\u0644\u0627\u0641\u062A\u0631\u0627\u0636\u064A deep)",
+    "/help  \u0627\u0644\u0631\u0633\u0627\u0644\u0629 \u062F\u064A",
+    "",
+    "\u062A\u062D\u062A \u0627\u0644\u0631\u062F\u0648\u062F \u0627\u0644\u0637\u0648\u064A\u0644\u0629 \u0647\u062A\u0644\u0627\u0642\u064A \u0623\u0632\u0631\u0627\u0631: \u0643\u0645\u0651\u0644\u060C \u0627\u062E\u062A\u0635\u0631\u060C \u0645\u062B\u0627\u0644.",
+    "\u0627\u0644\u0648\u0636\u0639 \u0627\u0644\u062D\u0627\u0644\u064A: " + mode
+  ].join("\n");
+}
+__name(welcome, "welcome");
+__name2(welcome, "welcome");
+__name22(welcome, "welcome");
+async function tg(env, method, payload) {
+  if (!env.TG_TOKEN) throw new Error("TG_TOKEN missing");
+  const r = await fetch(`${TG_API}/bot${env.TG_TOKEN}/${method}`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify(payload)
+  });
+  return r.json().catch(() => ({}));
+}
+__name(tg, "tg");
+__name2(tg, "tg");
+__name22(tg, "tg");
+async function sendLong(env, chatId, text, keyboard) {
+  const chunks = splitForTelegram(text);
+  for (let i = 0; i < chunks.length; i++) {
+    const payload = {
+      chat_id: chatId,
+      text: toTelegramHtml(chunks[i]),
+      parse_mode: "HTML",
+      disable_web_page_preview: true
+    };
+    if (keyboard && i === chunks.length - 1) payload.reply_markup = keyboard;
+    const res = await tg(env, "sendMessage", payload);
+    try {
+      const m = res && res.result;
+      console.log("sent ok=" + !!(res && res.ok) + " msg_id=" + (m && m.message_id) + " kb=" + JSON.stringify(m && m.reply_markup || null));
+    } catch {
+    }
+  }
+}
+__name(sendLong, "sendLong");
+__name2(sendLong, "sendLong");
+__name22(sendLong, "sendLong");
+function toBase64(buf) {
+  const bytes = new Uint8Array(buf);
+  let out = "";
+  for (let i = 0; i < bytes.length; i += 32768) {
+    out += String.fromCharCode.apply(null, bytes.subarray(i, i + 32768));
+  }
+  return btoa(out);
+}
+__name(toBase64, "toBase64");
+__name2(toBase64, "toBase64");
+__name22(toBase64, "toBase64");
+function json(o) {
+  return new Response(JSON.stringify(o), { headers: { "content-type": "application/json" } });
+}
+__name(json, "json");
+__name2(json, "json");
+__name22(json, "json");
+function stripMarkers(s) {
+  let t = String(s || "");
+  t = t.replace(/\{\{img:[^}]*\}\}/g, "");
+  t = t.replace(/\{\{ask:([^}]*)\}\}/g, (_, g) => "\n" + String(g).split("|")[0].trim() + "\n");
+  t = t.replace(/\{\{quiz:([^}]*)\}\}/g, (_, g) => "\n" + String(g).split("::")[0].split("|")[0].trim() + "\n");
+  t = t.replace(/\[\[modrek-confirm:[^\]]*\]\]/g, "");
+  t = t.split("\n").filter((l) => !/^\s*<<[\s\S]*>?\s*$/.test(l)).join("\n");
+  return t.replace(/\n{3,}/g, "\n\n").trim();
+}
+__name(stripMarkers, "stripMarkers");
+__name2(stripMarkers, "stripMarkers");
+__name22(stripMarkers, "stripMarkers");
+function splitForTelegram(text) {
+  const src = String(text || "").trim();
+  if (src.length <= MAX_TG) return [src];
+  const out = [];
+  let cur = "";
+  let fence = false;
+  const lines = [];
+  for (const line of src.split("\n")) {
+    if (line.length <= MAX_TG) {
+      lines.push(line);
+      continue;
+    }
+    for (let i = 0; i < line.length; i += MAX_TG - 200) lines.push(line.slice(i, i + MAX_TG - 200));
+  }
+  for (const line of lines) {
+    const isFence = /^\s*```/.test(line);
+    if (cur.length + line.length + 1 > MAX_TG && cur.trim()) {
+      out.push(fence ? cur + "\n```" : cur);
+      cur = fence ? "```\n" : "";
+    }
+    cur += line + "\n";
+    if (isFence) fence = !fence;
+  }
+  if (cur.trim()) out.push(cur);
+  return out;
+}
+__name(splitForTelegram, "splitForTelegram");
+__name2(splitForTelegram, "splitForTelegram");
+__name22(splitForTelegram, "splitForTelegram");
+var esc = /* @__PURE__ */ __name22((s) => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;"), "esc");
+function toTelegramHtml(md) {
+  const parts = String(md || "").split(/```/);
+  return parts.map((part, i) => {
+    if (i % 2 === 1) {
+      const body = part.replace(/^[a-zA-Z0-9+#-]*\n/, "");
+      return "<pre>" + esc(body.replace(/\n$/, "")) + "</pre>";
+    }
+    let t = esc(part);
+    t = t.replace(/^#{1,6}\s*(.+)$/gm, "<b>$1</b>");
+    t = t.replace(/\*\*([^*\n]+)\*\*/g, "<b>$1</b>");
+    t = t.replace(/__([^_\n]+)__/g, "<b>$1</b>");
+    t = t.replace(/==([^=\n]+)==/g, "<b>$1</b>");
+    t = t.replace(/`([^`\n]+)`/g, "<code>$1</code>");
+    t = t.replace(/\[([^\]\n]+)\]\((https?:\/\/[^)\s]+)\)/g, '<a href="$2">$1</a>');
+    t = t.replace(/(^|\s)\*([^*\n]+)\*(?=\s|$|[.,!?])/g, "$1<i>$2</i>");
+    return t;
+  }).join("");
+}
+__name(toTelegramHtml, "toTelegramHtml");
+__name2(toTelegramHtml, "toTelegramHtml");
+__name22(toTelegramHtml, "toTelegramHtml");
+var __mzSched = Object.assign({}, index_default, {
+  async scheduled(event, env, ctx) {
+    let info = { ts: (/* @__PURE__ */ new Date()).toISOString(), due: 0, sent: 0, err: "" };
+    try {
+      await env.TG.put("cron:beat", (/* @__PURE__ */ new Date()).toISOString());
+    } catch (e) {
+    }
+    try {
+      const me = await tg(env, "getMe", {});
+      info.me = String(me && me.result && me.result.username || "");
+      const base = String(env.ENGINE_URL || ENGINE_DEFAULT).replace(/\/$/, "");
+      const body = "{}";
+      const ts = String(Math.floor(Date.now() / 1e3));
+      const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(String(env.BOT_SECRET || "")), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+      const sig = [...new Uint8Array(await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(ts + "." + body)))].map((b) => b.toString(16).padStart(2, "0")).join("");
+      const H = { "content-type": "application/json", "x-mz-bot": ts + "." + sig };
+      const r = await fetch(base + "/bot/reminders/due", { method: "POST", headers: H, body });
+      if (!r.ok) {
+        info.err = "due " + r.status;
+        throw new Error("due " + r.status);
+      }
+      const j = await r.json().catch(() => ({}));
+      const list = j && j.due || [];
+      info.due = list.length;
+      const sent = [];
+      for (const d of list) {
+        const t = await fetch(TG_API + "/bot" + env.TG_TOKEN + "/sendMessage", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ chat_id: d.chat_id, text: "\u23F0 \u062A\u0630\u0643\u064A\u0631: " + d.text })
+        });
+        const tj = await t.json().catch(() => ({}));
+        if (tj && tj.ok) sent.push(d.id);
+        if (tj && tj.error_code === 429) break;
+      }
+      info.sent = sent.length;
+      if (sent.length) await fetch(base + "/bot/reminders/ack", { method: "POST", headers: H, body: JSON.stringify({ ids: sent }) });
+    } catch (e) {
+      info.err = String(e && e.message || e).slice(0, 160);
+    }
+    try {
+      await env.TG.put("cron:last", JSON.stringify(info));
+    } catch {
+    }
+  }
+});
+export {
+  __mzSched as default,
+  splitForTelegram,
+  stripMarkers,
+  toTelegramHtml
+};
+//# sourceMappingURL=index.js.map

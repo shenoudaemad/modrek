@@ -1,0 +1,23 @@
+name = "modrek-telegram"
+main = "index.mjs"
+compatibility_date = "2026-12-02"
+
+# The bot never holds an OAuth token. It talks to the engine over a service
+# binding and proves itself with an HMAC signature.
+[triggers]
+crons = ["* * * * *"]
+
+[vars]
+ADMIN_CHAT = "8337947068"
+ALLOWED_CHATS = "8337947068"
+ENGINE_URL = "https://modrek-ai.shenoudaemadofficialpage.workers.dev"
+
+[[services]]
+binding = "ENGINE"
+service = "modrek-ai"
+
+[[kv_namespaces]]
+binding = "TG"
+id = "844d7a3ff38c4b67851d7dbb59b300bb"
+
+# Secrets (set in the dashboard, never in this file): TG_TOKEN, TG_SECRET, BOT_SECRET
