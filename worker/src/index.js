@@ -1618,6 +1618,7 @@ export default {
     if (request.method === 'OPTIONS') {
       return new Response(null, { status: 204, headers: corsHeaders(origin) });
     }
+    { const ap0 = new URL(request.url).pathname; if (ap0.startsWith('/v1/ops') || ap0 === '/v1/bench') return jsonError(404, 'not_found', origin); }
     { const ap = new URL(request.url).pathname; if (ap.startsWith('/admin/')) return handleAdmin(request, env, origin, AUTHDEPS, ap); if (ap === '/flags' && request.method === 'GET') return jsonOk(await getFlags(env), origin); }
     if (request.method === 'GET') {
       const u = new URL(request.url);
@@ -1708,173 +1709,11 @@ export default {
     }
 
     const reqUrl = new URL(request.url);
-    if (reqUrl.pathname === '/v1/bench' && request.method === 'POST') return handleBench(request, env, anyChat);
+    // retired tooling and unknown API paths must not fall through to a handler
+    if (reqUrl.pathname.startsWith('/v1/ops') || reqUrl.pathname === '/v1/bench') return jsonError(404, 'not_found', origin);
     // Ops: clear every provider cooldown after a burst, so the pool is not benched on stale health data.
     // Ops: run text through the real streaming path (liveSSE) and return what a user would see.
     // Ops: run the real agent loop for a real user with real tools (read-only tests). Guarded by the ops key.
-    if (reqUrl.pathname === '/v1/ops/users' && request.method === 'POST') {
-      if (!env.OPS_KEY || request.headers.get('x-ops-key') !== env.OPS_KEY) return new Response('forbidden', { status: 403 });
-      const r = await env.DB.prepare('SELECT u.email, (SELECT count(*) FROM connections c WHERE c.user_id = u.id) AS conns FROM users u ORDER BY u.rowid DESC LIMIT 20').all();
-      return Response.json({ users: r.results || [] });
-    }
-    if (reqUrl.pathname === '/v1/ops/session' && request.method === 'POST') {
-      if (!env.OPS_KEY || request.headers.get('x-ops-key') !== env.OPS_KEY) return new Response('forbidden', { status: 403 });
-      const b = await request.json().catch(() => ({}));
-      const email = String(b.email || '').toLowerCase();
-      const u = await env.DB.prepare('SELECT id,email,name FROM users WHERE email = ?').bind(email).first();
-      if (!u) return jsonErr('not_found', 404);
-      const now = Math.floor(Date.now() / 1000);
-      const token = await signSession({ uid: u.id, iat: now, exp: now + 60 * 60 * 24 * 7 }, env.SESSION_SECRET);
-      return jsonOk({ token, user: { name: u.name || String(u.email).split('@')[0], email: u.email } });
-    }
-    if (reqUrl.pathname === '/v1/ops/delete-user' && request.method === 'POST') {
-      if (!env.OPS_KEY || request.headers.get('x-ops-key') !== env.OPS_KEY) return new Response('forbidden', { status: 403 });
-      const b = await request.json().catch(() => ({}));
-      const email = String(b.email || '').toLowerCase();
-      const row = await env.DB.prepare('SELECT id FROM users WHERE lower(email) = ?').bind(email).first();
-      if (!row) return Response.json({ error: 'user not found' });
-      const done = [];
-      const tables = ['connections', 'pending_actions', 'actions_log', 'user_data', 'user_memory', 'memories', 'chats', 'messages', 'reminders', 'auth_fails'];
-      for (const t of tables) {
-        try {
-          const col = t === 'auth_fails' ? 'k' : 'user_id';
-          const val = t === 'auth_fails' ? 'e:' + email : row.id;
-          await env.DB.prepare(`DELETE FROM ${t} WHERE ${col} = ?`).bind(val).run();
-          done.push(t);
-        } catch (e) {}
-      }
-      await env.DB.prepare('DELETE FROM users WHERE id = ?').bind(row.id).run();
-      return Response.json({ deleted: email, cleared: done });
-    }
-    if (reqUrl.pathname === '/v1/ops/tool' && request.method === 'POST') {
-      if (!env.OPS_KEY || request.headers.get('x-ops-key') !== env.OPS_KEY) return new Response('forbidden', { status: 403 });
-      const b = await request.json().catch(() => ({}));
-      const row = await env.DB.prepare('SELECT id FROM users WHERE lower(email) = lower(?)').bind(String(b.email || '')).first();
-      if (!row) return Response.json({ error: 'user not found' });
-      const out = await execTool(env, row.id, String(b.tool || ''), b.args || {}, 'ops-test');
-      return Response.json(out);
-    }
-    if (reqUrl.pathname === '/v1/ops/conn' && request.method === 'POST') {
-      if (!env.OPS_KEY || request.headers.get('x-ops-key') !== env.OPS_KEY) return new Response('forbidden', { status: 403 });
-      const b = await request.json().catch(() => ({}));
-      const row = await env.DB.prepare('SELECT id FROM users WHERE lower(email) = lower(?)').bind(String(b.email || '')).first();
-      if (!row) return Response.json({ error: 'user not found' });
-      const r = await env.DB.prepare('SELECT provider, account_label, scopes, access_expires_at FROM connections WHERE user_id = ?').bind(row.id).all();
-      const pa = await env.DB.prepare('SELECT id, provider, tool, summary, status, result_text, created_at FROM pending_actions WHERE user_id = ? ORDER BY rowid DESC LIMIT 5').bind(row.id).all();
-      return Response.json({ conns: r.results || [], actions: pa.results || [] });
-    }
-    if (reqUrl.pathname === '/v1/ops/action' && request.method === 'POST') {
-      if (!env.OPS_KEY || request.headers.get('x-ops-key') !== env.OPS_KEY) return new Response('forbidden', { status: 403 });
-      const b = await request.json().catch(() => ({}));
-      const row = await env.DB.prepare('SELECT id FROM users WHERE lower(email) = lower(?)').bind(String(b.email || '')).first();
-      if (!row) return Response.json({ error: 'user not found' });
-      const out = await runPendingAction(env, row.id, String(b.id || ''), b.confirm !== false, 'ops-test');
-      return Response.json(out);
-    }
-    if (reqUrl.pathname === '/v1/ops/agentlive' && request.method === 'POST') {
-      if (!env.OPS_KEY || request.headers.get('x-ops-key') !== env.OPS_KEY) return new Response('forbidden', { status: 403 });
-      const b = await request.json().catch(() => ({}));
-      const row = await env.DB.prepare('SELECT id, email FROM users WHERE lower(email) = lower(?)').bind(String(b.email || '')).first();
-      if (!row) return Response.json({ error: 'user not found' });
-      const _provs = await listProviders(env, row.id);
-      const cat = toolCatalog(_provs);
-      const work = [{ role: 'system', content: 'أنت مساعد ينفذ طلبات المستخدم على حساباته المربوطة.' + agentSystem(cat, _provs) }, { role: 'user', content: String(b.q || '') }];
-      const r = await agentLoop({
-        cat, msgs: work, maxSteps: Number(b.maxSteps) || 4,
-        llm: (w) => llmOnce(env, w, 1200),
-        exec: (tool, args) => execTool(env, row.id, tool, args, 'ops-test'),
-      });
-      return Response.json({ text: r.text, steps: r.steps, stopped: r.stopped || '', trace: r.trace, tools: cat.length });
-    }
-    if (reqUrl.pathname === '/v1/ops/agentloop' && request.method === 'POST') {
-      if (!env.OPS_KEY || request.headers.get('x-ops-key') !== env.OPS_KEY) return new Response('forbidden', { status: 403 });
-      const b = await request.json().catch(() => ({}));
-      const script = Array.isArray(b.script) ? b.script : [];
-      const results = b.results || {};
-      let i = 0;
-      const cat = (b.cat || ['probe_tool']).map((n2) => ({ name: n2, params: { q: 'x' }, desc: 'probe' }));
-      const r = await agentLoop({
-        cat,
-        msgs: [{ role: 'system', content: 'probe' }, { role: 'user', content: String(b.q || 'probe') }],
-        maxSteps: Number(b.maxSteps) || 6,
-        llm: async () => String(script[Math.min(i++, script.length - 1)] || 'تمام'),
-        exec: async (tool, args) => {
-          const k = tool + ':' + JSON.stringify(args);
-          if (results[k] !== undefined) return results[k];
-          if (results[tool] !== undefined) return results[tool];
-          return { result: { ok: true, tool, args } };
-        },
-      });
-      return Response.json({ text: r.text, steps: r.steps, stopped: r.stopped || '', trace: r.trace });
-    }
-    if (reqUrl.pathname === '/v1/ops/streamtest' && request.method === 'POST') {
-      if (!env.OPS_KEY || request.headers.get('x-ops-key') !== env.OPS_KEY) return new Response('forbidden', { status: 403 });
-      const b = await request.json().catch(() => ({}));
-      const text = String(b.text || '');
-      const enc = new TextEncoder();
-      const parts = text.match(/[\s\S]{1,12}/g) || [];
-      const up = new ReadableStream({ start(c) { parts.forEach((ch) => c.enqueue(enc.encode('data: ' + JSON.stringify({ choices: [{ delta: { content: ch } }] }) + '\n\n'))); c.close(); } });
-      const rd = liveSSE(up, 'test', false).getReader();
-      const dec = new TextDecoder();
-      let acc = '';
-      for (;;) { const { done, value } = await rd.read(); if (done) break; acc += dec.decode(value, { stream: true }); }
-      let got = '';
-      for (const l of acc.split('\n')) { if (!l.startsWith('data:')) continue; try { const j = JSON.parse(l.slice(5)); if (j.type === 'content_block_delta') got += j.delta.text; } catch (e) {} }
-      return Response.json({ in: text, out: got });
-    }
-    if (reqUrl.pathname === '/v1/ops/probe' && request.method === 'POST') {
-      if (!env.OPS_KEY || request.headers.get('x-ops-key') !== env.OPS_KEY) return new Response('forbidden', { status: 403 });
-      const b = await request.json().catch(() => ({}));
-      const mk = async (effort) => {
-        const t0 = Date.now();
-        const body = { model: b.model || 'gemini-3.1-flash-lite', messages: [{ role: 'user', content: b.q || 'قول ايه عاصمة مصر' }], max_tokens: 700, stream: true, ...(effort ? { reasoning_effort: effort } : {}) };
-        const r = await fetch('https://generativelanguage.googleapis.com/v1beta/openai/chat/completions', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + env.GEMINI_API_KEY }, body: JSON.stringify(body) });
-        if (!r.ok) return { effort: effort || 'none-set', status: r.status, err: (await r.text()).slice(0, 160) };
-        const reader = r.body.getReader(); const dec = new TextDecoder();
-        let acc = '', firstVis = null, firstAny = null, chars = 0;
-        for (;;) {
-          const { done, value } = await reader.read();
-          if (done) break;
-          acc += dec.decode(value, { stream: true });
-          const lines = acc.split('\n'); acc = lines.pop();
-          for (const l of lines) {
-            if (!l.startsWith('data:')) continue;
-            try {
-              const ch = JSON.parse(l.slice(5)).choices[0];
-              const th = ch.delta && ch.delta.extra_content && ch.delta.extra_content.google && ch.delta.extra_content.google.thought;
-              const c = (ch.delta && ch.delta.content) || '';
-              if (c) { if (firstAny === null) firstAny = Date.now() - t0; if (!th) { if (firstVis === null) firstVis = Date.now() - t0; chars += c.length; } }
-            } catch {}
-          }
-          if (firstVis !== null && chars > 40) break;
-        }
-        try { reader.cancel(); } catch {}
-        return { effort: effort || 'none-set', status: 200, firstAny, firstVis, chars, ms: Date.now() - t0 };
-      };
-      const out = [];
-      for (const e of (b.efforts || ['none', 'minimal', ''])) out.push(await mk(e));
-      return Response.json({ model: b.model || 'gemini-3.1-flash-lite', out });
-    }
-    if (reqUrl.pathname === '/v1/ops/models') {
-      if (!env.OPS_KEY || request.headers.get('x-ops-key') !== env.OPS_KEY) return new Response('forbidden', { status: 403 });
-      const r = await fetch('https://generativelanguage.googleapis.com/v1beta/openai/models', { headers: { Authorization: 'Bearer ' + env.GEMINI_API_KEY } });
-      const j = await r.json().catch(() => ({}));
-      return Response.json({ status: r.status, ids: (j.data || []).map((m) => m.id) });
-    }
-    if (reqUrl.pathname === '/v1/ops/search' && request.method === 'POST') {
-      if (!env.OPS_KEY || request.headers.get('x-ops-key') !== env.OPS_KEY) return new Response('forbidden', { status: 403 });
-      const b = await request.json().catch(() => ({}));
-      globalThis.__serr = null;
-      const g = await groundedNotes(env, String(b.q || 'سعر الدولار النهاردة'), []);
-      return Response.json({ notes: String((g && g.notes) || '').slice(0, 700), sources: (g && g.sources) || [], err: globalThis.__serr || null, tavily: !!env.TAVILY_API_KEY, gemini: !!env.GEMINI_API_KEY });
-    }
-    if (reqUrl.pathname === '/v1/ops/uncool' && request.method === 'POST') {
-      if (!env.OPS_KEY || request.headers.get('x-ops-key') !== env.OPS_KEY) return new Response('forbidden', { status: 403 });
-      geminiCool.clear(); groqCool.clear(); orCool.clear();
-      await env.NEWS.put('provider_cool_v1', '{}', { expirationTtl: 60 }).catch(() => {});
-      env.__cool = {};
-      return Response.json({ ok: true, cleared: true });
-    }
     if (reqUrl.pathname === '/auth/google') return handleAuthGoogle(request, env, origin);
     if (reqUrl.pathname === '/auth/register') return handlePwAuth(request, env, origin, 'register');
     if (reqUrl.pathname === '/auth/login') return handlePwAuth(request, env, origin, 'login');
