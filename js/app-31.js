@@ -1,0 +1,1 @@
+window.__mzOS=window.openSettings;window.openSettings=window.__mzW;

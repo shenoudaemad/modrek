@@ -1,0 +1,1 @@
+function openAutomation(){showToast("الأتمتة مش متاحة دلوقتي")}function closeAutomation(){}

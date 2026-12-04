@@ -1,0 +1,1 @@
+(function(){try{var r=document.documentElement,t=localStorage.getItem("modrek_theme")||"dark";r.dataset.theme=t==="system"?(matchMedia("(prefers-color-scheme: light)").matches?"light":"dark"):t;var f=localStorage.getItem("modrek_fs");if(f)r.style.setProperty("--mz-fs",f+"px")}catch(e){}})()
