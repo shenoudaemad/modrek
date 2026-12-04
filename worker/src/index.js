@@ -34,6 +34,7 @@ const CONCISE_HINT = '\n[اللهجة إلزامية] ردّ بالعامية ا
 const DETAIL_HINT = '\n[اللهجة إلزامية] ردّ بالعامية المصرية الطبيعية في كل إجابة، حتى في الأسئلة الصعبة والتحليلية والرأي، مثل صاحب بيتكلم مع صاحبه (إزاي، ده، مش، عشان، كده، دلوقتي، بيعمل). ممنوع الفصحى الرسمية وممنوع افتتاحيات زي: أهلاً بك، سأشرح لك، يُعتبر، يُعد، تجدر الإشارة، في الختام. ابدأ بالجواب على طول. المصطلحات التقنية تفضل زي ما هي. [قواعد الصياغة] 1) اكتب بالعامية المصرية بإملاء صحيح، وراجع كل كلمة قبل كتابتها (الهمزات، التاء المربوطة والهاء، الألف المقصورة، الضاد والظاء)، ولا تخلط أي حروف أو كلمات من لغات أخرى (صينية أو روسية أو هندية أو غيرها) داخل النص العربي. لا تضع أي كلمة إنجليزية وسط الجملة العربية، واستخدم المقابل العربي دائماً (مثل: اختبارات وليس Tests)؛ ويُستثنى فقط اسم تقني لا مقابل له. لا تبدأ النقطة بعلامة ترقيم. 2) قدّم إجابة مفصلة وشاملة وعميقة: تمهيد قصير ثم شرح وافٍ بفقرات منظمة يغطي الموضوع من زوايا متعددة (التعريف، الخلفية والأسباب، التفاصيل، الأمثلة العملية، المزايا والعيوب، الخطوات، التنبيهات، الخلاصة) بحسب ما يناسب السؤال، مع أمثلة عند الحاجة. لا تختصر ولا تحذف تفاصيل مفيدة، وأنهِ كل جملة وفكرة بشكل كامل. 3) لا يوجد حد أقصى لعدد الكلمات. في الأسئلة الشرحية والتحليلية اكتب ما لا يقل عن 400 كلمة مقسمة إلى 5 أقسام أو أكثر، كل قسم بعنوان فرعي قصير ثم فقرة أو فقرتين شارحتين بتفصيل، وفي الأسئلة البسيطة والتحية أجب بإيجاز طبيعي. من غير حشو أو تكرار. 4) إن طُلب كود فأعطِ الكود داخل code block مع نقاط شرح قصيرة. 5) ممنوع منعاً باتاً ذكر أسماء أي مصادر في إجابتك (جرائد، مواقع، قنوات، منصات، أدوات بيانات)، واستخدم المعلومات بشكل طبيعي دون إسناد. 6) الدقة أهم من الإجابة: اذكر فقط الوقائع الموجودة في البيانات الحية المرفقة أو التي أنت متأكد منها تماماً، وإن لم تكن متأكداً فقل صراحة ذلك ولا تخمّن ولا تخترع أرقاماً أو أسماء أو تفاصيل.';
 // Stray foreign-script characters (CJK, Cyrillic, Thai, Devanagari, etc.) that small models sometimes leak into Arabic text.
 // Models sometimes leak an internal planning line into the answer ("- النية الظاهرة: ..."). Drop whole lines like that.
+const META_START_RE = /^[\s\-•*]*(النية|نيّة|الهدف|الخطة|التخطيط|دافع|سبب|ملاحظة)/;
 const META_LINE_RE = /^[\s\-•*]*(النية|نيّة|الهدف|الخطة|التخطيط|دافع|سبب الرد|ملاحظة داخلية)[^\n:]{0,20}:/;
 function stripMetaLines(t) {
   if (!t || !META_LINE_RE.test(t)) return t;
@@ -142,7 +143,11 @@ async function peekVisible(body, ac) {
     for (const l of lines) {
       if (!l.startsWith('data:')) continue;
       try {
-        const ch = JSON.parse(l.slice(5)).choices[0];
+        const _j = JSON.parse(l.slice(5));
+        // Cloudflare's own stream sends {"response":"..."} with no choices array; count that as visible text.
+        if (typeof _j.response === 'string' && _j.response.trim()) { visible = true; continue; }
+        const ch = _j.choices && _j.choices[0];
+        if (!ch) continue;
         const th = ch.delta && ch.delta.extra_content && ch.delta.extra_content.google && ch.delta.extra_content.google.thought;
         const c = (ch.delta && ch.delta.content) || '';
         if (c && (!th || c.includes('</thought>'))) visible = true;
@@ -169,9 +174,9 @@ async function geminiOnce(env, model, msgs, maxTokens, stream, ac, ms, strong, p
       body: JSON.stringify({ model, messages: msgs, max_tokens: Math.max(maxTokens, hard ? 6000 : 700), stream: !!stream, ...(effort ? { reasoning_effort: effort } : {}) }),
       signal: ac.signal,
     });
-    // no/minimal thinking for every model: first visible token matters more than reasoning depth here
-    let r = await mk(hard ? (strong ? 'medium' : 'low') : strong ? 'minimal' : 'none');
-    if (r.status === 400) r = await mk(hard ? null : strong ? null : 'minimal');
+    // 'none' is not a safe shortcut: measured on Gemini it either 400s or makes flash-lite think for 12s before the
+    // first visible token (ops probe, 2026-12-04). Ask for minimal effort and fall back to no effort parameter at all.
+    let r = await mk(hard ? (strong ? 'medium' : 'low') : 'minimal');
     if (r.status === 400) r = await mk(null);
     clearTimeout(timer);
     if (r.status === 429) {
@@ -252,6 +257,31 @@ async function anyChat(env, msgs, maxTokens, stream, hard) {
   if (g2) return g2;
   return orChat(env, msgs, maxTokens, stream, hard);
 }
+// Speed lane: race the engine against Cloudflare's own free pool on first visible text, not on headers.
+// Measured 2026-12-04: Gemini flash-lite takes 6-12s to its first visible token, Cloudflare answers in 0.8-1.3s.
+// First lane that shows real text wins; the other is cancelled. Returns null if neither shows text in 6.5s.
+async function fastLane(env, msgs, maxTokens, hard) {
+  let won = false;
+  const pick = (mk) => (async () => {
+    let src = null;
+    try {
+      const r = await mk();
+      if (!r) return null;
+      src = r.body || r;
+      const st = await peekVisible(src, new AbortController());
+      if (won) { try { st.cancel(); } catch (e) {} return null; }
+      won = true;
+      return st;
+    } catch (e) { try { src && src.cancel && src.cancel(); } catch (e2) {} return null; }
+  })();
+  const tasks = [pick(() => anyChat(env, msgs, maxTokens, true, hard))];
+  if (env.AI) tasks.push(pick(() => env.AI.run(MODEL, { messages: trimContext(msgs, CF_CTX_CHARS), max_tokens: maxTokens, stream: true })));
+  return new Promise((res) => {
+    let left = tasks.length, done = false;
+    const timer = setTimeout(() => { if (!done) { done = true; res(null); } }, 6500);
+    tasks.forEach((t) => t.then((v) => { if (done) return; if (v) { done = true; clearTimeout(timer); res(v); } else if (--left === 0) { done = true; clearTimeout(timer); res(null); } }));
+  });
+}
 async function geminiChat(env, msgs, maxTokens, stream, hard) {
   if (!env.GEMINI_API_KEY) return null;
   // Race whole attempts: if nothing has answered after 2.2s (or an attempt failed outright), a fresh attempt starts at
@@ -327,6 +357,10 @@ function liveSSE(aiStream, model, clean) {
   let fence = 0;
   let lastArabic = false;
   let eqHold = '';
+  // Streaming guard for internal planning lines the model sometimes writes to itself ("- النية الظاهرة: ...").
+  // A delta that could start such a line is held until its newline arrives, then the line is dropped if it is one.
+  let metaHold = null;
+  let lineStart = true;
   const handle = (c, line) => {
     if (!line.startsWith('data:')) return;
     const d = line.slice(5).trim();
@@ -370,6 +404,38 @@ function liveSSE(aiStream, model, clean) {
       if (!t) return;
       lastArabic = /[\u0600-\u06FF]$/.test(t);
     }
+    if (!fence) {
+      // Drop internal planning lines ("- النية الظاهرة: ...") while keeping normal text and bullets streaming.
+      // A line start is held until 16 characters arrive, which is enough to tell a meta line from real text.
+      let out = '', rest = t;
+      while (rest.length) {
+        if (metaHold !== null) {
+          metaHold += rest; rest = '';
+          if (metaHold.includes('\n')) {
+            const k = metaHold.indexOf('\n');
+            const line = metaHold.slice(0, k + 1), after = metaHold.slice(k + 1);
+            if (!META_START_RE.test(line)) out += line;
+            metaHold = null; rest = after; lineStart = true;
+          } else if (metaHold.length >= 16) {
+            if (!META_START_RE.test(metaHold) || metaHold.length > 200) { out += metaHold; lineStart = false; metaHold = null; }
+          }
+          continue;
+        }
+        const nl = rest.indexOf('\n');
+        const seg = nl >= 0 ? rest.slice(0, nl + 1) : rest;
+        if (lineStart && nl < 0 && seg.length < 16) { metaHold = seg; rest = ''; continue; }
+        if (lineStart && META_START_RE.test(seg)) {
+          if (nl < 0) { metaHold = seg; rest = ''; }
+          else { rest = rest.slice(nl + 1); lineStart = true; }
+          continue;
+        }
+        out += seg;
+        lineStart = seg.endsWith('\n');
+        rest = nl >= 0 ? rest.slice(nl + 1) : '';
+      }
+      t = out;
+      if (!t) return;
+    }
     send(c, { type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: t } });
   };
   return new ReadableStream({
@@ -391,6 +457,10 @@ function liveSSE(aiStream, model, clean) {
           for (const l of lines) handle(c, l);
         }
         if (buf) handle(c, buf);
+        if (metaHold !== null) { // stream ended mid-line: never swallow real text
+          const tail = metaHold; metaHold = null;
+          if (!META_START_RE.test(tail)) send(c, { type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: tail } });
+        }
       } catch (e) {
         send(c, { type: 'error', error: { type: 'api_error', message: 'AI stream error: ' + ((e && e.message) || 'unknown') } });
       }
@@ -1561,6 +1631,61 @@ export default {
     const reqUrl = new URL(request.url);
     if (reqUrl.pathname === '/v1/bench' && request.method === 'POST') return handleBench(request, env, anyChat);
     // Ops: clear every provider cooldown after a burst, so the pool is not benched on stale health data.
+    // Ops: run text through the real streaming path (liveSSE) and return what a user would see.
+    if (reqUrl.pathname === '/v1/ops/streamtest' && request.method === 'POST') {
+      if (!env.OPS_KEY || request.headers.get('x-ops-key') !== env.OPS_KEY) return new Response('forbidden', { status: 403 });
+      const b = await request.json().catch(() => ({}));
+      const text = String(b.text || '');
+      const enc = new TextEncoder();
+      const parts = text.match(/[\s\S]{1,12}/g) || [];
+      const up = new ReadableStream({ start(c) { parts.forEach((ch) => c.enqueue(enc.encode('data: ' + JSON.stringify({ choices: [{ delta: { content: ch } }] }) + '\n\n'))); c.close(); } });
+      const rd = liveSSE(up, 'test', false).getReader();
+      const dec = new TextDecoder();
+      let acc = '';
+      for (;;) { const { done, value } = await rd.read(); if (done) break; acc += dec.decode(value, { stream: true }); }
+      let got = '';
+      for (const l of acc.split('\n')) { if (!l.startsWith('data:')) continue; try { const j = JSON.parse(l.slice(5)); if (j.type === 'content_block_delta') got += j.delta.text; } catch (e) {} }
+      return Response.json({ in: text, out: got });
+    }
+    if (reqUrl.pathname === '/v1/ops/probe' && request.method === 'POST') {
+      if (!env.OPS_KEY || request.headers.get('x-ops-key') !== env.OPS_KEY) return new Response('forbidden', { status: 403 });
+      const b = await request.json().catch(() => ({}));
+      const mk = async (effort) => {
+        const t0 = Date.now();
+        const body = { model: b.model || 'gemini-3.1-flash-lite', messages: [{ role: 'user', content: b.q || 'قول ايه عاصمة مصر' }], max_tokens: 700, stream: true, ...(effort ? { reasoning_effort: effort } : {}) };
+        const r = await fetch('https://generativelanguage.googleapis.com/v1beta/openai/chat/completions', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + env.GEMINI_API_KEY }, body: JSON.stringify(body) });
+        if (!r.ok) return { effort: effort || 'none-set', status: r.status, err: (await r.text()).slice(0, 160) };
+        const reader = r.body.getReader(); const dec = new TextDecoder();
+        let acc = '', firstVis = null, firstAny = null, chars = 0;
+        for (;;) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          acc += dec.decode(value, { stream: true });
+          const lines = acc.split('\n'); acc = lines.pop();
+          for (const l of lines) {
+            if (!l.startsWith('data:')) continue;
+            try {
+              const ch = JSON.parse(l.slice(5)).choices[0];
+              const th = ch.delta && ch.delta.extra_content && ch.delta.extra_content.google && ch.delta.extra_content.google.thought;
+              const c = (ch.delta && ch.delta.content) || '';
+              if (c) { if (firstAny === null) firstAny = Date.now() - t0; if (!th) { if (firstVis === null) firstVis = Date.now() - t0; chars += c.length; } }
+            } catch {}
+          }
+          if (firstVis !== null && chars > 40) break;
+        }
+        try { reader.cancel(); } catch {}
+        return { effort: effort || 'none-set', status: 200, firstAny, firstVis, chars, ms: Date.now() - t0 };
+      };
+      const out = [];
+      for (const e of (b.efforts || ['none', 'minimal', ''])) out.push(await mk(e));
+      return Response.json({ model: b.model || 'gemini-3.1-flash-lite', out });
+    }
+    if (reqUrl.pathname === '/v1/ops/models') {
+      if (!env.OPS_KEY || request.headers.get('x-ops-key') !== env.OPS_KEY) return new Response('forbidden', { status: 403 });
+      const r = await fetch('https://generativelanguage.googleapis.com/v1beta/openai/models', { headers: { Authorization: 'Bearer ' + env.GEMINI_API_KEY } });
+      const j = await r.json().catch(() => ({}));
+      return Response.json({ status: r.status, ids: (j.data || []).map((m) => m.id) });
+    }
     if (reqUrl.pathname === '/v1/ops/uncool' && request.method === 'POST') {
       if (!env.OPS_KEY || request.headers.get('x-ops-key') !== env.OPS_KEY) return new Response('forbidden', { status: 403 });
       geminiCool.clear(); groqCool.clear(); orCool.clear();
@@ -1707,6 +1832,22 @@ export default {
       return new Response(JSON.stringify({ id: 'msg_modrek', type: 'message', role: 'assistant', model, content: [{ type: 'text', text: honest }], stop_reason: 'end_turn', stop_sequence: null, usage: { input_tokens: 0, output_tokens: 0 } }), { headers: { 'Content-Type': 'application/json', ...corsHeaders(origin) } });
     }
     let cleanStray = !new RegExp(STRAY_RE.source).test(String(msgs[msgs.length - 1].content || ''));
+    if (wantsStream && !light && body.agent !== true) {
+      const st = await fastLane(env, msgs, maxTokens, hard);
+      if (st) {
+        if (memUid && !(body.system_nomem)) {
+          const ut = String(msgs[msgs.length - 1].content || '');
+          ctx.waitUntil(extractMemory(env, memUid, ut).catch(() => {}));
+        }
+        return new Response(liveSSE(st, model, false), {
+          headers: {
+            'X-Modrek-Model': lastGem.model || 'cloudflare', 'X-Modrek-First-Ms': String(lastGem.ms), 'X-Modrek-Attempt': String(lastAttempt), 'X-Modrek-Lane': 'race',
+            'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-cache, no-transform', 'X-Accel-Buffering': 'no',
+            ...corsHeaders(origin),
+          },
+        });
+      }
+    }
 
     let result;
     if (env.GEMINI_API_KEY || env.GROQ_API_KEY || env.OPENROUTER_API_KEY) { try { const g0 = await anyChat(env, msgs, maxTokens, wantsStream, hard); if (g0) { result = g0; cleanStray = false; } } catch {} }
