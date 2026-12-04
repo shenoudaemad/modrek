@@ -524,7 +524,7 @@ async function sendVoiceReply(env, chatId, text) {
     const clean = String(text || "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim().slice(0, 600);
     if (!clean) return false;
     const base = String(env.ENGINE_URL || ENGINE_DEFAULT).replace(/\/$/, "");
-    const payload = JSON.stringify({ text: clean, lang: "ar" });
+    const payload = JSON.stringify({ text: clean, lang: "ar", voice: "Leda" });
     // The engine answers /v1/tts fine from outside, but the same public URL 404s when the bot calls it from
     // inside Cloudflare, so the voice reply silently fell back to text. The service binding reaches the same
     // worker reliably; the public URL stays as a fallback for local runs.

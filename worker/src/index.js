@@ -1826,7 +1826,8 @@ export default {
       const ttext = String((tb && tb.text) || '').replace(/[\u{1F300}-\u{1FAFF}\u2600-\u27BF]/gu, '').slice(0, 600).trim();
       if (!ttext) return jsonError(400, 'text is required', origin, 'invalid_request_error');
       const tlang = tb && tb.lang === 'en' ? 'en' : 'ar';
-      const speech = await synthSpeech(env, ttext, tlang);
+      const tvoice = String((tb && tb.voice) || '').slice(0, 20).trim();
+      const speech = await synthSpeech(env, ttext, tlang, { voice: tvoice });
       if (!speech) return jsonError(503, 'النطق غير متاح الآن', origin, 'api_error');
       return new Response(speech.bytes, {
         headers: { 'Content-Type': speech.mime, 'X-TTS-Engine': speech.engine, 'Cache-Control': 'no-store', ...corsHeaders(origin) },

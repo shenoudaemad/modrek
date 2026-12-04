@@ -344,7 +344,17 @@ async function geminiTtsModel(env, model, text, voiceName) {
 const TTS_VOICES = { ar: 'ar-EG-SalmaNeural', en: 'en-US-EmmaNeural' };
 const GEMINI_TTS_MODELS = ['gemini-3.8-flash-lite-tts', 'gemini-3.8-flash-tts', 'gemini-2.5-flash-preview-tts'];
 
-export async function synthSpeech(env, text, lang) {
+export async function synthSpeech(env, text, lang, opts) {
+  const wantGemini = opts && opts.voice && /^[A-Z][a-z]+$/.test(String(opts.voice)); // e.g. Leda
+  // A named Gemini voice (Leda) is the product voice, so it goes first when asked for.
+  if (wantGemini && env.GEMINI_API_KEY) {
+    for (const m of GEMINI_TTS_MODELS) {
+      try {
+        const r = await geminiTtsModel(env, m, text, String(opts.voice));
+        if (r && r.bytes.length > 200) return { bytes: r.bytes, mime: r.mime, engine: 'gemini:' + m + ':' + opts.voice };
+      } catch (e) { /* next model */ }
+    }
+  }
   // 1) Edge neural voices (free, no key, Egyptian Arabic available)
   const voice = lang === 'ar' ? TTS_VOICES.ar : TTS_VOICES.en;
   try {
@@ -353,7 +363,7 @@ export async function synthSpeech(env, text, lang) {
   } catch (e) { /* fall through to Gemini TTS */ }
   // 2) Gemini TTS on the free API key
   if (env.GEMINI_API_KEY) {
-    const gv = lang === 'ar' ? 'Kore' : 'Puck';
+    const gv = (opts && opts.voice) ? String(opts.voice) : (lang === 'ar' ? 'Kore' : 'Puck');
     for (const m of GEMINI_TTS_MODELS) {
       try {
         const r = await geminiTtsModel(env, m, text, gv);
