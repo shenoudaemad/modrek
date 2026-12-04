@@ -2506,6 +2506,16 @@ a.mz-chip:hover{filter:brightness(1.25)}
 
     <div class="login-form-panel active" id="panel-login">
       <div id="googleBtnHost" style="display:flex;justify-content:center;margin:22px 0 6px;min-height:44px"></div>
+      <div id="mzPwBox" style="margin:10px auto 0;max-width:300px;text-align:center">
+        <div style="font-size:12px;opacity:.55;margin:6px 0">أو بالإيميل والباسورد</div>
+        <input id="mzPwEmail" type="email" autocomplete="username" placeholder="الإيميل" dir="ltr" style="width:100%;box-sizing:border-box;margin:4px 0;padding:11px 12px;border-radius:12px;border:1px solid rgba(255,255,255,.18);background:rgba(255,255,255,.06);color:inherit;font:inherit">
+        <input id="mzPwPass" type="password" autocomplete="current-password" placeholder="الباسورد (8 حروف على الأقل)" dir="ltr" style="width:100%;box-sizing:border-box;margin:4px 0;padding:11px 12px;border-radius:12px;border:1px solid rgba(255,255,255,.18);background:rgba(255,255,255,.06);color:inherit;font:inherit">
+        <div style="display:flex;gap:8px;margin-top:6px">
+          <button type="button" onclick="mzPw('login')" style="flex:1;padding:10px;border-radius:12px;border:0;cursor:pointer;font:inherit;font-weight:700;background:linear-gradient(135deg,#f5d98b,#c7b3ff);color:#1a1230">دخول</button>
+          <button type="button" onclick="mzPw('register')" style="flex:1;padding:10px;border-radius:12px;border:1px solid rgba(255,255,255,.25);cursor:pointer;font:inherit;background:transparent;color:inherit">حساب جديد</button>
+        </div>
+        <div id="mzPwErr" style="font-size:12px;color:#ff9a9a;margin-top:8px;min-height:16px"></div>
+      </div>
 
       <div class="login-error" id="loginError"></div>
 
@@ -5688,6 +5698,9 @@ html[data-max] .model-select span::after{background-size:200% 100%;animation:mzM
 @media (prefers-reduced-motion:reduce){html[data-max] .msg-group,html[data-max] .model-select span::after{animation:none!important}html[data-max] .input-box{transition:none}}
 </style>
 
+<script>
+async function mzPw(mode){var e=document.getElementById('mzPwErr');e.textContent='';try{var r=await fetch(MODREK_API_BASE+'/auth/'+mode,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email:document.getElementById('mzPwEmail').value,password:document.getElementById('mzPwPass').value})});var j=await r.json();if(!r.ok||!j.token)throw new Error((j.error&&j.error.message)||'فشل');localStorage.setItem('modrek_session',JSON.stringify({name:j.user.name||j.user.email.split('@')[0],email:j.user.email,photo:'',plan:'مجاني',loginTime:Date.now(),method:'password',token:j.token}));location.reload()}catch(x){e.textContent='⚠️ '+(x.message||'فشل')}}
+</script>
 </body>
 </html>
 

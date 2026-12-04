@@ -714,6 +714,53 @@ async function handleAuthGoogle(request, env, origin) {
   return jsonOk({ token, user: { name: user.name, email: user.email, picture: user.picture } }, origin);
 }
 
+async function pwHash(pw, saltB64) {
+  const salt = Uint8Array.from(atob(saltB64), c => c.charCodeAt(0));
+  const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(pw), 'PBKDF2', false, ['deriveBits']);
+  const bits = await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt, iterations: 100000 }, key, 256);
+  return btoa(String.fromCharCode(...new Uint8Array(bits)));
+}
+async function ensurePwSchema(env) {
+  for (const col of ['pw_hash', 'pw_salt']) {
+    const r = await env.DB.prepare("SELECT 1 AS x FROM pragma_table_info('users') WHERE name = ?").bind(col).first();
+    if (!r) { try { await env.DB.prepare('ALTER TABLE users ADD COLUMN ' + col + ' TEXT').run(); } catch (e) {} }
+  }
+}
+async function handlePwAuth(request, env, origin, mode) {
+  const ip = request.headers.get('CF-Connecting-IP') || 'unknown';
+  if (rateHit('pw:' + ip, 10)) return jsonError(429, 'تم تجاوز حد الطلبات — انتظر دقيقة ثم أعد المحاولة', origin, 'rate_limit_error');
+  if (!env.DB || !env.SESSION_SECRET) return jsonError(503, 'خدمة الحسابات غير متاحة الآن', origin, 'auth_error');
+  let body; try { body = await request.json(); } catch { return jsonError(400, 'Invalid JSON body', origin, 'invalid_request_error'); }
+  const email = String((body && body.email) || '').trim().toLowerCase().slice(0, 200);
+  const pw = String((body && body.password) || '');
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return jsonError(400, 'الإيميل غير صحيح', origin, 'invalid_request_error');
+  if (pw.length < 8 || pw.length > 200) return jsonError(400, 'الباسورد لازم يكون 8 حروف على الأقل', origin, 'invalid_request_error');
+  await ensureAdminSchema(env); await ensurePwSchema(env);
+  let user;
+  if (mode === 'register') {
+    if (isAdminEmail(env, email)) return jsonError(403, 'الإيميل ده لازم يدخل بجوجل', origin, 'permission_error');
+    if (!(await getFlags(env)).signups_open) return jsonError(403, 'التسجيل مغلق حالياً', origin, 'permission_error');
+    const ex = await env.DB.prepare('SELECT id FROM users WHERE lower(email) = ?').bind(email).first();
+    if (ex) return jsonError(409, 'الإيميل ده مسجل قبل كده', origin, 'invalid_request_error');
+    const saltB = crypto.getRandomValues(new Uint8Array(16)); const salt = btoa(String.fromCharCode(...saltB));
+    const h = await pwHash(pw, salt);
+    const name = String((body && body.name) || email.split('@')[0]).slice(0, 60);
+    await env.DB.prepare("INSERT INTO users (id, google_sub, email, name, picture, created_at, last_login_at, pw_hash, pw_salt) VALUES (?, ?, ?, ?, '', datetime('now'), datetime('now'), ?, ?)").bind(crypto.randomUUID(), 'pw:' + email, email, name, h, salt).run();
+    user = await env.DB.prepare('SELECT id, email, name, picture FROM users WHERE google_sub = ?').bind('pw:' + email).first();
+  } else {
+    const row = await env.DB.prepare('SELECT id, email, name, picture, pw_hash, pw_salt, disabled FROM users WHERE google_sub = ?').bind('pw:' + email).first();
+    const bad = jsonError(401, 'الإيميل أو الباسورد غلط', origin, 'auth_error');
+    if (!row || !row.pw_hash) return bad;
+    if ((await pwHash(pw, row.pw_salt)) !== row.pw_hash) return bad;
+    if (row.disabled) return jsonError(403, 'هذا الحساب موقوف. تواصل مع المسؤول.', origin, 'permission_error');
+    await env.DB.prepare("UPDATE users SET last_login_at=datetime('now') WHERE id=?").bind(row.id).run();
+    user = row;
+  }
+  const now = Math.floor(Date.now() / 1000);
+  const token = await signSession({ uid: user.id, iat: now, exp: now + SESSION_TTL_SEC }, env.SESSION_SECRET);
+  return jsonOk({ token, user: { name: user.name, email: user.email, picture: user.picture || '' } }, origin);
+}
+
 let schemaOk = false;
 async function ensureSchema(env) {
   if (schemaOk) return;
@@ -1153,6 +1200,8 @@ export default {
 
     const reqUrl = new URL(request.url);
     if (reqUrl.pathname === '/auth/google') return handleAuthGoogle(request, env, origin);
+    if (reqUrl.pathname === '/auth/register') return handlePwAuth(request, env, origin, 'register');
+    if (reqUrl.pathname === '/auth/login') return handlePwAuth(request, env, origin, 'login');
     if (reqUrl.pathname === '/connect/google/start') return handleConnectStart(request, env, origin, 'google', AUTHDEPS);
     if (reqUrl.pathname === '/connect/github/start') return handleConnectStart(request, env, origin, 'github', AUTHDEPS);
     { const m = reqUrl.pathname.match(/^\/connect\/([a-z]+)\/start$/); if (m) return handleConnectStart(request, env, origin, m[1], AUTHDEPS); }
