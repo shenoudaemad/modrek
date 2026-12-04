@@ -12,6 +12,7 @@ const MAX_BODY = 512 * 1024;
 const MAX_OUTPUT_TOKENS = 560; // hard cap: keeps a full answer near ~10s
 const CTX_CHAR_BUDGET = 12000; // smaller prompt = faster prefill (and fits 24k-token window)
 const CONCISE_HINT = '\n[قواعد الصياغة الإلزامية] 1) اكتب بعربية سليمة وإملاء صحيح، وراجع كل كلمة قبل كتابتها (الهمزات، التاء المربوطة والهاء، الألف المقصورة، الضاد والظاء)، ولا تخلط أي حروف أو كلمات من لغات أخرى (صينية أو روسية أو هندية أو غيرها) داخل النص العربي. لا تضع أي كلمة إنجليزية وسط الجملة العربية، واستخدم المقابل العربي دائماً (مثل: اختبارات وليس Tests)؛ ويُستثنى فقط اسم تقني لا مقابل له. لا تبدأ النقطة بعلامة ترقيم. 2) نظّم كل إجابة في نقاط: سطر تمهيدي قصير واحد، ثم نقاط مختصرة (من 4 إلى 7 نقاط) تغطي الموضوع من زوايا متعددة (التعريف، الأسباب أو الخلفية، المزايا والعيوب، الخطوات العملية، نصائح أو تنبيهات، الخلاصة) بحسب ما يناسب السؤال. كل نقطة تبدأ بـ "- " وتكون جملة أو جملتين على الأكثر. 3) التزم بالإيجاز: لا تتجاوز 200 كلمة، وأنهِ كل نقطة بشكل كامل ولا تترك جملة ناقصة. 4) إن طُلب كود فأعطِ الكود داخل code block مع نقاط شرح قصيرة. 5) ممنوع منعاً باتاً ذكر أسماء أي مصادر في إجابتك (جرائد، مواقع، قنوات، منصات، أدوات بيانات)، واستخدم المعلومات بشكل طبيعي دون إسناد. 6) الدقة أهم من الإجابة: اذكر فقط الوقائع الموجودة في البيانات الحية المرفقة أو التي أنت متأكد منها تماماً، وإن لم تكن متأكداً فقل صراحة ذلك ولا تخمّن ولا تخترع أرقاماً أو أسماء أو تفاصيل.';
+const DETAIL_HINT = '\n[قواعد الصياغة الإلزامية] 1) اكتب بعربية سليمة وإملاء صحيح، وراجع كل كلمة قبل كتابتها (الهمزات، التاء المربوطة والهاء، الألف المقصورة، الضاد والظاء)، ولا تخلط أي حروف أو كلمات من لغات أخرى (صينية أو روسية أو هندية أو غيرها) داخل النص العربي. لا تضع أي كلمة إنجليزية وسط الجملة العربية، واستخدم المقابل العربي دائماً (مثل: اختبارات وليس Tests)؛ ويُستثنى فقط اسم تقني لا مقابل له. لا تبدأ النقطة بعلامة ترقيم. 2) قدّم إجابة مفصلة وشاملة وعميقة: تمهيد قصير ثم شرح وافٍ بفقرات منظمة يغطي الموضوع من زوايا متعددة (التعريف، الخلفية والأسباب، التفاصيل، الأمثلة العملية، المزايا والعيوب، الخطوات، التنبيهات، الخلاصة) بحسب ما يناسب السؤال، مع أمثلة عند الحاجة. لا تختصر ولا تحذف تفاصيل مفيدة، وأنهِ كل جملة وفكرة بشكل كامل. 3) لا يوجد حد أقصى لعدد الكلمات. في الأسئلة الشرحية والتحليلية اكتب ما لا يقل عن 400 كلمة مقسمة إلى 5 أقسام أو أكثر، كل قسم بعنوان فرعي قصير ثم فقرة أو فقرتين شارحتين بتفصيل، وفي الأسئلة البسيطة والتحية أجب بإيجاز طبيعي. من غير حشو أو تكرار. 4) إن طُلب كود فأعطِ الكود داخل code block مع نقاط شرح قصيرة. 5) ممنوع منعاً باتاً ذكر أسماء أي مصادر في إجابتك (جرائد، مواقع، قنوات، منصات، أدوات بيانات)، واستخدم المعلومات بشكل طبيعي دون إسناد. 6) الدقة أهم من الإجابة: اذكر فقط الوقائع الموجودة في البيانات الحية المرفقة أو التي أنت متأكد منها تماماً، وإن لم تكن متأكداً فقل صراحة ذلك ولا تخمّن ولا تخترع أرقاماً أو أسماء أو تفاصيل.';
 // Stray foreign-script characters (CJK, Cyrillic, Thai, Devanagari, etc.) that small models sometimes leak into Arabic text.
 const STRAY_RE = /[\u00C0-\u024F\u1E00-\u1EFF\u0400-\u052F\u0590-\u05FF\u0900-\u0DFF\u0E00-\u0EFF\u1100-\u11FF\u3040-\u30FF\u3400-\u4DBF\u4E00-\u9FFF\uAC00-\uD7AF\uFF66-\uFF9F]/g;
 const RATE_LIMIT = 30; // requests per minute per IP, best-effort per isolate
@@ -1041,7 +1042,7 @@ async function runAgent(env, uid, msgs, cat) {
   if (sys) sys.content += agentSystem(cat); else work.unshift({ role: 'system', content: agentSystem(cat) });
   const cards = [];
   for (let step = 0; step < 3; step++) {
-    const out = (await llmOnce(env, work, 600)).replace(/<think>[\s\S]*?(<\/think>|$)/g, '').trim();
+    const out = (await llmOnce(env, work, 1400)).replace(/<think>[\s\S]*?(<\/think>|$)/g, '').trim();
     const call = parseToolCall(out);
     if (!call || !cat.find((t) => t.name === call.tool)) {
       return (cards.length ? out.replace(/(?:^|\n)[ \t]*<<[^\n]*$/, '') : out) + cards.map((c) => `\n\n[[modrek-confirm:${c.id}|${c.summary.replace(/\|/g, '/').replace(/\]\]/g, '')}]]`).join('');
@@ -1198,13 +1199,13 @@ export default {
     }
     const reqMax = Math.max(Number(body.max_tokens) || 512, 1);
     const light = reqMax <= LIGHT_MAX_TOKENS;
-    const maxTokens = Math.min(reqMax, MAX_OUTPUT_TOKENS);
+    const maxTokens = body.detail === true ? Math.min(reqMax, 2600) : Math.min(reqMax, MAX_OUTPUT_TOKENS);
     const wantsStream = body.stream === true;
     let memUid = null;
     const aiModel = light ? LIGHT_MODEL : MODEL;
     if (!light) {
       const lastUser = msgs[msgs.length - 1].content;
-      const extra = CONCISE_HINT + (await newsContext(env, ctx, lastUser.slice(0, 600)));
+      const extra = (body.detail === true ? DETAIL_HINT : CONCISE_HINT) + (await newsContext(env, ctx, lastUser.slice(0, 600)));
       let memExtra = '';
       memUid = await authOptional(request, env);
       if (memUid) { try { memExtra = memPrompt(await memList(env, memUid)); } catch {} }
