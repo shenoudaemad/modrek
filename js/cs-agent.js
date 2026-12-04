@@ -148,7 +148,7 @@
   };
 
   // ── UI ─────────────────────────────────────────────────────────
-  var box, planEl, logEl, statusEl, runBtn, undoBtn, memBtn;
+  var box, planEl, logEl, statusEl, runBtn, undoBtn, memBtn, reqEl;
 
   function ui() {
     if (box) return box;
@@ -184,11 +184,13 @@
     head.appendChild(title); head.appendChild(tools); head.appendChild(close);
     statusEl = document.createElement('div');
     statusEl.style.cssText = 'font-size:12px;color:#9b9b9b;direction:rtl;text-align:right';
+    reqEl = document.createElement('div');
+    reqEl.style.cssText = 'font-size:13px;direction:rtl;text-align:right;display:none;flex-direction:column;gap:3px;border:1px solid #23232a;border-radius:10px;padding:8px;background:#101014';
     planEl = document.createElement('div');
     planEl.style.cssText = 'font-size:13px;direction:rtl;text-align:right;display:flex;flex-direction:column;gap:4px;max-height:26vh;overflow:auto';
     logEl = document.createElement('div');
     logEl.style.cssText = 'flex:1;overflow:auto;font-family:ui-monospace,Menlo,monospace;font-size:12px;direction:ltr;text-align:left;border:1px solid #23232a;border-radius:10px;padding:10px;white-space:pre-wrap;line-height:1.55';
-    box.appendChild(head); box.appendChild(statusEl); box.appendChild(planEl); box.appendChild(logEl);
+    box.appendChild(head); box.appendChild(statusEl); box.appendChild(reqEl); box.appendChild(planEl); box.appendChild(logEl);
     document.body.appendChild(box);
     return box;
   }
@@ -211,6 +213,35 @@
     logEl.appendChild(d);
     logEl.scrollTop = logEl.scrollHeight;
     return d;
+  }
+
+  var REQS = [], SAT = {};
+
+  function drawReqs() {
+    ui();
+    if (!REQS.length) { reqEl.style.display = 'none'; return }
+    reqEl.style.display = 'flex';
+    reqEl.innerHTML = '';
+    var t = document.createElement('div');
+    t.textContent = 'المتطلبات (' + Object.keys(SAT).filter(function (k) { return SAT[k] }).length + '/' + REQS.length + ')';
+    t.style.cssText = 'color:#f0d9a0;font-size:12px;margin-bottom:2px';
+    reqEl.appendChild(t);
+    REQS.forEach(function (r, i) {
+      var ok = !!SAT[i];
+      var row = document.createElement('div');
+      row.textContent = (ok ? '✓ ' : '○ ') + r;
+      row.style.color = ok ? '#7fbf7f' : '#d8d8da';
+      reqEl.appendChild(row);
+    });
+  }
+
+  async function extractReqs(userPrompt) {
+    try {
+      var r = await ask([{ role: 'user', content: 'استخرج قايمة المتطلبات القابلة للتحقق من الطلب ده (٦ بنود كتير، كل بند قصير ومحدد زي "إضافة مهمة" أو "زرار دارك مود"). رد بـ JSON واحد بس: {"reqs":["..."]}\n\nالطلب: ' + userPrompt }], 400);
+      var o = pickJson(r);
+      if (o && Array.isArray(o.reqs)) return o.reqs.filter(Boolean).slice(0, 6);
+    } catch (e) {}
+    return [];
   }
 
   function drawPlan(items, doneIdx) {
@@ -250,7 +281,8 @@
   var SYS = [
     'أنت وكيل برمجة داخل مُدرِك. بتشتغل في خطوات: بتخطط الأول، وبعدين بتنفذ أداة واحدة في كل رد.',
     'ردّ دايماً بـ JSON واحد بس، بدون أي كلام براه:',
-    '{"plan":["خطوة","خطوة"],"tool":"list|read|write|edit|search|del|run|memo|done","args":{...},"say":"سطر عربي قصير للمستخدم"}',
+    '{"plan":["خطوة","خطوة"],"tool":"list|read|write|edit|search|del|run|memo|done","args":{...},"say":"سطر عربي قصير للمستخدم","reqs":[0,1]}',
+    '"reqs" = أرقام المتطلبات اللي الكود الحالي بيحققها فعلاً (من قايمة المتطلبات اللي هتوصلك). متحطش رقم إلا لو الكود فيه الحاجة دي بالفعل.',
     'الأدوات: list (بدون args) — read {path} — write {path,content} — edit {path,old,new} — search {query} — del {path} — run (بدون args) — memo {content} — done {summary}.',
     'ممنوع أي HTML أو ماركداون في "say"؛ نص عادي قصير بس.',
     'قواعد: اكتب ملفات كاملة وصحيحة، RTL عربي، تصميم متجاوب، بدون placeholders. متستخدمش edit قبل ما تقرا الملف. استخدم run بعد أي تعديل كبير. لو المعاينة فيها أخطاء صلحها. متقولش done غير لما المشروع يشتغل.'
@@ -288,6 +320,7 @@
     planEl.innerHTML = '';
     statusEl.textContent = 'بخطط…';
     window.mzAgentErrors = [];
+    REQS = []; SAT = {}; drawReqs();
 
     var mem = memGet();
     var ctx = 'طلب المستخدم: ' + userPrompt + '\n';
@@ -295,6 +328,9 @@
     var fs = files();
     ctx += '\nالملفات الحالية: ' + (fs.length ? fs.map(function (f) { return f.n }).join(', ') : '(فاضي)');
 
+    REQS = await extractReqs(userPrompt);
+    SAT = {}; drawReqs();
+    if (REQS.length) ctx += '\n\nالمتطلبات:\n' + REQS.map(function (r, i) { return i + ') ' + r }).join('\n');
     var msgs = [{ role: 'user', content: SYS + '\n\n' + ctx }];
     var plan = [], doneIdx = 0, summary = '', rounds = 0, lastRun = '', bad = 0, doneTried = false, lastErr = '', errRepeat = 0, strongMode = false, strongFails = 0, verifyCount = 0, gaps = [];
 
@@ -316,15 +352,23 @@
         bad = 0;
 
         if (Array.isArray(obj.plan) && obj.plan.length) { plan = obj.plan.slice(0, 8); drawPlan(plan, doneIdx) }
+        if (Array.isArray(obj.reqs)) {
+          SAT = {};
+          obj.reqs.forEach(function (i) { if (typeof i === 'number' && i >= 0 && i < REQS.length) SAT[i] = true });
+          drawReqs();
+        }
         var tool = String(obj.tool || '').toLowerCase();
         var args = obj.args || {};
         var say = obj.say ? String(obj.say).slice(0, 200) : '';
 
         if (tool === 'done') {
-          if (verifyCount < 2) {
+          var unmarked = REQS.map(function (r, i) { return SAT[i] ? null : r }).filter(Boolean);
+          if (verifyCount < 2 && (unmarked.length || REQS.length === 0)) {
             verifyCount++;
             statusEl.textContent = 'براجع المتطلبات…';
             var miss = await missingParts(userPrompt);
+            miss = unmarked.concat(miss.filter(function (m) { return unmarked.indexOf(m) < 0 }));
+            if (REQS.length === 0 && !miss.length) miss = [];
             if (miss.length) {
               line('🔍 مراجعة المتطلبات: ناقص — ' + miss.join(' / '), '#e0b36a');
               gaps = miss;
@@ -406,6 +450,8 @@
       }
       if (!summary) summary = lastRun || 'خلصت الدورات المتاحة.';
       statusEl.textContent = 'خلص';
+      var stillMissing = REQS.map(function (r, i) { return SAT[i] ? null : r }).filter(Boolean);
+      stillMissing.forEach(function (m) { if (gaps.indexOf(m) < 0) gaps.push(m) });
       if (gaps && gaps.length) summary += ' | لسه ناقص: ' + gaps.join(' / ');
       line('— ' + summary, '#f0d9a0', 'rtl');
       try { window.mzProjOpen && window.mzProjOpen(); window.mzProjPreview && window.mzProjPreview() } catch (e) {}
