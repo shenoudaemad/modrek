@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>لوحة تحكم مُدرِك</title>
+<style>
+:root{--bg:#0a0e16;--card:#11151f;--line:rgba(66,133,244,.18);--text:#eceef4;--muted:#9aa3b5;--gold:#d9b866;--red:#e06c6c;--green:#5ac08a}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--text);font-family:'Tajawal','Cairo',system-ui,sans-serif;line-height:1.7}
+.wrap{max-width:1080px;margin:0 auto;padding:24px 18px 60px}
+h1{font-size:24px;margin:0 0 4px}
+.sub{color:var(--muted);font-size:13px;margin-bottom:20px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:18px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px 16px}
+.num{font-size:24px;font-weight:800}
+.lbl{color:var(--muted);font-size:12px}
+h2{font-size:16px;margin:26px 0 10px}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th,td{text-align:right;padding:8px 6px;border-bottom:1px solid rgba(255,255,255,.07)}
+th{color:var(--muted);font-weight:600}
+button{font:inherit;font-size:12px;border-radius:8px;border:1px solid rgba(255,255,255,.18);background:none;color:inherit;padding:4px 10px;cursor:pointer}
+button:hover{border-color:var(--gold)}
+input[type=text],textarea{width:100%;background:#0d111a;border:1px solid var(--line);border-radius:10px;color:inherit;padding:8px 10px;font:inherit;font-size:13px}
+.bars{display:flex;align-items:flex-end;gap:6px;height:90px}
+.bars div{flex:1;background:linear-gradient(180deg,#4285f4,#2b5fd9);border-radius:6px 6px 0 0;min-height:3px}
+.row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.tag{font-size:11px;padding:1px 8px;border-radius:999px;border:1px solid var(--line);color:var(--muted)}
+.err{color:var(--red)}
+.hide{display:none}
+</style>
+</head>
+<body><div class="wrap">
+<h1>لوحة تحكم مُدرِك</h1>
+<div class="sub">إحصائيات الاستخدام، المستخدمين، الرايات، وسجل إجراءات الإدارة. مفيش هنا أي بيانات محادثات أو ذاكرة.</div>
+
+<div id="auth" class="card hide">
+  <div style="font-weight:700;margin-bottom:6px">الدخول مطلوب</div>
+  <div class="sub" id="authMsg">افتح التطبيق وسجّل دخول بحساب المدير، بعدين ارجع للصفحة دي.</div>
+  <a href="/app" style="color:var(--gold)">افتح التطبيق</a>
+</div>
+
+<div id="main" class="hide">
+  <div class="grid" id="cards"></div>
+  <div class="card"><div class="lbl" style="margin-bottom:8px">طلبات آخر 7 أيام</div><div class="bars" id="bars"></div></div>
+
+  <h2>الرايات</h2>
+  <div class="card">
+    <div class="row" style="margin-bottom:10px">
+      <label class="row" style="gap:6px"><input type="checkbox" id="signups"> فتح التسجيل</label>
+      <button id="saveFlags">حفظ</button>
+      <span class="tag" id="flagsMsg"></span>
+    </div>
+    <textarea id="ann" rows="2" placeholder="إعلان يظهر للمستخدمين (اختياري)"></textarea>
+  </div>
+
+  <h2>المستخدمين</h2>
+  <div class="card">
+    <div class="row" style="margin-bottom:10px">
+      <input type="text" id="q" placeholder="ابحث بالإيميل أو الاسم" style="max-width:320px">
+      <button id="search">بحث</button>
+      <span class="tag" id="uCount"></span>
+    </div>
+    <div style="overflow:auto">
+      <table><thead><tr><th>الإيميل</th><th>الاسم</th><th>انضم</th><th>آخر دخول</th><th>طلبات اليوم</th><th>7 أيام</th><th>حسابات</th><th>الحالة</th><th></th></tr></thead>
+      <tbody id="users"></tbody></table>
+    </div>
+  </div>
+
+  <h2>سجل إجراءات الإدارة</h2>
+  <div class="card"><table><thead><tr><th>الوقت</th><th>المدير</th><th>الإجراء</th><th>الهدف</th></tr></thead><tbody id="audit"></tbody></table></div>
+</div>
+</div>
+
+<script>
+(function(){
+  var API='https://modrek-ai.shenoudaemadofficialpage.workers.dev';
+  function tok(){
+    try{
+      var raw=localStorage.getItem('modrek_session')||'';
+      var o=JSON.parse(raw||'{}');
+      var ks=['token','jwt','session','id_token','access_token'];
+      for(var i=0;i<ks.length;i++){if(typeof o[ks[i]]==='string'&&o[ks[i]])return o[ks[i]]}
+      for(var k in o){if(typeof o[k]==='string'&&/^eyJ[\w-]+\./.test(o[k]))return o[k]}
+      var m=raw.match(/eyJ[\w-]+\.[\w-]+\.[\w-]+/);return m?m[0]:'';
+    }catch(e){return ''}
+  }
+  function H(extra){var t=tok();var h=extra||{};if(t)h['Authorization']='Bearer '+t;return h}
+  function el(id){return document.getElementById(id)}
+  function fmt(n){return (n==null?'—':String(n))}
+  function show(html){el('auth').classList.remove('hide');el('authMsg').innerHTML=html}
+  async function get(p){var r=await fetch(API+p,{headers:H()});if(!r.ok)throw new Error(r.status);return r.json()}
+  async function post(p,b){var r=await fetch(API+p,{method:'POST',headers:H({'Content-Type':'application/json'}),body:JSON.stringify(b)});var j=await r.json().catch(function(){return {}});if(!r.ok)throw new Error(j.error&&j.error.message||r.status);return j}
+
+  async function boot(){
+    if(!tok()){show('افتح التطبيق وسجّل دخول بحساب المدير، بعدين ارجع للصفحة دي. <a href="/app" style="color:var(--gold)">افتح التطبيق</a>');return}
+    var o;
+    try{o=await get('/admin/overview')}catch(e){
+      show(e.message==='403'?'الحساب اللي داخل مش مدير. سجّل دخول بحساب المدير من التطبيق. <a href="/app" style="color:var(--gold)">افتح التطبيق</a>':'مش قادر أجيب البيانات دلوقتي ('+e.message+')');
+      return}
+    el('main').classList.remove('hide');
+    var u=o.users||{},r=o.requests||{};
+    var cards=[['المستخدمين',u.total],['جداد 24 ساعة',u.new1],['نشطين 24 ساعة',u.act1],['طلبات النهاردة',r.today],['طلبات 7 أيام',r.week],['حسابات مربوطة',(o.connections||[]).reduce(function(a,c){return a+(c.n||0)},0)]];
+    el('cards').innerHTML=cards.map(function(c){return '<div class="card"><div class="num">'+fmt(c[1])+'</div><div class="lbl">'+c[0]+'</div></div>'}).join('');
+    var s=o.series||[],max=Math.max.apply(null,s.map(function(x){return x.n||0}).concat([1]));
+    el('bars').innerHTML=s.map(function(x){return '<div title="'+x.day+': '+(x.n||0)+'" style="height:'+Math.round(((x.n||0)/max)*86)+'px"></div>'}).join('')||'<div class="lbl">مفيش بيانات</div>';
+    var f=o.flags||{};
+    el('signups').checked=f.signups_open!==false;el('ann').value=f.announcement||'';
+    loadUsers('');loadAudit();
+  }
+  async function loadUsers(q){
+    var j=await get('/admin/users?q='+encodeURIComponent(q||''));
+    var rows=j.users||[];el('uCount').textContent=rows.length+' مستخدم';
+    el('users').innerHTML=rows.map(function(x){
+      var p=(x.providers||[]).join(', ')||'—';
+      return '<tr><td>'+x.email+'</td><td>'+(x.name||'')+'</td><td>'+(x.created_at||'').slice(0,10)+'</td><td>'+(x.last_login_at||'').slice(0,10)+'</td><td>'+fmt(x.req_today)+'</td><td>'+fmt(x.req_week)+'</td><td>'+p+'</td><td>'+(x.disabled?'<span class="err">موقوف</span>':'شغال')+'</td>'+
+        '<td>'+(x.is_admin?'<span class="tag">مدير</span>':'<button data-act="'+(x.disabled?'enable':'disable')+'" data-id="'+x.id+'">'+(x.disabled?'تشغيل':'إيقاف')+'</button>')+'</td></tr>';
+    }).join('')||'<tr><td colspan="9" class="lbl">مفيش نتائج</td></tr>';
+    el('users').querySelectorAll('button[data-act]').forEach(function(b){
+      b.onclick=async function(){
+        if(b.dataset.act==='disable'&&!confirm('إيقاف الحساب ده؟'))return;
+        b.disabled=true;try{await post('/admin/user',{id:b.dataset.id,action:b.dataset.act});loadUsers(el('q').value);loadAudit()}catch(e){alert('فشل: '+e.message);b.disabled=false}
+      };
+    });
+  }
+  async function loadAudit(){
+    try{var j=await get('/admin/audit');el('audit').innerHTML=(j.audit||[]).map(function(a){return '<tr><td>'+(a.created_at||'')+'</td><td>'+a.admin_email+'</td><td>'+a.action+'</td><td>'+(a.target||'')+'</td></tr>'}).join('')||'<tr><td colspan="4" class="lbl">فاضي</td></tr>'}catch(e){}
+  }
+  el('search').onclick=function(){loadUsers(el('q').value)};
+  el('q').addEventListener('keydown',function(e){if(e.key==='Enter')loadUsers(el('q').value)});
+  el('saveFlags').onclick=async function(){
+    try{await post('/admin/flags',{signups_open:el('signups').checked,announcement:el('ann').value});el('flagsMsg').textContent='اتحفظ';loadAudit()}catch(e){el('flagsMsg').textContent='فشل: '+e.message}
+  };
+  boot();
+})();
+</script>
+</body></html>
