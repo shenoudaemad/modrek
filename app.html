@@ -6684,7 +6684,10 @@ function cards(){
   if(langTxt!=='card')return;
   b.setAttribute('data-mzcard','1');
   var codeEl=b.querySelector('pre')||b.querySelector('code');
-  var raw=(codeEl?codeEl.textContent:b.textContent).replace(/^\s+|\s+$/g,'');
+  var raw;
+  if(codeEl){raw=codeEl.textContent}
+  else{var cl=b.cloneNode(true);var hd=cl.querySelector('.code-lang');if(hd)hd.parentNode.removeChild(hd);raw=cl.textContent||''}
+  raw=raw.replace(/^\s+|\s+$/g,'');
   var card=div('mz-card');
   function cells(ln){return ln.replace(/^\|/,'').replace(/\|$/,'').split(/\s*[|｜]\s*/).map(function(x){return x.trim()})}
   raw.split('\n').forEach(function(ln){
