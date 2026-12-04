@@ -192,7 +192,7 @@ async function groqChat(env, msgs, maxTokens, stream, hard) {
   for (const model of GROQ_MODELS) {
     if (groqCool.get(model) > Date.now() || isCool(env, 'groq:' + model)) continue;
     try {
-      const ac = new AbortController(); const timer = setTimeout(() => ac.abort(), stream ? 15000 : 45000);
+      const ac = new AbortController(); const timer = setTimeout(() => ac.abort(), hard ? (stream ? 15000 : 45000) : 8000);
       const oss = model.startsWith('openai/gpt-oss');
       const r = await fetch('https://api.groq.com/openai/v1/chat/completions', {
         method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + env.GROQ_API_KEY }, signal: ac.signal,
@@ -219,7 +219,7 @@ async function orChat(env, msgs, maxTokens, stream, hard) {
   for (const model of list) {
     if (orCool.get(model) > Date.now() || isCool(env, 'openrouter:' + model)) continue;
     try {
-      const ac = new AbortController(); const timer = setTimeout(() => ac.abort(), stream ? 15000 : 45000);
+      const ac = new AbortController(); const timer = setTimeout(() => ac.abort(), hard ? (stream ? 15000 : 45000) : 8000);
       const r = await fetch('https://openrouter.ai/api/v1/chat/completions', {
         method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + env.OPENROUTER_API_KEY }, signal: ac.signal,
         body: JSON.stringify({ model, messages: msgs, max_tokens: Math.max(maxTokens, hard ? 4000 : 1500), stream: !!stream }),
@@ -249,30 +249,34 @@ async function geminiChat(env, msgs, maxTokens, stream, hard) {
   if (!env.GEMINI_API_KEY) return null;
   // Race whole attempts: if nothing has answered after 2.2s (or an attempt failed outright), a fresh attempt starts at
   // once, ignoring cooldowns, instead of waiting for slow models to time out. First answer wins; late winners are dropped.
+  // When every Gemini model is cooling, one attempt only: do not burn seconds retrying models the pool already
+  // reported as rate-limited. The caller moves to another provider instead.
+  const allCool = GEMINI_ORDER.every((o) => geminiCool.get(o.m) > Date.now() || isCool(env, 'gemini:' + o.m));
+  const maxAttempts = allCool ? 1 : 3;
   return new Promise((resolve) => {
     let settled = false, finished = 0, n = 0;
     const timers = [];
     const launch = () => {
-      if (settled || n >= 3) return;
+      if (settled || n >= maxAttempts) return;
       const attempt = n++;
-      if (attempt > 0) geminiCool.clear();
       geminiChatOnce(env, msgs, maxTokens, stream, attempt, hard).then((g) => {
         finished++;
         if (g && !settled) { settled = true; lastAttempt = attempt + 1; timers.forEach(clearTimeout); resolve(g); }
         else if (g) { try { (g.cancel ? g : g.body || {}).cancel && (g.cancel ? g : g.body).cancel(); } catch {} }
-        else if (!settled) { if (n < 3) launch(); else if (finished >= n) resolve(null); }
-      }, () => { finished++; if (!settled) { if (n < 3) launch(); else if (finished >= n) resolve(null); } });
+        else if (!settled) { if (n < maxAttempts) launch(); else if (finished >= n) resolve(null); }
+      }, () => { finished++; if (!settled) { if (n < maxAttempts) launch(); else if (finished >= n) resolve(null); } });
     };
     launch();
     timers.push(setTimeout(launch, hard ? 25000 : 2200), setTimeout(launch, hard ? 50000 : 4400));
   });
 }
 async function geminiChatOnce(env, msgs, maxTokens, stream, attempt, hard) {
-  const ms = hard ? (stream ? 20000 : 60000) : stream ? 6000 : 12000; // do not abort slow-but-alive models early: hedged racers already cover slowness
+  const ms = hard ? (stream ? 20000 : 60000) : 5000; // do not abort slow-but-alive models early: hedged racers already cover slowness
   const now = Date.now();
   let base = hard ? [...GEMINI_ORDER.filter((o) => o.strong), ...GEMINI_ORDER.filter((o) => !o.strong)].map((o, i) => ({ ...o, at: i * 1500 })) : GEMINI_ORDER;
   let order = base.filter((o) => !(geminiCool.get(o.m) > now) && !isCool(env, 'gemini:' + o.m));
-  if (!order.length) order = GEMINI_ORDER.slice(-2);
+  // Every model cooling: do not call one anyway. Return at once so the next provider answers.
+  if (!order.length) return null;
   // shift start times so cooled-down models do not leave a gap
   const step = order.map((o, i) => ({ ...o, at: Math.min(o.at, i * 150) }));
   const acs = step.map(() => new AbortController());
@@ -1690,7 +1694,7 @@ export default {
     let cleanStray = !new RegExp(STRAY_RE.source).test(String(msgs[msgs.length - 1].content || ''));
 
     let result;
-    if (env.GEMINI_API_KEY || env.GROQ_API_KEY || env.OPENROUTER_API_KEY) { try { const g0 = await anyChat(env, msgs, maxTokens, wantsStream, true); if (g0) { result = g0; cleanStray = false; } } catch {} }
+    if (env.GEMINI_API_KEY || env.GROQ_API_KEY || env.OPENROUTER_API_KEY) { try { const g0 = await anyChat(env, msgs, maxTokens, wantsStream, hard); if (g0) { result = g0; cleanStray = false; } } catch {} }
     if (!result) try {
       if (env.GEMINI_API_KEY && (Date.now() < cfExhaustedUntil || (await env.NEWS.get('cf_exhausted').catch(() => null)))) throw new Error('quota exceeded (cached)');
       result = await env.AI.run(aiModel, { messages: trimContext(msgs, CF_CTX_CHARS), max_tokens: maxTokens, stream: wantsStream });
