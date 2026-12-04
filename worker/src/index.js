@@ -894,14 +894,18 @@ const PERSONAL_RE = /(اسمي|أنا |انا |عندي|عمري|ساكن|بسك
 async function extractMemory(env, uid, userText) {
   const text = String(userText || '').slice(0, 800);
   if (text.length < 12 || !PERSONAL_RE.test(text)) return 0;
-  const r = await env.AI.run(LIGHT_MODEL, {
-    messages: [
-      { role: 'system', content: 'أنت تستخرج معلومات شخصية دائمة من رسالة مستخدم لتتذكرها لاحقاً (الاسم، العمر، المدينة، الشغل أو الدراسة، الاهتمامات والتفضيلات، مشاريعه، أهدافه). اكتب كل معلومة في سطر واحد بالعربية بصيغة "المستخدم ..." وبأقصى 15 كلمة. لا تستخرج أسئلة ولا معلومات عامة ولا أشياء مؤقتة ولا بيانات حساسة (كلمات سر، أرقام بطاقات، أرقام هاتف، صحة). إن لم توجد معلومة شخصية دائمة اكتب فقط: لا شيء' },
-      { role: 'user', content: text },
-    ],
-    max_tokens: 120,
-  });
-  const out = String((r && r.response) || '');
+  const emMsgs = [
+    { role: 'system', content: 'أنت تستخرج معلومات شخصية دائمة من رسالة مستخدم لتتذكرها لاحقاً (الاسم، العمر، المدينة، الشغل أو الدراسة، الاهتمامات والتفضيلات، مشاريعه، أهدافه). اكتب كل معلومة في سطر واحد بالعربية بصيغة "المستخدم ..." وبأقصى 15 كلمة. لا تستخرج أسئلة ولا معلومات عامة ولا أشياء مؤقتة ولا بيانات حساسة (كلمات سر، أرقام بطاقات، أرقام هاتف، صحة). إن لم توجد معلومة شخصية دائمة اكتب فقط: لا شيء' },
+    { role: 'user', content: text },
+  ];
+  let out = '';
+  try {
+    const r = await env.AI.run(LIGHT_MODEL, { messages: emMsgs, max_tokens: 120 });
+    out = String((r && r.response) || '');
+  } catch (e) {
+    try { const g = await geminiChat(env, emMsgs, 120, false); out = String((g && g.response) || ''); } catch {}
+  }
+  if (!out) return 0;
   if (/لا شيء/.test(out) && out.length < 20) return 0;
   const facts = out.split('\n').map(cleanFact).filter((l) => l.startsWith('المستخدم') && l.length <= MEM_MAX_LEN && !/\d{9,}|password|كلمة (السر|المرور)/i.test(l)).slice(0, 4);
   return facts.length ? memAdd(env, uid, facts, 'auto') : 0;
