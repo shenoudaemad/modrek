@@ -3782,17 +3782,17 @@ async function modrekDeleteAccount() {
           <div class="an-kpi">
             <div class="an-kpi-label">إجمالي المحادثات</div>
             <div class="an-kpi-val" id="anKpiChats">0</div>
-            <div class="an-kpi-change up" id="anKpiChatsChg">+0 الأسبوع ده</div>
+            <div class="an-kpi-change" id="anKpiChatsChg" style="color:var(--muted)">على الجهاز ده</div>
           </div>
           <div class="an-kpi">
             <div class="an-kpi-label">الرسائل المُرسَلة</div>
             <div class="an-kpi-val" id="anKpiMsgs">0</div>
-            <div class="an-kpi-change up" id="anKpiMsgsChg">+0% من الشهر الماضي</div>
+            <div class="an-kpi-change" id="anKpiMsgsChg" style="color:var(--muted)">على الجهاز ده</div>
           </div>
           <div class="an-kpi">
             <div class="an-kpi-label">الذاكرة المُفعّلة</div>
             <div class="an-kpi-val" id="anKpiMem">0</div>
-            <div class="an-kpi-change up">🧠 نشطة</div>
+            <div class="an-kpi-change" style="color:var(--muted)">من حسابك</div>
           </div>
         </div>
         <div class="an-charts">
@@ -3802,24 +3802,22 @@ async function modrekDeleteAccount() {
             <div style="display:flex;justify-content:space-between;margin-top:8px;font-size:11px;color:var(--muted)" id="anBarLabels"></div>
           </div>
           <div class="an-chart-card">
-            <div class="an-chart-title">🎯 توزيع الاستخدام</div>
+            <div class="an-chart-title">🧠 الذاكرة: تلقائي مقابل يدوي</div>
             <div class="an-donut" id="anDonut">
               <svg width="120" height="120" viewBox="0 0 120 120">
                 <circle cx="60" cy="60" r="50" fill="none" stroke="rgba(66,133,244,0.1)" stroke-width="20"/>
-                <circle cx="60" cy="60" r="50" fill="none" stroke="url(#dg1)" stroke-width="20" stroke-dasharray="188 126" stroke-linecap="round" id="donutArc1"/>
-                <circle cx="60" cy="60" r="50" fill="none" stroke="#2b5fd9" stroke-width="20" stroke-dasharray="80 234" stroke-dashoffset="-188" stroke-linecap="round" id="donutArc2"/>
-                <circle cx="60" cy="60" r="50" fill="none" stroke="#34a853" stroke-width="20" stroke-dasharray="46 268" stroke-dashoffset="-268" stroke-linecap="round" id="donutArc3"/>
+                <circle cx="60" cy="60" r="50" fill="none" stroke="url(#dg1)" stroke-width="20" stroke-dasharray="0 314" stroke-linecap="round" id="donutArc1"/>
+                <circle cx="60" cy="60" r="50" fill="none" stroke="#34a853" stroke-width="20" stroke-dasharray="0 314" stroke-linecap="round" id="donutArc2"/>
                 <defs><linearGradient id="dg1" x1="0%" y1="0%" x2="100%"><stop offset="0%" stop-color="#4285f4"/><stop offset="100%" stop-color="#9168c0"/></linearGradient></defs>
               </svg>
               <div class="an-donut-center">
-                <div class="an-donut-val" id="anDonutVal">60%</div>
-                <div class="an-donut-sub">محادثة</div>
+                <div class="an-donut-val" id="anDonutVal">0</div>
+                <div class="an-donut-sub">معلومة</div>
               </div>
             </div>
             <div class="an-legend">
-              <div class="an-legend-item"><div class="an-legend-dot" style="background:var(--accent)"></div>محادثة <span style="margin-right:auto;color:var(--text);font-weight:600" id="leg1">60%</span></div>
-              <div class="an-legend-item"><div class="an-legend-dot" style="background:var(--accent3)"></div>كود <span style="margin-right:auto;color:var(--text);font-weight:600" id="leg2">25%</span></div>
-              <div class="an-legend-item"><div class="an-legend-dot" style="background:var(--success)"></div>تحليل <span style="margin-right:auto;color:var(--text);font-weight:600" id="leg3">15%</span></div>
+              <div class="an-legend-item"><div class="an-legend-dot" style="background:var(--accent)"></div>تلقائي <span style="margin-right:auto;color:var(--text);font-weight:600" id="leg1">0</span></div>
+              <div class="an-legend-item"><div class="an-legend-dot" style="background:var(--success)"></div>يدوي <span style="margin-right:auto;color:var(--text);font-weight:600" id="leg2">0</span></div>
             </div>
           </div>
         </div>
@@ -4067,6 +4065,7 @@ function openAnalytics() {
   loadAnalyticsData();
   document.getElementById('analyticsPanel').classList.add('open');
   renderAnalytics();
+  mzMemCall('/memory').then(j => { memoryDB = (j && j.facts) || memoryDB; renderAnalytics(); }).catch(() => {});
 }
 
 function closeAnalytics() {
@@ -4084,16 +4083,21 @@ function switchAnTab(btn, tab) {
 }
 
 function renderAnalytics() {
-  // KPIs
-  const sessions = parseInt(localStorage.getItem('modrek_sessions')||'1');
+  const sessions = parseInt(localStorage.getItem('modrek_sessions')||'0');
   const msgs = analyticsData.messages || 0;
   const mems = memoryDB.length;
   const el = (id, v) => { const e = document.getElementById(id); if(e) e.textContent = v; };
   el('anKpiChats', sessions);
   el('anKpiMsgs', msgs);
   el('anKpiMem', mems);
-  el('anKpiChatsChg', `+${Math.max(1,Math.floor(sessions*0.3))} الأسبوع ده`);
-  el('anKpiMsgsChg', '');
+  const autoN = memoryDB.filter(m => (m.source || 'auto') === 'auto').length;
+  const manN = mems - autoN;
+  const C = 2 * Math.PI * 50;
+  const a1 = mems ? C * autoN / mems : 0;
+  const arc1 = document.getElementById('donutArc1'), arc2 = document.getElementById('donutArc2');
+  if (arc1) arc1.setAttribute('stroke-dasharray', a1 + ' ' + (C - a1));
+  if (arc2) { arc2.setAttribute('stroke-dasharray', (C - a1) + ' ' + a1); arc2.setAttribute('stroke-dashoffset', -a1); }
+  el('anDonutVal', mems); el('leg1', autoN); el('leg2', manN);
   renderBarChart();
 }
 
@@ -4151,27 +4155,8 @@ function renderTopics() {
   const cloud = document.getElementById('anTopicClouds');
   const cards = document.getElementById('anTopicCards');
   if (!cloud) return;
-  const topics = [
-    {name:'برمجة',count:24,color:'var(--accent)'},
-    {name:'تحليل بيانات',count:18,color:'var(--success)'},
-    {name:'ترجمة',count:15,color:'var(--accent2)'},
-    {name:'كتابة إبداعية',count:12,color:'var(--accent3)'},
-    {name:'رياضيات',count:9,color:'var(--gold)'},
-    {name:'ذكاء اصطناعي',count:21,color:'var(--accent)'},
-    {name:'تصميم',count:7,color:'#9575cd'},
-    {name:'أعمال',count:11,color:'var(--success)'},
-  ];
-  cloud.innerHTML = topics.map(t => `
-    <span style="padding:6px 14px;border-radius:20px;background:${t.color}1a;border:1px solid ${t.color}40;color:${t.color};font-size:${11+Math.floor(t.count/5)}px;font-weight:700;cursor:default">${t.name} (${t.count})</span>
-  `).join('');
-  if (cards) {
-    cards.innerHTML = topics.slice(0,6).map(t => `
-      <div class="an-kpi" style="cursor:default">
-        <div class="an-kpi-label">${t.name}</div>
-        <div class="an-kpi-val" style="font-size:22px;color:${t.color}">${t.count}</div>
-        <div style="font-size:11px;color:var(--muted)">${Math.round(t.count/96*100)}% من إجمالي المحادثات</div>
-      </div>`).join('');
-  }
+  cloud.innerHTML = '<div style="padding:24px;text-align:center;color:var(--muted);font-size:13px;line-height:1.9">تصنيف المواضيع محتاج قراءة محادثاتك على السيرفر، وده لسه مش مفعّل.<br>اللي متاح دلوقتي بشكل حقيقي: عدد الرسائل لكل يوم، وتقسيم الذاكرة.</div>';
+  if (cards) cards.innerHTML = '';
 }
 
 function refreshAnalytics() {
