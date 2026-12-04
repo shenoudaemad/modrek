@@ -143,8 +143,18 @@ export async function takeDueForBot(env, bot) {
       ORDER BY r.due_at ASC LIMIT 20`
   ).bind(String(bot || 'telegram')).all();
   const rows = r.results || [];
-  for (const x of rows) {
-    await env.DB.prepare("UPDATE reminders SET tg_notified = 1 WHERE id = ?").bind(x.id).run();
-  }
+  // Do NOT mark on read: the bot marks each reminder only after Telegram accepted the send,
+  // otherwise a failed send would lose the reminder for good.
   return rows.map((x) => ({ id: x.id, chat_id: x.chat_id, text: x.text, due_at: x.due_at, due_local: cairoLabel(x.due_at) }));
+}
+
+export async function markBotDelivered(env, ids) {
+  await ensureReminderSchema(env);
+  const list = (Array.isArray(ids) ? ids : []).map((x) => String(x || '')).filter(Boolean).slice(0, 50);
+  let n = 0;
+  for (const id of list) {
+    const r = await env.DB.prepare("UPDATE reminders SET tg_notified = 1 WHERE id = ?").bind(id).run();
+    if (r.meta && r.meta.changes) n++;
+  }
+  return { marked: n };
 }
