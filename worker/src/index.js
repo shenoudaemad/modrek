@@ -940,12 +940,8 @@ async function extractMemory(env, uid, userText) {
     { role: 'user', content: text },
   ];
   let out = '';
-  try {
-    const r = await env.AI.run(LIGHT_MODEL, { messages: emMsgs, max_tokens: 120 });
-    out = String((r && r.response) || '');
-  } catch (e) {
-    try { const g = await geminiChat(env, emMsgs, 120, false); out = String((g && g.response) || ''); } catch {}
-  }
+  try { const g = await anyChat(env, emMsgs, 120, false, false); out = String((g && g.response) || ''); } catch {}
+  if (!out) { try { const r = await env.AI.run(LIGHT_MODEL, { messages: emMsgs, max_tokens: 120 }); out = String((r && r.response) || ''); } catch {} }
   if (!out) return 0;
   if (/لا شيء/.test(out) && out.length < 20) return 0;
   const facts = out.split('\n').map(cleanFact).filter((l) => l.startsWith('المستخدم') && l.length <= MEM_MAX_LEN && !/\d{9,}|password|كلمة (السر|المرور)/i.test(l)).slice(0, 4);
@@ -1040,6 +1036,7 @@ async function enhancePrompt(env, prompt) {
       if (r.ok) { const j = await r.json(); const e = parseEnhanced(j.candidates && j.candidates[0] && j.candidates[0].content && j.candidates[0].content.parts && j.candidates[0].content.parts.map(p => p.text || '').join('')); if (e) return e; }
     } catch (e) { /* next */ }
   }
+  try { const g = await groqChat(env, msgs, 400, false, false); const e = g && parseEnhanced(g.response); if (e) return e; } catch (e) { /* next */ }
   try {
     const r = await Promise.race([
       env.AI.run(LIGHT_MODEL, { messages: msgs, max_tokens: 400 }),
@@ -1213,6 +1210,26 @@ async function handleImage(env, prompt, ib, origin) {
 }
 
 // ── Speech to text (Whisper) ──────────────────────────────────────
+async function groqStt(env, audio, lang) {
+  if (!env.GROQ_API_KEY) return null;
+  try {
+    const mime = audio.startsWith('T2dn') ? 'audio/ogg' : audio.startsWith('UklG') ? 'audio/wav' : audio.startsWith('GkXf') ? 'audio/webm' : audio.startsWith('AAAA') ? 'audio/mp4' : 'audio/webm';
+    const ext = mime.split('/')[1];
+    const bin = Uint8Array.from(atob(audio.replace(/^data:[^,]*,/, '')), (c) => c.charCodeAt(0));
+    const fd = new FormData();
+    fd.append('file', new Blob([bin], { type: mime }), 'a.' + ext);
+    fd.append('model', 'whisper-large-v3-turbo');
+    fd.append('language', lang);
+    fd.append('temperature', '0');
+    fd.append('prompt', lang === 'ar' ? 'محادثة صوتية بالعامية المصرية مع مساعد ذكي اسمه مُدرِك.' : 'A casual voice conversation with an AI assistant.');
+    const r = await fetch('https://api.groq.com/openai/v1/audio/transcriptions', { method: 'POST', headers: { Authorization: 'Bearer ' + env.GROQ_API_KEY }, body: fd, signal: AbortSignal.timeout(20000) });
+    if (!r.ok) return null;
+    const j = await r.json();
+    let text = String((j && j.text) || '').trim();
+    if (/اشترك|ترجمة|نانسي|subtitles|thanks for watching|amara\.org/i.test(text) && text.length < 60) text = '';
+    return text;
+  } catch { return null; }
+}
 async function geminiStt(env, audio, lang) {
   if (!env.GEMINI_API_KEY) return null;
   const mime = audio.startsWith('T2dn') ? 'audio/ogg' : audio.startsWith('UklG') ? 'audio/wav' : audio.startsWith('GkXf') ? 'audio/webm' : audio.startsWith('AAAA') ? 'audio/mp4' : 'audio/webm';
@@ -1246,6 +1263,7 @@ async function handleTranscribe(request, env, origin) {
   const audio = String((b && b.audio) || '');
   if (audio.length < 200) return jsonError(400, 'audio is required', origin, 'invalid_request_error');
   const lang = b.lang === 'en' ? 'en' : 'ar';
+  { const t = await groqStt(env, audio, lang); if (t !== null) return jsonOk({ text: t }, origin); }
   try {
     const r = await env.AI.run('@cf/openai/whisper-large-v3-turbo', {
       audio,
@@ -1283,6 +1301,7 @@ function parseToolCall(t) {
 }
 async function llmOnce(env, msgs, maxTokens) {
   try {
+    if (env.GEMINI_API_KEY || env.GROQ_API_KEY) { const g0 = await anyChat(env, msgs, maxTokens, false, false); const v0 = g0 && g0.response; if (v0) return typeof v0 === 'string' ? v0 : JSON.stringify(v0); }
     if (env.GEMINI_API_KEY && (Date.now() < cfExhaustedUntil)) throw new Error('quota exceeded (cached)');
     const r = await env.AI.run(MODEL, { messages: msgs, max_tokens: maxTokens });
     const v = r && r.response; return typeof v === 'string' ? v : (v ? JSON.stringify(v) : '');
@@ -1383,6 +1402,7 @@ export default {
       const u = new URL(request.url);
       if (u.pathname === '/ai-status') {
         if (rateHit('st:' + (request.headers.get('CF-Connecting-IP') || 'unknown'), 6)) return jsonError(429, 'حاول بعد دقيقة', origin, 'rate_limit_error');
+        if (env.GROQ_API_KEY) return jsonOk({ ok: true, ai: true }, origin);
         try {
           await env.AI.run(LIGHT_MODEL, { messages: [{ role: 'user', content: 'hi' }], max_tokens: 1 });
           return jsonOk({ ok: true, ai: true }, origin);
@@ -1554,7 +1574,7 @@ export default {
     let cleanStray = !new RegExp(STRAY_RE.source).test(String(msgs[msgs.length - 1].content || ''));
 
     let result;
-    if (hard && env.GEMINI_API_KEY) { try { const g0 = await anyChat(env, msgs, maxTokens, wantsStream, true); if (g0) { result = g0; cleanStray = false; } } catch {} }
+    if (env.GEMINI_API_KEY || env.GROQ_API_KEY) { try { const g0 = await anyChat(env, msgs, maxTokens, wantsStream, true); if (g0) { result = g0; cleanStray = false; } } catch {} }
     if (!result) try {
       if (env.GEMINI_API_KEY && (Date.now() < cfExhaustedUntil || (await env.NEWS.get('cf_exhausted').catch(() => null)))) throw new Error('quota exceeded (cached)');
       result = await env.AI.run(aiModel, { messages: trimContext(msgs, CF_CTX_CHARS), max_tokens: maxTokens, stream: wantsStream });
