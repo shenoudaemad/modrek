@@ -4,5 +4,5 @@
 set -euo pipefail
 d=$(mktemp -d)
 cp app.html admin.html privacy.html terms.html robots.txt sitemap.xml googleab0f49d5eb715839.html offline.html sandbox.html manifest.webmanifest sw.js pwa.js favicon.ico apple-touch-icon.png _headers _redirects "$d"/
-cp -r icons wk js "$d"/
+cp -r icons wk js css fonts kids "$d"/
 npx wrangler@4 pages deploy "$d" --project-name modrek --branch main --commit-dirty=true
