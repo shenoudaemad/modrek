@@ -172,8 +172,9 @@ async function geminiOnce(env, model, msgs, maxTokens, stream, ac, ms, strong, p
       // health tracking: 429 twice within 10 min means the daily quota is gone, so skip the model for an hour
       const h = geminiHealth.get(model) || { n: 0, t: 0 };
       h.n = Date.now() - h.t < 600000 ? h.n + 1 : 1; h.t = Date.now(); geminiHealth.set(model, h);
-      geminiCool.set(model, Date.now() + (h.n >= 2 ? 60 : 5) * 60000);
-      markCool(env, 'gemini:' + model, h.n >= 2 ? 3600 : 300);
+      // A burst of 429s must not bench the whole provider for an hour: free-tier quota comes back in about a minute.
+      geminiCool.set(model, Date.now() + (h.n >= 2 ? 5 : 1) * 60000);
+      markCool(env, 'gemini:' + model, h.n >= 2 ? 900 : 120);
     }
     if (!r.ok) throw new Error('http ' + r.status);
     if (stream) { if (peek) { const t2 = setTimeout(() => ac.abort(), 5000); try { return await peekVisible(r.body, ac); } finally { clearTimeout(t2); } } return r.body; }
@@ -1553,6 +1554,14 @@ export default {
 
     const reqUrl = new URL(request.url);
     if (reqUrl.pathname === '/v1/bench' && request.method === 'POST') return handleBench(request, env, anyChat);
+    // Ops: clear every provider cooldown after a burst, so the pool is not benched on stale health data.
+    if (reqUrl.pathname === '/v1/ops/uncool' && request.method === 'POST') {
+      if (!env.OPS_KEY || request.headers.get('x-ops-key') !== env.OPS_KEY) return new Response('forbidden', { status: 403 });
+      geminiCool.clear(); groqCool.clear(); orCool.clear();
+      await env.NEWS.put('provider_cool_v1', '{}', { expirationTtl: 60 }).catch(() => {});
+      env.__cool = {};
+      return Response.json({ ok: true, cleared: true });
+    }
     if (reqUrl.pathname === '/auth/google') return handleAuthGoogle(request, env, origin);
     if (reqUrl.pathname === '/auth/register') return handlePwAuth(request, env, origin, 'register');
     if (reqUrl.pathname === '/auth/login') return handlePwAuth(request, env, origin, 'login');
