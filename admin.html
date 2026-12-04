@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>لوحة تحكم مُدرِك</title>
 <style>
-:root{--bg:#0a0e16;--card:#11151f;--line:rgba(66,133,244,.18);--text:#eceef4;--muted:#9aa3b5;--gold:#d9b866;--red:#e06c6c;--green:#5ac08a}
+:root{--bg:#0a0e16;--card:#11151f;--line:rgba(217,184,102,.16);--text:#eceef4;--muted:#9aa3b5;--gold:#d9b866;--red:#e06c6c;--green:#5ac08a}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--text);font-family:'Tajawal','Cairo',system-ui,sans-serif;line-height:1.7}
 .wrap{max-width:1080px;margin:0 auto;padding:24px 18px 60px}
@@ -23,7 +23,7 @@ button{font:inherit;font-size:12px;border-radius:8px;border:1px solid rgba(255,2
 button:hover{border-color:var(--gold)}
 input[type=text],textarea{width:100%;background:#0d111a;border:1px solid var(--line);border-radius:10px;color:inherit;padding:8px 10px;font:inherit;font-size:13px}
 .bars{display:flex;align-items:flex-end;gap:6px;height:90px}
-.bars div{flex:1;background:linear-gradient(180deg,#4285f4,#2b5fd9);border-radius:6px 6px 0 0;min-height:3px}
+.bars div{flex:1;background:linear-gradient(180deg,#d9b866,#8f7434);border-radius:6px 6px 0 0;min-height:3px}
 .row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
 .tag{font-size:11px;padding:1px 8px;border-radius:999px;border:1px solid var(--line);color:var(--muted)}
 .err{color:var(--red)}
@@ -107,7 +107,10 @@ input[type=text],textarea{width:100%;background:#0d111a;border:1px solid var(--l
     var cards=[['المستخدمين',u.total],['جداد 24 ساعة',u.new1],['نشطين 24 ساعة',u.act1],['طلبات النهاردة',r.today],['طلبات 7 أيام',r.week],['حسابات مربوطة',(o.connections||[]).reduce(function(a,c){return a+(c.n||0)},0)]];
     el('cards').innerHTML=cards.map(function(c){return '<div class="card"><div class="num">'+fmt(c[1])+'</div><div class="lbl">'+c[0]+'</div></div>'}).join('');
     var s=o.series||[],max=Math.max.apply(null,s.map(function(x){return x.n||0}).concat([1]));
-    el('bars').innerHTML=s.map(function(x){return '<div title="'+x.day+': '+(x.n||0)+'" style="height:'+Math.round(((x.n||0)/max)*86)+'px"></div>'}).join('')||'<div class="lbl">مفيش بيانات</div>';
+    var byDay={};s.forEach(function(x){byDay[x.day]=x.n||0});
+    var slots=[],now=new Date();
+    for(var di=6;di>=0;di--){var dk=new Date(now.getTime()-di*86400000).toISOString().slice(0,10);slots.push({day:dk,n:byDay[dk]||0})}
+    el('bars').innerHTML=slots.map(function(x){return '<div title="'+x.day+': '+x.n+'" style="height:'+Math.max(3,Math.round((x.n/max)*86))+'px"></div>'}).join('');
     var f=o.flags||{};
     el('signups').checked=f.signups_open!==false;el('ann').value=f.announcement||'';
     loadUsers('');loadAudit();
