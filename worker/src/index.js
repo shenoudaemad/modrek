@@ -1,5 +1,6 @@
 import { handleConnectStart, handleConnectCallback, handleConnectionsList, handleDisconnect, listProviders } from './connect.js';
 import { toolCatalog, execTool, handleActionDecision } from './agent.js';
+import { handleAdmin, ensureAdminSchema, bumpUsage, isAdminEmail, getFlags } from './admin.js';
 // modrek-ai: Modrek AI server. Chat and image generation, no API keys needed.
 
 // Speed-tuned: fast model for chat, a smaller one for light calls (titles, short helpers).
@@ -679,8 +680,10 @@ async function requireAuth(request, env, origin) {
   if (!m) return { error: jsonError(401, 'مطلوب تسجيل الدخول', origin, 'auth_error') };
   const payload = await verifySession(m[1], env.SESSION_SECRET);
   if (!payload) return { error: jsonError(401, 'انتهت الجلسة — سجّل الدخول من جديد', origin, 'auth_error') };
-  const user = await env.DB.prepare('SELECT id, email, name, picture FROM users WHERE id = ?').bind(payload.uid).first();
+  await ensureAdminSchema(env);
+  const user = await env.DB.prepare('SELECT id, email, name, picture, disabled FROM users WHERE id = ?').bind(payload.uid).first();
   if (!user) return { error: jsonError(401, 'الحساب غير موجود', origin, 'auth_error') };
+  if (user.disabled) return { error: jsonError(403, 'هذا الحساب موقوف. تواصل مع المسؤول.', origin, 'permission_error') };
   return { user };
 }
 
@@ -698,6 +701,7 @@ async function handleAuthGoogle(request, env, origin) {
   if (!credential) return jsonError(400, 'credential is required', origin, 'invalid_request_error');
   const g = await verifyGoogleCredential(credential, env.GOOGLE_CLIENT_ID);
   if (!g) return jsonError(401, 'تعذّر التحقق من حساب Google — حاول مجدداً', origin, 'auth_error');
+  { await ensureAdminSchema(env); const ex = await env.DB.prepare('SELECT id FROM users WHERE google_sub = ?').bind(g.sub).first(); if (!ex && !(await getFlags(env)).signups_open && !isAdminEmail(env, g.email)) return jsonError(403, 'التسجيل مغلق حالياً', origin, 'permission_error'); }
   await env.DB.prepare(
     `INSERT INTO users (id, google_sub, email, name, picture, created_at, last_login_at)
      VALUES (?, ?, ?, ?, ?, datetime('now'), datetime('now'))
@@ -861,8 +865,9 @@ async function authOptional(request, env) {
     if (!m) return null;
     const payload = await verifySession(m[1], env.SESSION_SECRET);
     if (!payload) return null;
-    const u = await env.DB.prepare('SELECT id FROM users WHERE id = ?').bind(payload.uid).first();
-    return u ? u.id : null;
+    await ensureAdminSchema(env);
+    const u = await env.DB.prepare('SELECT id, disabled FROM users WHERE id = ?').bind(payload.uid).first();
+    return u && !u.disabled ? u.id : null;
   } catch { return null; }
 }
 async function handleMemory(request, env, origin, path) {
@@ -1087,6 +1092,7 @@ export default {
     if (request.method === 'OPTIONS') {
       return new Response(null, { status: 204, headers: corsHeaders(origin) });
     }
+    { const ap = new URL(request.url).pathname; if (ap.startsWith('/admin/')) return handleAdmin(request, env, origin, AUTHDEPS, ap); if (ap === '/flags' && request.method === 'GET') return jsonOk(await getFlags(env), origin); }
     if (request.method === 'GET') {
       const u = new URL(request.url);
       if (u.pathname === '/ai-status') {
@@ -1105,7 +1111,7 @@ export default {
       if (u.pathname === '/auth/session') {
         const a = await requireAuth(request, env, origin);
         if (a.error) return a.error;
-        return jsonOk({ user: { name: a.user.name, email: a.user.email, picture: a.user.picture } }, origin);
+        return jsonOk({ user: { name: a.user.name, email: a.user.email, picture: a.user.picture }, is_admin: isAdminEmail(env, a.user.email), flags: await getFlags(env) }, origin);
       }
       if (u.pathname === '/connections') return handleConnectionsList(request, env, origin, AUTHDEPS);
       if (u.pathname === '/connect/google/callback') return handleConnectCallback(request, env, 'google', AUTHDEPS);
@@ -1207,7 +1213,7 @@ export default {
       const lastUser = msgs[msgs.length - 1].content;
       const extra = (body.detail === true ? DETAIL_HINT : CONCISE_HINT) + (await newsContext(env, ctx, lastUser.slice(0, 600)));
       let memExtra = '';
-      memUid = await authOptional(request, env);
+      memUid = await authOptional(request, env); if (memUid) ctx.waitUntil(bumpUsage(env, memUid));
       if (memUid) { try { memExtra = memPrompt(await memList(env, memUid)); } catch {} }
       const sys = msgs.find((m) => m.role === 'system');
       if (sys) sys.content += extra + memExtra;
