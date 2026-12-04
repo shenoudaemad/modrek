@@ -1653,10 +1653,13 @@ export default {
       memUid = await authOptional(request, env); if (memUid) ctx.waitUntil(bumpUsage(env, memUid));
       if (memUid) { try { memExtra = memPrompt(await memList(env, memUid)); } catch {} }
       let webExtra = '';
-      if (SEARCH_RE.test(lastUser) && !(body.agent === true && AGENT_RE.test(lastUser))) { try { webExtra = await groundedNotes(env, lastUser, msgs); } catch {} }
+      // A message about how he feels is not a research question: searching first cost 6.7s of silence
+      // on messages like "تعبان ومش عارف أبدأ منين". Only search when the message is actually about facts.
+      const feeling = /(تعبان|تعبت|مضايق|زعلان|زهقان|حاسس|حاسسني|مبسوط|خايف|قلقان|مش عارف|مش قادر|محتار|فرحان|مكتئب|مليت|طفشت)/.test(lastUser);
+      if (SEARCH_RE.test(lastUser) && !feeling && !(body.agent === true && AGENT_RE.test(lastUser))) { try { webExtra = await groundedNotes(env, lastUser, msgs); } catch {} }
       if (String(webExtra || '').trim().length >= 80) webExtra += '\n[قاعدة الأرقام] انقل أي رقم من البيانات الحية زي ما هو بالظبط. ممنوع تألف نطاق أو تحسب متوسط من عندك، وممنوع تجمع رقمين مختلفين في جملة واحدة. لو مفيش رقم واضح في البيانات، قول إنك مش شايف سعر حديث دلوقتي.';
       if (SEARCH_RE.test(lastUser) && String(webExtra || '').trim().length < 80) webExtra += '\n[مفيش نتائج مؤكدة] البحث مجابش نتايج موثوقة. قول إنك مش متأكد ومتألفش أسماء أو أرقام أو نتايج؛ ولو ينفع اسأله يوضح أكتر.';
-      noLive = SEARCH_RE.test(lastUser) && String(webExtra || '').trim().length < 80;
+      noLive = !feeling && SEARCH_RE.test(lastUser) && String(webExtra || '').trim().length < 80;
       if (noLive && typeof msgs[msgs.length - 1].content === 'string') {
         msgs[msgs.length - 1].content += '\n\n[قاعدة أخيرة وإلزامية] مفيش بيانات حية لهذا السؤال. ممنوع تذكر أي اسم شخص أو شركة أو رقم أو سعر أو نتيجة، وممنوع تنقل رأي حد. لو السؤال بيسأل مين الأحسن أو الأكبر أو الأغلى أو الأحدث، قول في سطر واحد إنك مش شايف ترتيب أو بيانات حديثة دلوقتي، واسأله سؤال واحد لو عايز تدور بطريقة تانية. الرد من غير أي اسم = صح، والرد فيه اسم = غلط.';
       }
