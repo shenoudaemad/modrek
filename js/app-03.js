@@ -75,6 +75,7 @@
   }
   async function sendDoc(file) {
     if (isTyping) return;
+    if (window.mzGate && !mzGate()) return;
     if (!getApiKey()) { showApiKeyModal(); return; }
     if (file.size > 8 * 1024 * 1024) { showToast('الملف كبير أوي — أقصى حجم ٨ ميجا'); return; }
     const welcome = document.getElementById('welcomeScreen');
@@ -97,7 +98,7 @@
     try {
       const b64 = await new Promise(function (res, rej) { const r = new FileReader(); r.onload = function () { res(String(r.result)); }; r.onerror = rej; r.readAsDataURL(file); });
       const mime = file.type || (/\.pdf$/i.test(file.name) ? 'application/pdf' : /\.(mp4|mov|webm)$/i.test(file.name) ? 'video/mp4' : 'text/plain');
-      const r = await fetch(MODREK_API_BASE + '/v1/doc', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ file: b64, mime: mime, prompt: ask }) });
+      const r = await fetch(MODREK_API_BASE + '/v1/doc', { method: 'POST', headers: (function(){var h={'Content-Type':'application/json'};try{var t=JSON.parse(localStorage.getItem('modrek_session')||'{}').token;if(t)h.Authorization='Bearer '+t}catch(e){}return h})(), body: JSON.stringify({ file: b64, mime: mime, prompt: ask }) });
       const j = await r.json().catch(function () { return {}; });
       const txt = (j && j.text) || 'مقدرتش أقرا الملف دلوقتي — جرّب تاني.';
       const ty = document.getElementById('typing'); if (ty) ty.remove();
@@ -115,6 +116,7 @@
   }
   async function sendImage(file) {
     if (isTyping) return;
+    if (window.mzGate && !mzGate()) return;
     if (!getApiKey()) { showApiKeyModal(); return; }
     if (file.size > 4 * 1024 * 1024) { showToast('الصورة كبيرة أوي — أقصى حجم ٤ ميجا'); return; }
     const welcome = document.getElementById('welcomeScreen');
@@ -136,7 +138,7 @@
     chat.scrollTop = chat.scrollHeight;
     try {
       const b64 = await new Promise(function (res, rej) { const r = new FileReader(); r.onload = function () { res(String(r.result)); }; r.onerror = rej; r.readAsDataURL(file); });
-      const r = await fetch(MODREK_API_BASE + '/v1/vision', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ image: b64, prompt: ask }) });
+      const r = await fetch(MODREK_API_BASE + '/v1/vision', { method: 'POST', headers: (function(){var h={'Content-Type':'application/json'};try{var t=JSON.parse(localStorage.getItem('modrek_session')||'{}').token;if(t)h.Authorization='Bearer '+t}catch(e){}return h})(), body: JSON.stringify({ image: b64, prompt: ask }) });
       const j = await r.json().catch(function () { return {}; });
       const txt = (j && j.text) || 'مقدرتش أقرا الصورة دلوقتي — جرّب تاني.';
       const ty = document.getElementById('typing'); if (ty) ty.remove();

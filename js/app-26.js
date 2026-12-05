@@ -7,6 +7,7 @@ vm.innerHTML='<div class="vm-orb"></div><div class="vm-st"></div><div class="vm-
 document.body.appendChild(vm);
 var orb=vm.querySelector('.vm-orb'),st=vm.querySelector('.vm-st'),tx=vm.querySelector('.vm-tx'),mu=vm.querySelector('.mu'),inp=vm.querySelector('.vm-in');
 var STT='https://modrek-ai.shenoudaemadofficialpage.workers.dev/v1/transcribe',ms=null,ac=null,an=null,mr=null,lvT=0,canRec=false,aecOn=false,loud=0,floor=0.012,sttFail=0,wl=null,gen=0;
+function authJson(){var h={'Content-Type':'application/json'};try{var t=JSON.parse(localStorage.getItem('modrek_session')||'{}').token;if(t)h.Authorization='Bearer '+t}catch(e){}return h}
 var on=false,state='',rec=null,muted=false,canMic=false,last='',spoken=0,pending=0,n0=0,timer=0,warned=0,L='ar-EG',idleN=0,voices=[];
 var LB={listen:'بسمعك…',hear:'بفهم كلامك…',think:'بفكّر…',speak:'بتكلّم… (اضغط الكرة للمقاطعة)',mute:'الميكروفون مكتوم',idle:'اكتب رسالتك وهسمّعك الرد',err:'تعذّر تشغيل الميكروفون',wait:'اضغط الكرة عشان أسمعك تاني'};
 function set(s){state=s;vm.dataset.s=s;st.textContent=LB[s]||''}
@@ -33,7 +34,7 @@ try{mr=new MediaRecorder(ms,mt?{mimeType:mt}:undefined)}catch(e){canRec=false;st
 var r=mr;r.ondataavailable=function(e){if(e.data&&e.data.size)chunks.push(e.data)};
 r.onstop=function(){clearInterval(chk);if(my!==gen||!on)return;mr=null;if(!started||voiced<4){if(++idleN>=5){set('wait');msg('');return}return listen()}
 idleN=0;set('hear');var blob=new Blob(chunks,{type:r.mimeType||mt||'audio/webm'});
-b64of(blob).then(function(b){return fetch(STT,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({audio:b,lang:'ar'})})}).then(function(x){return x.json().then(function(j){if(!x.ok&&window.mzLimit&&mzLimit.is(x.status,j)){mzLimit.hit();throw new Error('limit')}if(!x.ok)throw new Error((j.error&&j.error.message)||'stt');return j})}).then(function(j){if(my!==gen||!on)return;sttFail=0;var t=(j.text||'').trim();if(t.length<2){msg('');return listen()}msg(t);send(t)}).catch(function(e){if(my!==gen||!on)return;sttFail+=(/الاستخدام اليومي/.test(e&&e.message||'')?9:1);if(sttFail>=2&&SR){showToast('⚠️ التعرف المتقدم مش متاح دلوقتي، هستخدم تعرف المتصفح');return listen()}msg('ما فهمتش، قول تاني',1);setTimeout(listen,900)})};
+b64of(blob).then(function(b){return fetch(STT,{method:'POST',headers:authJson(),body:JSON.stringify({audio:b,lang:'ar'})})}).then(function(x){return x.json().then(function(j){if(!x.ok&&window.mzLimit&&mzLimit.is(x.status,j)){mzLimit.hit();throw new Error('limit')}if(!x.ok)throw new Error((j.error&&j.error.message)||'stt');return j})}).then(function(j){if(my!==gen||!on)return;sttFail=0;var t=(j.text||'').trim();if(t.length<2){msg('');return listen()}msg(t);send(t)}).catch(function(e){if(my!==gen||!on)return;sttFail+=(/الاستخدام اليومي/.test(e&&e.message||'')?9:1);if(sttFail>=2&&SR){showToast('⚠️ التعرف المتقدم مش متاح دلوقتي، هستخدم تعرف المتصفح');return listen()}msg('ما فهمتش، قول تاني',1);setTimeout(listen,900)})};
 var chk=setInterval(function(){if(my!==gen||!on||!mr){clearInterval(chk);return}var l=rms(),now=Date.now(),age=now-t0;
 if(age<450){fl.push(l);if(fl.length>=8){fl.sort();floor=Math.max(.006,fl[Math.floor(fl.length/2)]);thr=Math.max(.028,floor*3.2)}return}
 if(l>thr){voiced++;lastV=now;if(!started){started=now}}
@@ -72,7 +73,8 @@ if(done&&t.charAt(0)==='⚠'){clearInterval(timer);msg(t,1);if(canMic)setTimeout
 var rest=t.slice(spoken),cut=done?rest.length:cutAt(rest);
 if(cut>0){var seg=rest.slice(0,cut).trim();spoken+=cut;if(seg)say(seg)}
 if(done&&pending===0&&spoken>=t.length){clearInterval(timer);setTimeout(function(){if(on&&(state==='speak'||state==='think')){if(canMic)listen();else set('idle')}},350)}}
-function open(){if(!getApiKey()){return}
+function open(){if(window.mzGate&&!mzGate())return
+if(!getApiKey()){return}
 on=true;window.__mvoice=1;muted=false;canMic=false;idleN=0;mu.classList.remove('off');vm.classList.add('on');loadVoices();msg('');set('idle');
 var hint=' تقدر تكتب في الخانة تحت وهسمّعك الرد.';
 try{if(navigator.wakeLock)navigator.wakeLock.request('screen').then(function(l){wl=l}).catch(function(){})}catch(e){}

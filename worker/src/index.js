@@ -11,7 +11,7 @@ import { sharedCooldowns, markCool, isCool, describe as describeProviders, bucke
 const replyCache = new Map(); // short-lived answers for identical short questions
 import { toolCatalog, execTool, handleActionDecision, runPendingAction, listActionLog, agentLoop, blockedByScope, SCOPE_MSG, REAUTH_MSG, reauthProviders } from './agent.js';
 import { verifyBot, issueLinkCode, claimLinkCode, userIdForChat, unlinkChat } from './bot.js';
-import { handleBilling, entitlement, hasMax, takeFree, refundFree, cairoDay, MAX_MODEL, BILLING_CONFIG } from './billing.js';
+import { handleBilling, entitlement, hasMax, takeFree, refundFree, cairoDay, lanePass, MAX_MODEL, BILLING_CONFIG, MAX_FEATURE_MSG } from './billing.js';
 import { handleAdmin, ensureAdminSchema, bumpUsage, isAdminEmail, getFlags } from './admin.js';
 import { fireDue, takeDueForUser, takeDueForBot, markBotDelivered, listReminders, deleteReminder, cairoLocalNow } from './reminders.js';
 // modrek-ai: Modrek AI server. Chat and image generation, no API keys needed.
@@ -1190,6 +1190,15 @@ async function extractMemory(env, uid, userText) {
   const facts = out.split('\n').map(cleanFact).filter((l) => l.startsWith('المستخدم') && l.length <= MEM_MAX_LEN && !/\d{9,}|password|كلمة (السر|المرور)/i.test(l)).slice(0, 4);
   return facts.length ? memAdd(env, uid, facts, 'auto') : 0;
 }
+// Max entitlement for a request, or null. Used by the Max-only feature gates.
+async function maxEnt(request, env) {
+  try {
+    const guid = await authOptional(request, env);
+    if (!guid) return null;
+    return await entitlement(env, guid);
+  } catch (e) { return null; }
+}
+
 async function authOptional(request, env) {
   try {
     if (!env.DB || !env.SESSION_SECRET) return null;
@@ -1790,6 +1799,7 @@ export default {
     if (reqUrl.pathname === '/account/delete') return handleAccountDelete(request, env, origin);
     // Vision: read a photo or screenshot the user sends. Gemini handles images on the free tier.
     if (reqUrl.pathname === '/v1/vision' && request.method === 'POST') {
+      if (!hasMax(await maxEnt(request, env))) return jsonError(402, MAX_FEATURE_MSG, origin, 'max_locked');
       const b = await request.json().catch(() => ({}));
       let img = String(b.image || '');
       let mime = String(b.mime || 'image/jpeg');
@@ -1817,6 +1827,7 @@ export default {
     }
     // Documents: read a PDF or text file the user sends. Gemini reads PDFs natively on the free tier.
     if (reqUrl.pathname === '/v1/doc' && request.method === 'POST') {
+      if (!hasMax(await maxEnt(request, env))) return jsonError(402, MAX_FEATURE_MSG, origin, 'max_locked');
       const b = await request.json().catch(() => ({}));
       let data = String(b.file || b.image || '');
       let mime = String(b.mime || 'application/pdf');
@@ -1862,11 +1873,13 @@ export default {
       try { ib = await request.json(); } catch { return jsonError(400, 'Invalid JSON body', origin, 'invalid_request_error'); }
       const prompt = String((ib && ib.prompt) || '').slice(0, 1000).trim();
       if (!prompt) return jsonError(400, 'prompt is required', origin, 'invalid_request_error');
+      if (['pro', 'ultra', 'high', 'best'].includes(String((ib && ib.quality) || '').toLowerCase()) && !hasMax(await maxEnt(request, env))) return jsonError(402, MAX_FEATURE_MSG, origin, 'max_locked');
       let capId = 'ip:' + ipi;
       try { const au = await authOptional(request, env); if (au) capId = 'u:' + (typeof au === 'object' ? (au.id || au.user_id || JSON.stringify(au).slice(0, 40)) : au); } catch (e) { /* ip fallback */ }
       return handleImage(env, prompt, ib, origin, capId);
     }
     if (reqUrl.pathname === '/v1/tts') {
+      if (!hasMax(await maxEnt(request, env))) return jsonError(402, MAX_FEATURE_MSG, origin, 'max_locked');
       const ipt = request.headers.get('CF-Connecting-IP') || 'unknown';
       if (rateHit('tts:' + ipt, 90)) return jsonError(429, 'تم تجاوز حد الطلبات — انتظر دقيقة ثم أعد المحاولة', origin, 'rate_limit_error');
       let tb;
@@ -1881,7 +1894,10 @@ export default {
         headers: { 'Content-Type': speech.mime, 'X-TTS-Engine': speech.engine, 'Cache-Control': 'no-store', ...corsHeaders(origin) },
       });
     }
-    if (reqUrl.pathname === '/v1/transcribe') return handleTranscribe(request, env, origin);
+    if (reqUrl.pathname === '/v1/transcribe') {
+      if (!hasMax(await maxEnt(request, env))) return jsonError(402, MAX_FEATURE_MSG, origin, 'max_locked');
+      return handleTranscribe(request, env, origin);
+    }
 
     // basic per-IP rate limit (per isolate, best effort)
     const ip = request.headers.get('CF-Connecting-IP') || 'unknown';
@@ -1908,7 +1924,7 @@ export default {
       return jsonError(400, 'messages is required', origin, 'invalid_request_error');
     }
 
-    const msgs = trimContext(toOpenAIMessages(body));
+    let msgs = trimContext(toOpenAIMessages(body));
     const hard = isHard(msgs);
     if (!msgs.length || msgs[msgs.length - 1].role !== 'user') {
       return jsonError(400, 'A user message is required', origin, 'invalid_request_error');
@@ -1918,16 +1934,25 @@ export default {
     const maxTokens = body.detail === true ? Math.min(reqMax, 2600) : Math.min(reqMax, MAX_OUTPUT_TOKENS);
     const wantsStream = body.stream === true;
     // Max is a paid tier; everyone else gets a fixed number of free replies per Cairo day.
+    // Every user-facing reply counts, light or not. The only uncounted calls are the two invisible
+    // plumbing helpers, matched by their exact shapes so the exemption cannot be used for real chat.
     {
       const bm = String(body.model || '');
       const maxReq = bm === MAX_MODEL || body.agent === true;
-      const countable = !maxReq && !light && bm !== 'modrek-code' && body.strong !== true;
-      if (maxReq || countable) {
+      const sysTxt = typeof body.system === 'string' ? body.system : (Array.isArray(body.system) ? body.system.map((s) => (s && s.text) || '').join(' ') : '');
+      const lastU = String((((body.messages || []).slice().reverse().find((m) => m && m.role === 'user') || {}).content) || '');
+      const auxTitle = bm === 'claude-haiku-5-5' && reqMax <= 40 && lastU.startsWith('اكتب عنواناً');
+      const auxImgPrompt = bm === 'claude-haiku-5-5' && reqMax <= 320 && sysTxt.startsWith('حوّل طلب المستخدم');
+      const countable = !maxReq && !auxTitle && !auxImgPrompt && bm !== 'modrek-code' && body.strong !== true;
+      if (maxReq || countable || body.csagent === true) {
         const guid = await authOptional(request, env);
         let ent = null;
         if (guid) { try { ent = await entitlement(env, guid); } catch (e) { ent = null; } }
+        if (body.csagent === true && !hasMax(ent)) return jsonError(402, MAX_FEATURE_MSG, origin, 'max_locked');
+        request.__ctxBudget = hasMax(ent) ? BILLING_CONFIG.ctxMaxChars : BILLING_CONFIG.ctxFreeChars;
         if (maxReq && !hasMax(ent)) return jsonError(402, 'Modrek Max للمشتركين بس. اشترك عشان تفتحه.', origin, 'max_locked');
         if (countable && !hasMax(ent)) {
+          if (!(await lanePass(env))) return jsonError(429, 'ضغط عالي دلوقتي — جرّب بعد ثواني. مشتركين Max بيعدّوا الطابور دايمًا.', origin, 'rate_limit_error');
           const key = guid ? 'u:' + guid : 'ip:' + ip;
           let ok = true;
           try { ok = await takeFree(env, key); } catch (e) { ok = true; }
@@ -1936,6 +1961,8 @@ export default {
         }
       }
     }
+    // Conversation memory is a tier feature: Max keeps the long context, free gets a shorter window.
+    msgs = trimContext(msgs, request.__ctxBudget || CTX_CHAR_BUDGET);
     let memUid = null;
     let webSources = [];
     let noLive = false;

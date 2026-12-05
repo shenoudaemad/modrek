@@ -111,7 +111,7 @@ return[{type:'text',text:st,cache_control:{type:'ephemeral'}},{type:'text',text:
 function H(){var h={'Content-Type':'application/json','x-api-key':getApiKey(),'anthropic-version':'2023-06-01','anthropic-dangerous-direct-browser-access':'true'};try{var t=authToken();if(t)h['Authorization']='Bearer '+t}catch(e){}return h}
 function busy(b){isTyping=b;box.classList.toggle('gpt-busy',b)}
 /* ── context window: keep newest messages within a character budget, drop stale attachments ── */
-function ctxMsgs(){var ms=cur.msgs,out=[],tot=0,LIM=120000;
+function ctxMsgs(){var ms=cur.msgs,out=[],tot=0,LIM=(window.mzCanMax&&mzCanMax())?120000:16000;
 for(var i=ms.length-1;i>=0;i--){var m=ms[i],c=m.content;
 if(i<ms.length-2&&typeof c!=='string'){var tb=c.filter(function(x){return x.type==='text'}).pop();c=(tb?tb.text:'')+'\n[مرفقات سابقة مستبعدة لتوفير السياق]'}
 var len=typeof c==='string'?c.length:JSON.stringify(c).length;
@@ -222,6 +222,7 @@ var ac=new AbortController(),tm=setTimeout(function(){ac.abort()},110000);
 try{
 var r=await fetch('https://modrek-ai.shenoudaemadofficialpage.workers.dev/v1/images',{method:'POST',signal:ac.signal,headers:(function(){var h={'Content-Type':'application/json'};try{var t=JSON.parse(localStorage.getItem('modrek_session')).token;if(t)h.Authorization='Bearer '+t}catch(e){}return h})(),body:JSON.stringify({prompt:prompt,ratio:ratio,quality:mdl})});
 var j=await r.json().catch(function(){return{}});clearTimeout(tm);
+if(r.status===402){if(window.mzPaywall)mzPaywall();throw gErr('توليد الصور بأعلى جودة لمشتركين Modrek Max بس','',true)}
 if(!r.ok&&window.mzLimit&&mzLimit.is(r.status,j)){var le=new Error((j.error&&j.error.message)||"حد الصور المجاني خلص النهاردة، جرب بكرة. الشات شغال عادي");le.status=429;throw le}
 if(!r.ok){var er=new Error((j.error&&j.error.message)||('HTTP '+r.status));er.status=r.status;throw er}
 if(j.image)return b64(j.image,j.mime||'image/jpeg');
@@ -275,7 +276,7 @@ chat.addEventListener('click',function(e){var b=e.target.closest('.gpt-edit');if
 var NAMES={chat:'محادثة',deep:'بحث معمق',explore:'استكشاف بالويب',image:'توليد صور',code:'مساعد الكود',docs:'تحليل المستندات',translate:'ترجمة',data:'تحليل البيانات',write:'كتابة إبداعية'};
 var pill=document.createElement('div');pill.className='gpt-mode';pill.style.display='none';box.insertAdjacentElement('beforebegin',pill);
 function chips(items,get,setf){var d=document.createElement('div');d.className='gpt-g';items.forEach(function(it){var b=document.createElement('button');b.className='gpt-r'+(String(get())===String(it[0])?' on':'');b.textContent=it[1];b.onclick=function(){setf(it[0]);[].forEach.call(d.children,function(x){x.classList.toggle('on',x===b)})};d.appendChild(b)});pill.appendChild(d)}
-function imgOpts(){chips([['1:1','1:1'],['4:3','4:3'],['3:4','3:4'],['16:9','16:9'],['9:16','9:16']],function(){return ratio},function(v){ratio=v});chips([[1,'×1'],[2,'×2'],[4,'×4']],function(){return cnt},function(v){cnt=+v});chips([['','بدون أسلوب'],['واقعي','واقعي'],['أنمي','أنمي'],['ثلاثي الأبعاد','3D'],['زيتي','زيتي'],['سينمائي','سينمائي'],['رسم رقمي','رسم رقمي'],['ألوان مائية','مائي'],['لوجو','لوجو']],function(){return sty},function(v){sty=v});chips([['fast','سريع'],['pro','احترافي'],['ultra','فائق الجودة']],function(){return mdl},function(v){mdl=v})}
+function imgOpts(){chips([['1:1','1:1'],['4:3','4:3'],['3:4','3:4'],['16:9','16:9'],['9:16','9:16']],function(){return ratio},function(v){ratio=v});chips([[1,'×1'],[2,'×2'],[4,'×4']],function(){return cnt},function(v){cnt=+v});chips([['','بدون أسلوب'],['واقعي','واقعي'],['أنمي','أنمي'],['ثلاثي الأبعاد','3D'],['زيتي','زيتي'],['سينمائي','سينمائي'],['رسم رقمي','رسم رقمي'],['ألوان مائية','مائي'],['لوجو','لوجو']],function(){return sty},function(v){sty=v});chips([['fast','سريع'],['pro','احترافي MAX'],['ultra','فائق الجودة MAX']],function(){return mdl},function(v){if(v!=='fast'&&window.mzGate&&!mzGate())return;mdl=v})}
 function setMode(m){if(m==='voice'||m==='audio'){document.querySelector('.gpt-voice').click();return}mode=NAMES[m]?m:'chat';pill.style.display=mode==='chat'?'none':'flex';pill.innerHTML='<span>'+NAMES[mode]+'</span><button title="إلغاء">×</button>';pill.querySelector('button').onclick=function(){setMode('chat')};
 if(mode==='image')imgOpts();
 document.querySelectorAll('.nav-item').forEach(function(n){var o=n.getAttribute('onclick')||'';n.classList.toggle('active',o.indexOf("setNav(this,'"+mode+"')")>-1)});
@@ -328,7 +329,8 @@ document.addEventListener('scroll',closeMz,true);
 /* read aloud */
 var tts=window.speechSynthesis,ttsBtn=null;
 function stopTTS2(){if(window.mzTTS)try{mzTTS.stop()}catch(e){}if(tts)try{tts.cancel()}catch(e){}if(ttsBtn){ttsBtn.classList.remove('on');ttsBtn=null}}
-window.speakMsg=function(b){if(!tts&&!window.mzTTS){showToast('المتصفح بتاعك مش بيدعم القراءة بالصوت');return}if(ttsBtn===b){stopTTS2();return}stopTTS2();
+window.speakMsg=function(b){if(window.mzGate&&!mzGate())return
+if(!tts&&!window.mzTTS){showToast('المتصفح بتاعك مش بيدعم القراءة بالصوت');return}if(ttsBtn===b){stopTTS2();return}stopTTS2();
 var c=b.closest('.msg-group').querySelector('.msg-bubble-ai').cloneNode(true);c.querySelectorAll('.code-block,pre,table,.gpt-cursor,.gpt-img,.gpt-svg,.gpt-src,.gpt-fu').forEach(function(x){x.remove()});
 var x=c.textContent.replace(/\s+/g,' ').trim();if(!x)return;
 var ar=/[\u0600-\u06FF]/.test(x),vs=tts?tts.getVoices().filter(function(v){return ar?/^ar/i.test(v.lang):/^en/i.test(v.lang)}):[],v=vs.filter(function(v){return/EG/i.test(v.lang)})[0]||vs[0];

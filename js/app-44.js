@@ -159,7 +159,40 @@ window.mzBill={refresh:pull,state:function(){return S},blocked:blocked,wall:func
   hit402:function(err){pull().then(function(){if(err&&err.code==='max_locked'){open()}else if(blocked()){drawFree()}else open()})}};
 window.mzCanMax=canMax;
 window.mzPaywall=open;
+// One gate for every Max-only feature: allowed → true, else paywall + false.
+window.mzGate=function(){if(canMax())return true;open();return false};
 document.addEventListener('visibilitychange',function(){if(!document.hidden)pull()});
 setTimeout(function(){drawFree();pull()},900);
 setTimeout(pull,4000);
+
+/* Max-only: weekly personal chat summary. Built on this device from the last 7 days of chats, summarised by the Max model. */
+(function(){
+var API=(window.MODREK_API_BASE||'https://modrek-ai.shenoudaemadofficialpage.workers.dev');
+function collect(){var cut=Date.now()-7*864e5,out=[],tot=0;
+ for(var i=0;i<localStorage.length;i++){var k=localStorage.key(i);if(!k||k.indexOf('modrek_chats_v9_')!==0)continue;
+  try{JSON.parse(localStorage.getItem(k)).forEach(function(c){if(!c||(c.ts||0)<cut)return;
+   var u=(c.msgs||[]).filter(function(m){return m.role==='user'}).map(function(m){return String(m.content||'').replace(/\s+/g,' ').slice(0,220)}).slice(0,6);
+   if(!u.length)return;var t='- '+(c.title||'محادثة')+': '+u.join(' | ');if(tot+t.length>12000)return;tot+=t.length;out.push(t)})}catch(e){}}
+ return out}
+function sheet(html){var o=document.getElementById('mzWk');if(o)o.remove();o=document.createElement('div');o.id='mzWk';
+ o.style.cssText='position:fixed;inset:0;z-index:9996;background:rgba(5,4,12,.7);display:flex;align-items:flex-end;justify-content:center';
+ o.innerHTML='<div style="width:min(560px,100%);max-height:80vh;overflow:auto;background:linear-gradient(180deg,#1b1530,#0f0b1d);border:1px solid rgba(217,184,102,.3);border-radius:22px 22px 0 0;padding:18px;direction:rtl;color:#ece7fb;line-height:1.9;font-size:15px"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px"><b style="color:#f1d98f;font-size:17px">ملخصك الأسبوعي <span style="font-size:11px;border:1px solid rgba(217,184,102,.5);border-radius:6px;padding:1px 6px">MAX</span></b><button id="mzWkX" style="background:none;border:0;color:#ece7fb;font-size:20px;cursor:pointer">✕</button></div><div id="mzWkB">'+html+'</div></div>';
+ document.body.appendChild(o);o.onclick=function(e){if(e.target===o)o.remove()};o.querySelector('#mzWkX').onclick=function(){o.remove()}}
+function run(){
+ if(!window.mzGate||!mzGate())return;
+ var items=collect();
+ if(!items.length){sheet('<p>مفيش محادثات في آخر ٧ أيام على الجهاز ده أستخلص منها ملخص.</p>');return}
+ sheet('<p style="color:#a99fc8">بلخّص محادثاتك…</p>');
+ var h={'Content-Type':'application/json'};try{h.Authorization='Bearer '+JSON.parse(localStorage.getItem('modrek_session')).token}catch(e){}
+ fetch(API+'/v1/chat/completions',{method:'POST',headers:h,body:JSON.stringify({model:'claude-opus-5-5',max_tokens:900,stream:false,system:'لخّص أسبوع المستخدم من عناوين وأسئلة محادثاته بالعامية المصرية، قصير: 3 محاور رئيسية، أهم ما اشتغل عليه، وسطر متابعة مقترح. استخدم بس اللي في النص ومتألفش.',messages:[{role:'user',content:'محادثاتي آخر ٧ أيام:\n'+items.join('\n')}]})})
+ .then(function(r){return r.json().then(function(j){if(r.status===402){var o=document.getElementById('mzWk');if(o)o.remove();open();return}
+  var t=(j.content||[]).map(function(x){return x.text||''}).join('').trim();if(!r.ok||!t)throw 0;
+  document.getElementById('mzWkB').innerHTML=(window.md?md(t):t.replace(/\n/g,'<br>'))})})
+ .catch(function(){var b=document.getElementById('mzWkB');if(b)b.innerHTML='<p>مقدرتش أعمل الملخص دلوقتي، جرّب تاني بعد شوية.</p>'})}
+window.mzWeekly=run;
+function mount(){var m=document.getElementById('featMenu');if(!m||document.getElementById('mzWkBtn'))return;
+ var b=document.createElement('button');b.id='mzWkBtn';b.className='feat-popup-btn';b.innerHTML='ملخصي الأسبوعي <span style="font-size:10px;margin-inline-start:6px;color:#d9b866;border:1px solid rgba(217,184,102,.5);border-radius:5px;padding:0 5px">MAX</span>';
+ b.onclick=function(){m.style.display='none';run()};m.appendChild(b)}
+setInterval(mount,1500);
+})();
 })();

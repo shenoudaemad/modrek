@@ -7,6 +7,9 @@ export const BILLING_CONFIG = {
   },
   currency: 'EGP',
   freeRepliesPerDay: 5,
+  freeLanePerMinute: 40, // priority lane: above this, free traffic waits; Max and admin never queue
+  ctxFreeChars: 30000,   // conversation memory sent to the model: free tier
+  ctxMaxChars: 150000,   // Max tier
   // The Vodafone Cash number is NOT in this file: set the secret VODAFONE_CASH_NUMBER (wrangler secret put).
 };
 export const MAX_MODEL = 'claude-opus-5-5';
@@ -40,6 +43,22 @@ export async function entitlement(env, uid) {
   return { admin, subscribed: active, plan: row.plan || null, expires_at: exp, expired: !!row.exp && !active, email: row.email };
 }
 export function hasMax(ent) { return !!(ent && (ent.admin || ent.subscribed)); }
+
+// Priority lane: free traffic shares one global per-minute bucket. Max and admin skip it.
+// When free traffic saturates the lane, free requests wait politely instead of slowing subscribers.
+export async function lanePass(env) {
+  try {
+    await ensureBillingSchema(env);
+    const minute = Math.floor(Date.now() / 60000);
+    const cap = BILLING_CONFIG.freeLanePerMinute;
+    await env.DB.prepare('INSERT OR IGNORE INTO free_usage (key, day, n) VALUES (?, ?, 0)').bind('lane', String(minute), 0).run();
+    const r = await env.DB.prepare('UPDATE free_usage SET n = n + 1 WHERE key = ? AND day = ? AND n < ?').bind('lane', String(minute), cap).run();
+    return !!(r.meta && r.meta.changes > 0);
+  } catch (e) { return true; } // metering failure never blocks a user
+}
+
+// Shared 402 for Max-only surfaces (voice, file/photo analysis, pro images).
+export const MAX_FEATURE_MSG = 'الميزة دي لمشتركين Modrek Max بس. اشترك عشان تفتحها.';
 
 export async function freeUsed(env, key) {
   await ensureBillingSchema(env);

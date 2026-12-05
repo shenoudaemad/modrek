@@ -60,7 +60,7 @@
       var r = await fetch(MSG, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + token() },
-        body: JSON.stringify({ model: 'modrek-code', max_tokens: maxTokens || 2500, stream: false, system: '', strong: !!strong, messages: messages }),
+        body: JSON.stringify({ model: 'modrek-code', max_tokens: maxTokens || 2500, stream: false, system: '', strong: !!strong, csagent: true, messages: messages }),
         signal: ctl.signal
       });
       if (r.status === 429) { var re = new Error('HTTP 429'); re.rate = true; throw re }
@@ -642,9 +642,10 @@
     if (!h || h.querySelector('#mzAgentBtn')) return;
     var b = document.createElement('button');
     b.id = 'mzAgentBtn';
-    b.textContent = 'الوكيل';
+    b.textContent = 'الوكيل · MAX';
     b.style.cssText = 'background:#f0d9a0;color:#151517;border:0;border-radius:8px;padding:6px 12px;font-family:inherit;font-weight:600;cursor:pointer';
     b.onclick = function () {
+      if (window.mzGate && !mzGate()) return;
       if (loadResume()) { start(''); return }
       var p = prompt('عايز تبني إيه؟');
       if (p) start(p);
