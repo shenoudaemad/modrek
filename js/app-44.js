@@ -115,12 +115,24 @@ function planCards(c){
   return '<div class="mzgrp">Pro — للمميزات</div><div class="mzp">'+planCard(c,'pro_yearly','الأوفر')+planCard(c,'pro_monthly','')+'</div>'
    +'<div class="mzgrp">Max — كل حاجة في Pro وأكتر</div><div class="mzp">'+planCard(c,'yearly','')+planCard(c,'monthly','')+'</div>';
 }
+// Admin-only page: the route itself checks the admin on the server, so a normal account gets 403 and never the page.
+window.mzAdminRequests=function(){
+  fetch(B+'/admin/requests',{headers:{Authorization:'Bearer '+tok()},cache:'no-store'}).then(function(r){
+    return r.text().then(function(txt){
+      var html=r.ok?txt:'<!doctype html><html lang="ar" dir="rtl"><meta charset="utf-8"><body style="background:#0b0912;color:#ece7fb;font-family:Tahoma,sans-serif;padding:48px;text-align:center"><h1 style="font-size:22px">مرفوض</h1><p style="color:#a9a3bd;font-size:14px">الصفحة دي للمدير بس. الحساب الحالي مش حساب مدير.</p><p style="color:#d9b866;font-weight:700">HTTP '+r.status+'</p><p><a href="/app" style="color:#b79cff">رجوع للتطبيق</a></p></body></html>';
+      document.open();document.write(html);document.close();
+    });
+  }).catch(function(){document.open();document.write('<!doctype html><meta charset="utf-8"><body style="background:#0b0912;color:#ece7fb;padding:40px;font-family:Tahoma">مش قادر أوصل للسيرفر. <a href="/app" style="color:#b79cff">رجوع</a>');document.close()});
+};
 function render(){
   if(!pw)return;
   var c=(S&&S.config)||null;
   var h='<div class="sh"><div class="hd"><h2>اشتراكات Modrek</h2><button class="x" type="button" aria-label="إغلاق">×</button></div>';
   if(!S||!c){h+='<p class="sub">جاري التحميل…</p></div>';pw.innerHTML=h;wire();return}
-  if(S.admin){h+='<div class="st ok"><b>حساب مدير</b>Max شغال عندك دايمًا، من غير اشتراك.</div></div>';pw.innerHTML=h;wire();return}
+  if(S.admin){h+='<div class="st ok"><b>حساب مدير</b>Max شغال عندك دايمًا، من غير اشتراك.</div>';
+    h+='<button class="mzb g" type="button" id="mzadm" style="width:100%;margin-top:10px">طلبات الدفع</button></div>';pw.innerHTML=h;wire();
+    var ab=document.getElementById('mzadm');if(ab)ab.onclick=function(){window.mzAdminRequests&&window.mzAdminRequests()};
+    return}
   if(S.subscribed){
     h+='<div class="st ok"><b>اشتراكك شغال ✓</b>الباقة: '+esc(planName(S.plan))+' · لحد '+dateAr(S.expires_at)+'</div>';
     h+='<p class="sub">لو عايز تجدد، ابعت تحويل جديد قبل ما يخلص ويتضاف على المدة الحالية.</p>';

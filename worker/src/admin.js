@@ -32,8 +32,85 @@ export async function getFlags(env) {
 async function audit(env, email, action, target) {
   try { await env.DB.prepare('INSERT INTO admin_audit (admin_email, action, target) VALUES (?, ?, ?)').bind(email, action, target || null).run(); } catch (e) {}
 }
+const REQUESTS_PAGE = `<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>طلبات الدفع — Modrek</title>
+<style>
+:root{--bg:#0b0912;--card:#141122;--card2:#1b1730;--line:rgba(183,156,255,.18);--txt:#ece7fb;--mut:#a9a3bd;--gold:#d9b866;--vio:#b79cff;--ok:#4ec98a;--warn:#e0b34d;--bad:#e06c6c}
+*{box-sizing:border-box}body{margin:0;background:radial-gradient(900px 420px at 85% -10%,rgba(124,92,219,.18),transparent 60%),var(--bg);color:var(--txt);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Tahoma,sans-serif;padding:16px}
+h1{font-size:18px;margin:0 0 2px}.sub{color:var(--mut);font-size:12.5px;margin-bottom:14px}
+.top{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:14px}
+.count{background:linear-gradient(135deg,var(--gold),var(--vio));color:#150f06;font-weight:800;border-radius:999px;padding:5px 12px;font-size:13px}
+.tabs{display:flex;gap:6px;margin-bottom:12px;flex-wrap:wrap}
+.tab{background:var(--card);border:1px solid var(--line);color:var(--txt);border-radius:999px;padding:6px 14px;font-size:13px;cursor:pointer}
+.tab.on{background:rgba(183,156,255,.16);border-color:var(--vio)}
+.row{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:12px 14px;margin-bottom:10px}
+.hd{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px}
+.who b{font-size:14.5px}.who span{display:block;color:var(--mut);font-size:12px;direction:ltr;text-align:right}
+.st{font-size:11.5px;font-weight:700;border-radius:999px;padding:3px 10px;white-space:nowrap}
+.st.pending{background:rgba(224,179,77,.16);color:var(--warn)}.st.approved{background:rgba(78,201,138,.16);color:var(--ok)}.st.rejected{background:rgba(224,108,108,.16);color:var(--bad)}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;margin-bottom:10px}
+.k{font-size:11px;color:var(--mut);margin-bottom:2px}.v{font-size:13.5px;font-weight:600}.v.ltr{direction:ltr;text-align:right;font-family:ui-monospace,Menlo,monospace}
+.acts{display:flex;gap:8px}
+button.act{border:0;border-radius:10px;padding:8px 16px;font-size:13px;font-weight:700;cursor:pointer}
+.ok{background:var(--ok);color:#06150d}.no{background:rgba(224,108,108,.18);color:#ffb3b3;border:1px solid rgba(224,108,108,.45)}
+.empty{color:var(--mut);text-align:center;padding:30px;font-size:13.5px}
+.note{color:var(--mut);font-size:12px;margin-top:6px}
+</style></head><body>
+<h1>طلبات الدفع</h1><div class="sub">فودافون كاش · مراجعة يدوية · <a href="https://modrek.pages.dev/app" style="color:#b79cff">رجوع للتطبيق</a></div>
+<div class="top"><div class="count" id="pend">…</div><div class="sub" style="margin:0">طلب مستني المراجعة</div></div>
+<div class="tabs"><button class="tab on" data-s="all">الكل</button><button class="tab" data-s="pending">قيد المراجعة</button><button class="tab" data-s="approved">مقبول</button><button class="tab" data-s="rejected">مرفوض</button></div>
+<div id="list" class="empty">جاري التحميل…</div>
+<script src="https://modrek-ai.shenoudaemadofficialpage.workers.dev/admin/requests.js?v=1"></script></body></html>`;
+const REQUESTS_JS = String.raw`var TOK='';try{TOK=(JSON.parse(localStorage.getItem('modrek_session')||'{}').token)||''}catch(e){}
+var API='https://modrek-ai.shenoudaemadaofficiapage.workers.dev';
+var EP='https://modrek-ai.shenoudaemadofficialpage.workers.dev';
+var cur='all';
+function tok(){return TOK}
+function fmt(ms){try{return new Date(Number(ms)).toLocaleString('ar-EG',{timeZone:'Africa/Cairo',day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'})}catch(e){return ''}}
+function esc(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
+var LBL={pro_monthly:'Pro شهري',pro_yearly:'Pro سنوي',monthly:'Max شهري',yearly:'Max سنوي'};
+function badge(s){return '<span class="st '+s+'">'+(s==='pending'?'قيد المراجعة':s==='approved'?'مقبول':'مرفوض')+'</span>'}
+function row(p){
+  var name=p.name&&String(p.name).trim()?p.name:'—';
+  var h='<div class="row"><div class="hd"><div class="who"><b>'+esc(name)+'</b><span>'+esc(p.email||'')+'</span></div>'+badge(p.status)+'</div>';
+  h+='<div class="grid">'
+   +'<div><div class="k">الباقة</div><div class="v">'+esc(LBL[p.plan]||p.plan)+'</div></div>'
+   +'<div><div class="k">المبلغ</div><div class="v">'+esc(p.amount)+' جنيه</div></div>'
+   +'<div><div class="k">رقم فودافون</div><div class="v ltr">'+esc(p.sender)+'</div></div>'
+   +'<div><div class="k">رقم العملية</div><div class="v ltr">'+esc(p.ref)+'</div></div>'
+   +'<div><div class="k">تاريخ التقديم</div><div class="v">'+fmt(p.created_at)+'</div></div>'
+   +(p.decided_at?'<div><div class="k">تاريخ المراجعة</div><div class="v">'+fmt(p.decided_at)+'</div></div>':'')
+   +'</div>';
+  if(p.note)h+='<div class="note">ملاحظة: '+esc(p.note)+'</div>';
+  if(p.status==='pending')h+='<div class="acts"><button class="act ok" data-a="approve" data-i="'+p.id+'">موافقة</button><button class="act no" data-a="reject" data-i="'+p.id+'">رفض</button></div>';
+  return h+'</div>';
+}
+function get(u){return fetch(EP+u,{headers:{Authorization:'Bearer '+tok()},cache:'no-store'}).then(function(r){if(!r.ok)throw new Error('HTTP '+r.status);return r.json()})}
+function load(){
+  var l=document.getElementById('list');l.className='empty';l.textContent='جاري التحميل…';
+  get('/admin/payments?status='+cur).then(function(j){
+    var ps=j.payments||[];document.getElementById('pend').textContent=String(j.pending||0);
+    if(!ps.length){l.className='empty';l.textContent='مفيش طلبات في القسم ده.';return}
+    l.className='';l.innerHTML=ps.map(row).join('');
+  }).catch(function(e){l.className='empty';l.textContent='مش قادر أجيب الطلبات ('+e.message+')'});
+}
+document.querySelectorAll('.tab').forEach(function(t){t.onclick=function(){document.querySelectorAll('.tab').forEach(function(x){x.classList.remove('on')});t.classList.add('on');cur=t.getAttribute('data-s');load()}});
+document.addEventListener('click',function(e){
+  var b=e.target.closest('button.act');if(!b)return;
+  var id=Number(b.getAttribute('data-i')),act=b.getAttribute('data-a');
+  var note=act==='reject'?(prompt('سبب الرفض (اختياري)')||''):'';
+  b.disabled=true;b.textContent='…';
+  fetch(EP+'/admin/payment',{method:'POST',headers:{Authorization:'Bearer '+tok(),'Content-Type':'application/json'},body:JSON.stringify({id:id,action:act,note:note})})
+   .then(function(r){return r.json().then(function(j){if(!r.ok)throw new Error((j.error&&j.error.message)||('HTTP '+r.status));return j})})
+   .then(function(){load()}).catch(function(err){alert('فشل: '+err.message);b.disabled=false;b.textContent=act==='approve'?'موافقة':'رفض'});
+});
+load();`;
+
+
 export async function handleAdmin(request, env, origin, deps, path) {
   const { requireAuth, jsonOk, jsonError } = deps;
+  // The page's script is code, not data: a <script src> cannot carry a header, so it is served before the auth check.
+  // Everything it reads still goes through the gated JSON routes below.
+  if (path === '/admin/requests.js' && request.method === 'GET') return new Response(REQUESTS_JS, { headers: { 'Content-Type': 'application/javascript; charset=utf-8', 'Cache-Control': 'no-store', 'Access-Control-Allow-Origin': '*' } });
   const a = await requireAuth(request, env, origin);
   if (a.error) return a.error;
   if (!isAdminEmail(env, a.user.email)) return jsonError(403, 'غير مصرح', origin, 'permission_error');
@@ -68,6 +145,8 @@ export async function handleAdmin(request, env, origin, deps, path) {
     return jsonOk({ audit: rows }, origin);
   }
   if (path === '/admin/payments' && request.method === 'GET') return jsonOk(await adminListPayments(env, url.searchParams.get('status')), origin);
+  // Server-rendered admin page: the admin check above runs first, so a normal account gets 403 here, not the page.
+  if (path === '/admin/requests' && request.method === 'GET') return new Response(REQUESTS_PAGE, { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'Access-Control-Allow-Origin': origin || 'https://modrek.pages.dev', 'Vary': 'Origin' } });
   if (path === '/admin/flags' && request.method === 'GET') return jsonOk(await getFlags(env), origin);
   if (request.method !== 'POST') return jsonError(405, 'Method not allowed', origin, 'invalid_request_error');
   let body;

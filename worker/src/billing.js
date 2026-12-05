@@ -153,8 +153,9 @@ export async function handleBilling(request, env, origin, deps, path) {
 // ---- admin side (called from admin.js after the admin check) ----
 export async function adminListPayments(env, status) {
   await ensureBillingSchema(env);
+  const all = status === 'all';
   const st = ['pending', 'approved', 'rejected'].includes(status) ? status : 'pending';
-  const rows = (await env.DB.prepare('SELECT p.id, p.plan, p.amount, p.sender, p.ref, p.status, p.note, p.created_at, p.decided_at, u.email, u.name FROM payment_requests p LEFT JOIN users u ON u.id = p.user_id WHERE p.status = ? ORDER BY p.id DESC LIMIT 100').bind(st).all()).results || [];
+  const rows = (await env.DB.prepare('SELECT p.id, p.plan, p.amount, p.sender, p.ref, p.status, p.note, p.created_at, p.decided_at, u.email, u.name FROM payment_requests p LEFT JOIN users u ON u.id = p.user_id' + (all ? '' : ' WHERE p.status = ?') + ' ORDER BY p.id DESC LIMIT 100').bind(...(all ? [] : [st])).all()).results || [];
   const pend = await env.DB.prepare("SELECT COUNT(*) n FROM payment_requests WHERE status = 'pending'").first();
   return { payments: rows, pending: pend ? pend.n : 0 };
 }
