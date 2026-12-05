@@ -188,7 +188,7 @@ window.mzAdminRequests=function(){
     var blk=a.blocked?(a.permanent?'<span style="color:#ffb3b3">محجوب دائم</span>':'<span style="color:#f1d98f">محجوب لحد '+day(a.block_until)+'</span>'):'<span style="color:#8f8f95">مش محجوب</span>';
     var inner='<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px"><div style="min-width:0"><b dir="auto" style="font-size:14.5px;unicode-bidi:plaintext">'+esc(nm)+'</b><span dir="ltr" style="display:block;color:#a99fc8;font-size:12px;overflow:hidden;text-overflow:ellipsis">'+esc(a.email||'')+'</span></div>'+tierBadge(a)+'</div>'
      +'<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:8px;margin-bottom:8px">'
-     +kv('الباقة',a.plan?(esc(LBL[a.plan]||a.plan)):'مجاني')
+     +kv('الباقة',a.admin?'Max':(a.tier==='max'?'Max':a.tier==='pro'?'Pro':(a.plan?(esc(LBL[a.plan]||a.plan)):'مجاني')))
      +kv('بينتهي',a.expires_at?day(a.expires_at):'—')
      +kv('عدد الرفض',ar(a.reject_count)+' مرة')
      +kv('الحجب',blk)+'</div>';
@@ -200,6 +200,7 @@ window.mzAdminRequests=function(){
     var b,k;
     if(e.kind==='reject'){b=badge('رفض','#e06c6c');k='طلب '+esc(LBL[e.plan]||e.plan||'')+' · '+esc(e.amount)+' جنيه';}
     else if(e.kind==='block'){b=badge(e.permanent?'حجب دائم':'حجب ١٠ أيام','#e0b34d');k='رفض رقم '+esc(e.reject_count);}
+    else if(e.kind==='approve'){b=badge('قبول','#4ec98a');k='طلب '+esc(LBL[e.plan]||e.plan||'')+' · '+esc(e.amount)+' جنيه';}
     else{b=badge('فك حجب','#4ec98a');k=e.what==='unblock'?'فك حجب حساب':'فك حجب الدفع';}
     var inner='<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px"><div style="min-width:0"><b dir="auto" style="font-size:14px;unicode-bidi:plaintext">'+esc(nm)+'</b><span dir="ltr" style="display:block;color:#a99fc8;font-size:11.5px;overflow:hidden;text-overflow:ellipsis">'+esc(e.email||'')+'</span></div>'+b+'</div>'
      +'<div style="font-size:12.5px;color:#d6d0e8">'+k+'</div>'

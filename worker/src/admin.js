@@ -292,11 +292,14 @@ export async function handleAdmin(request, env, origin, deps, path) {
   // One log for the things that must never be a mystery: every rejection, every block, every manual lift.
   if (path === '/admin/log' && request.method === 'GET') {
     const rej = (await env.DB.prepare("SELECT p.decided_at at, p.id ref, p.plan, p.amount, p.note reason, p.decided_by by, u.email, u.name FROM payment_requests p LEFT JOIN users u ON u.id = p.user_id WHERE p.status = 'rejected' ORDER BY p.decided_at DESC LIMIT 100").all()).results || [];
+    // Approvals are in the same log: what was accepted, for how much, and by which admin.
+    const appr = (await env.DB.prepare("SELECT p.decided_at at, p.id ref, p.plan, p.amount, p.decided_by by, u.email, u.name FROM payment_requests p LEFT JOIN users u ON u.id = p.user_id WHERE p.status = 'approved' ORDER BY p.decided_at DESC LIMIT 100").all()).results || [];
     const blk = (await env.DB.prepare('SELECT b.created_at at, b.reason, b.reject_count, b.permanent, b.by, u.email, u.name FROM payment_submit_blocks b LEFT JOIN users u ON u.id = b.user_id ORDER BY b.created_at DESC LIMIT 100').all()).results || [];
     const lifts = (await env.DB.prepare("SELECT a.created_at at, a.action, a.target, a.admin_email, u.email, u.name FROM admin_audit a LEFT JOIN users u ON u.id = a.target WHERE a.action IN ('submit_block_lift','unblock') ORDER BY a.id DESC LIMIT 100").all()).results || [];
     // admin_audit.created_at is a SQLite datetime string; the payment rows are epoch ms. One timestamp for both.
     const ts = (v) => { const n = Number(v); if (Number.isFinite(n) && n > 0) return n; const d = Date.parse(String(v || '')); return Number.isFinite(d) ? d : 0; };
     const events = [];
+    appr.forEach((r) => events.push({ kind: 'approve', at: ts(r.at), email: r.email || '', name: r.name || '', plan: r.plan || '', amount: Number(r.amount) || 0, by: r.by || '', ref: r.ref }));
     rej.forEach((r) => events.push({ kind: 'reject', at: ts(r.at), email: r.email || '', name: r.name || '', plan: r.plan || '', amount: Number(r.amount) || 0, reason: r.reason || '', by: r.by || '', ref: r.ref }));
     blk.forEach((b) => events.push({ kind: 'block', at: ts(b.at), email: b.email || '', name: b.name || '', permanent: Number(b.permanent) === 1, reject_count: Number(b.reject_count) || 0, reason: b.reason || '', by: b.by || '' }));
     lifts.forEach((l) => events.push({ kind: 'lift', at: ts(l.at), email: l.email || '', name: l.name || '', by: l.admin_email || '', what: l.action }));
