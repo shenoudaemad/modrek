@@ -1,3 +1,4 @@
+import { queueDecisionEmail } from './notify_email.js';
 // modrek-ai: Max subscription, free daily replies, Vodafone Cash manual payments.
 // All money/limit settings live in BILLING_CONFIG so they change in one place.
 export const BILLING_CONFIG = {
@@ -188,8 +189,12 @@ export async function adminDecide(env, adminEmail, id, action, note) {
     else if (rank[ent.tier] > rank[plan.tier || 'free']) finalPlan = (cur && cur.plan) || p.plan;
     await env.DB.prepare('INSERT INTO subscriptions (user_id, plan, expires_at, updated_at) VALUES (?, ?, ?, ?) ON CONFLICT(user_id) DO UPDATE SET plan = excluded.plan, expires_at = excluded.expires_at, updated_at = excluded.updated_at').bind(p.user_id, finalPlan, exp, now).run();
     await env.DB.prepare("UPDATE payment_requests SET status = 'approved', decided_at = ?, decided_by = ?, seen = 0 WHERE id = ?").bind(now, adminEmail, id).run();
-    return { ok: true, expires_at: exp, plan: finalPlan, kept_higher_tier: finalPlan !== p.plan };
+    // The email is queued, not sent here: a mail failure can never undo or delay the decision.
+    const mail = await queueDecisionEmail(env, { userId: p.user_id, kind: 'approved', plan: p.plan, amount: p.amount });
+    return { ok: true, expires_at: exp, plan: finalPlan, kept_higher_tier: finalPlan !== p.plan, email: mail };
   }
-  await env.DB.prepare("UPDATE payment_requests SET status = 'rejected', note = ?, decided_at = ?, decided_by = ?, seen = 0 WHERE id = ?").bind(String(note || '').slice(0, 200) || null, now, adminEmail, id).run();
-  return { ok: true };
+  const why = String(note || '').slice(0, 200) || '';
+  await env.DB.prepare("UPDATE payment_requests SET status = 'rejected', note = ?, decided_at = ?, decided_by = ?, seen = 0 WHERE id = ?").bind(why || null, now, adminEmail, id).run();
+  const mail = await queueDecisionEmail(env, { userId: p.user_id, kind: 'rejected', plan: p.plan, amount: p.amount, reason: why });
+  return { ok: true, email: mail };
 }

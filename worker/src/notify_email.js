@@ -1,0 +1,132 @@
+// Payment decision email: one message to the customer when a request is approved or rejected.
+// The decision never depends on the email: it is written to an outbox row in the same request and a cron
+// drain retries it a few times. Nothing internal goes in the body: no Vodafone number, no transaction
+// reference, no admin name, no worker or route detail.
+
+let schemaOk = false;
+export async function ensureEmailSchema(env) {
+  if (schemaOk) return;
+  try {
+    await env.DB.prepare("CREATE TABLE IF NOT EXISTS email_outbox (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id TEXT, to_email TEXT, kind TEXT, plan TEXT, amount INTEGER, reason TEXT, status TEXT NOT NULL DEFAULT 'queued', attempts INTEGER NOT NULL DEFAULT 0, next_at INTEGER, last_error TEXT, created_at INTEGER, sent_at INTEGER, provider_id TEXT)").run();
+    await env.DB.prepare('CREATE INDEX IF NOT EXISTS idx_email_outbox_due ON email_outbox(status, next_at)').run();
+    schemaOk = true;
+  } catch (e) { /* concurrent isolate */ }
+}
+
+const BENEFITS = {
+  pro: ['ردود أكتر كل يوم (٥٠ بدل ٢٥)', 'تحليل الملفات والصور والإجابة منها', 'القراءة بصوت عالي', 'ذاكرة محادثة أطول'],
+  max: ['ردود بلا حد يومي', 'توليد الصور بأعلى جودة', 'مساعد الكود للمهام الطويلة', 'الوضع الصوتي الكامل', 'أولوية في الطابور', 'ملخص أسبوعي'],
+};
+const TIER_OF = { pro_monthly: 'pro', pro_yearly: 'pro', monthly: 'max', yearly: 'max' };
+const PLAN_AR = { pro_monthly: 'Pro شهري', pro_yearly: 'Pro سنوي', monthly: 'Max شهري', yearly: 'Max سنوي' };
+
+function esc(x) {
+  return String(x == null ? '' : x).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+
+// Subject and body for both cases. Kept in one place so the text a customer sees is reviewable here.
+export function decisionEmail({ kind, plan, amount, reason, name }) {
+  const planAr = PLAN_AR[plan] || plan || '';
+  const tier = TIER_OF[plan] || 'pro';
+  const who = String(name || '').trim();
+  const hi = who ? 'أهلًا ' + who + '،' : 'أهلًا،';
+  if (kind === 'approved') {
+    const subject = 'اشتراكك في Modrek اتفعّل — ' + planAr;
+    const items = (BENEFITS[tier] || []).map((b) => '<li style="margin:6px 0">' + esc(b) + '</li>').join('');
+    const text = [hi, '', 'استلمنا تحويلك واشتراكك في Modrek اتفعّل.', 'الباقة: ' + planAr, 'المبلغ: ' + amount + ' جنيه', '', 'اللي بقى متاح لك:', ...(BENEFITS[tier] || []).map((b) => '- ' + b), '', 'تلاقي كل ده في التطبيق على طول، من غير أي خطوة زيادة: افتح https://modrek.pages.dev/app وسجّل دخول بنفس الإيميل ده.', '', 'لو عندك أي استفسار، رد على الإيميل ده.', 'Modrek'].join('\n');
+    const html = '<div dir="rtl" style="font-family:Tahoma,Arial,sans-serif;font-size:15px;line-height:1.9;color:#1b1530;max-width:560px;margin:0 auto">'
+      + '<p>' + esc(hi) + '</p>'
+      + '<p>استلمنا تحويلك واشتراكك في Modrek اتفعّل.</p>'
+      + '<table dir="rtl" style="border-collapse:collapse;margin:12px 0"><tr><td style="padding:4px 12px;color:#6b6480">الباقة</td><td style="padding:4px 12px;font-weight:700">' + esc(planAr) + '</td></tr>'
+      + '<tr><td style="padding:4px 12px;color:#6b6480">المبلغ</td><td style="padding:4px 12px;font-weight:700">' + esc(amount) + ' جنيه</td></tr></table>'
+      + '<p style="margin-bottom:4px"><b>اللي بقى متاح لك:</b></p><ul style="padding-inline-start:20px;margin-top:0">' + items + '</ul>'
+      + '<p>تلاقي كل ده في التطبيق على طول، من غير أي خطوة زيادة: افتح <a href="https://modrek.pages.dev/app">modrek.pages.dev/app</a> وسجّل دخول بنفس الإيميل ده.</p>'
+      + '<p style="color:#6b6480;font-size:13px">لو عندك أي استفسار، رد على الإيميل ده.</p>'
+      + '<p style="color:#6b6480;font-size:13px;margin-bottom:0">Modrek</p></div>';
+    return { subject, text, html };
+  }
+  const why = String(reason || '').trim() || 'مقدرناش نتأكد من التحويل.';
+  const subject = 'طلب الاشتراك في Modrek ما اتموافقش عليه — ' + planAr;
+  const text = [hi, '', 'راجعنا طلب الاشتراك بتاعك، وما قدرناش نوافق عليه.', 'الباقة: ' + planAr, 'المبلغ: ' + amount + ' جنيه', 'السبب: ' + why, '', 'الاشتراك ما اتفعّلش، وما اتخصمش منك أي حاجة عن طريقنا.', 'لو التحويل اتبعت فعلًا، ابعت الطلب تاني من التطبيق وتأكد إن رقم المحفظة ورقم العملية صح، وهنراجعه من جديد.', '', 'لو في حاجة مش واضحة، رد على الإيميل ده.', 'Modrek'].join('\n');
+  const html = '<div dir="rtl" style="font-family:Tahoma,Arial,sans-serif;font-size:15px;line-height:1.9;color:#1b1530;max-width:560px;margin:0 auto">'
+    + '<p>' + esc(hi) + '</p>'
+    + '<p>راجعنا طلب الاشتراك بتاعك، وما قدرناش نوافق عليه.</p>'
+    + '<table dir="rtl" style="border-collapse:collapse;margin:12px 0"><tr><td style="padding:4px 12px;color:#6b6480">الباقة</td><td style="padding:4px 12px;font-weight:700">' + esc(planAr) + '</td></tr>'
+    + '<tr><td style="padding:4px 12px;color:#6b6480">المبلغ</td><td style="padding:4px 12px;font-weight:700">' + esc(amount) + ' جنيه</td></tr>'
+    + '<tr><td style="padding:4px 12px;color:#6b6480">السبب</td><td style="padding:4px 12px">' + esc(why) + '</td></tr></table>'
+    + '<p>الاشتراك ما اتفعّلش، وما اتخصمش منك أي حاجة عن طريقنا.</p>'
+    + '<p>لو التحويل اتبعت فعلًا، ابعت الطلب تاني من التطبيق وتأكد إن رقم المحفظة ورقم العملية صح، وهنراجعه من جديد.</p>'
+    + '<p style="color:#6b6480;font-size:13px">لو في حاجة مش واضحة، رد على الإيميل ده.</p>'
+    + '<p style="color:#6b6480;font-size:13px;margin-bottom:0">Modrek</p></div>';
+  return { subject, text, html };
+}
+
+// Queue the message for a decision. Never throws: a mail problem cannot roll back an approval.
+export async function queueDecisionEmail(env, { userId, kind, plan, amount, reason }) {
+  try {
+    await ensureEmailSchema(env);
+    const u = await env.DB.prepare('SELECT email, name FROM users WHERE id = ?').bind(String(userId)).first();
+    const to = u && String(u.email || '').trim();
+    if (!to) return { queued: false, reason: 'no_email' };
+    const r = await env.DB.prepare('INSERT INTO email_outbox (user_id, to_email, kind, plan, amount, reason, status, attempts, next_at, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, ?)')
+      .bind(String(userId), to, String(kind), String(plan || ''), Number(amount) || 0, String(reason || '').slice(0, 300), 'queued', Date.now(), Date.now()).run();
+    return { queued: true, id: (r.meta && r.meta.last_row_id) || null, to };
+  } catch (e) { return { queued: false, error: String(e).slice(0, 120) }; }
+}
+
+function senderAddress(env) {
+  return String(env.EMAIL_FROM || 'Modrek <no-reply@modrek.pages.dev>');
+}
+
+// One provider call. Brevo first (a verified single sender address is enough, no domain needed), then
+// Resend if that is what is configured. With no key the row stays queued and nothing is sent.
+async function sendOne(env, row) {
+  const msg = decisionEmail({ kind: row.kind, plan: row.plan, amount: row.amount, reason: row.reason, name: row.name });
+  const brevo = String(env.BREVO_API_KEY || '');
+  const resend = String(env.RESEND_API_KEY || '');
+  if (brevo) {
+    const from = String(env.EMAIL_FROM_ADDRESS || 'shenoudaemadofficialpage@gmail.com');
+    const fromName = String(env.EMAIL_FROM_NAME || 'Modrek');
+    const r = await fetch('https://api.brevo.com/v3/smtp/email', {
+      method: 'POST',
+      headers: { 'api-key': brevo, 'content-type': 'application/json', accept: 'application/json' },
+      body: JSON.stringify({ sender: { email: from, name: fromName }, to: [{ email: row.to_email }], subject: msg.subject, htmlContent: msg.html, textContent: msg.text }),
+    });
+    const j = await r.json().catch(() => ({}));
+    return { ok: r.ok, id: j && j.messageId ? String(j.messageId) : null, error: r.ok ? null : String((j && j.message) || r.status).slice(0, 200) };
+  }
+  if (resend) {
+    const r = await fetch('https://api.resend.com/emails', {
+      method: 'POST',
+      headers: { authorization: 'Bearer ' + resend, 'content-type': 'application/json' },
+      body: JSON.stringify({ from: senderAddress(env), to: [row.to_email], subject: msg.subject, html: msg.html, text: msg.text }),
+    });
+    const j = await r.json().catch(() => ({}));
+    return { ok: r.ok, id: (j && j.id) || null, error: r.ok ? null : String((j && j.message) || r.status).slice(0, 200) };
+  }
+  return { ok: false, id: null, error: 'no_provider_configured', skip: true };
+}
+
+// Cron drain: a few retries with backoff, then the row is left as failed for a human to see.
+export async function drainEmailOutbox(env, limit = 20) {
+  await ensureEmailSchema(env);
+  const out = { sent: 0, failed: 0, skipped: 0 };
+  try {
+    const rows = (await env.DB.prepare("SELECT o.id, o.user_id, o.to_email, o.kind, o.plan, o.amount, o.reason, o.attempts, u.name FROM email_outbox o LEFT JOIN users u ON u.id = o.user_id WHERE o.status = 'queued' AND (o.next_at IS NULL OR o.next_at <= ?) ORDER BY o.id LIMIT ?").bind(Date.now(), limit).all()).results || [];
+    for (const row of rows) {
+      if (!String(env.BREVO_API_KEY || env.RESEND_API_KEY || '')) { out.skipped++; continue; }
+      const res = await sendOne(env, row);
+      const attempts = Number(row.attempts || 0) + 1;
+      if (res.ok) {
+        await env.DB.prepare("UPDATE email_outbox SET status = 'sent', attempts = ?, sent_at = ?, provider_id = ?, last_error = NULL WHERE id = ?").bind(attempts, Date.now(), res.id, row.id).run();
+        out.sent++;
+      } else {
+        const done = attempts >= 5;
+        const next = Date.now() + Math.min(60 * 60 * 1000, 60 * 1000 * Math.pow(2, attempts));
+        await env.DB.prepare('UPDATE email_outbox SET status = ?, attempts = ?, next_at = ?, last_error = ? WHERE id = ?').bind(done ? 'failed' : 'queued', attempts, next, String(res.error || '').slice(0, 200), row.id).run();
+        out.failed++;
+      }
+    }
+  } catch (e) { /* never break the cron */ }
+  return out;
+}
