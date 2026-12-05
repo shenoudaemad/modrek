@@ -38,6 +38,28 @@ var css=document.createElement('style');css.textContent='\
 #mzNt .ft button{background:rgba(255,255,255,.06);border:1px solid rgba(217,184,102,.35);color:#f1d98f;border-radius:999px;padding:9px 16px;font-size:13px;cursor:pointer;font-family:inherit}';
 document.head.appendChild(css);
 
+// Admin entry point: its own button in the header, shown only when the server says this session is an admin.
+// It does not depend on the plans sheet, which an admin never opens (they are always Max, so no upgrade line).
+var adminBtn=null;
+function ensureAdminBtn(){
+  if(adminBtn||!document.querySelector('.topbar-actions'))return;
+  var b=document.createElement('button');
+  b.id='mzAdminBtn';b.className='icon-btn';b.type='button';b.title='الإدارة';
+  b.style.color='#f1d98f';
+  b.innerHTML='<svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M12 3l7 3v6c0 4.4-3 8-7 9-4-1-7-4.6-7-9V6l7-3z"/><path d="M9.5 12l1.8 1.8 3.4-3.6"/></svg>';
+  b.onclick=function(e){e.stopPropagation();if(window.mzAdminRequests)window.mzAdminRequests()};
+  var host=document.querySelector('.topbar-actions');
+  var first=host.firstChild;
+  host.insertBefore(b,first);
+  adminBtn=b;
+}
+function adminCheck(){
+  if(!tok())return Promise.resolve();
+  return api('/billing/status').then(function(s){
+    if(s&&s.admin){ensureAdminBtn();}else if(adminBtn&&adminBtn.parentNode){adminBtn.parentNode.removeChild(adminBtn);adminBtn=null;}
+    return s;
+  }).catch(function(){});
+}
 function bell(){
   var b=document.getElementById('mzBell');
   if(b)return b;
@@ -99,10 +121,10 @@ function refresh(){
 }
 window.mzNoticesRefresh=refresh;
 function boot(){
-  bell();badge();refresh();
+  bell();badge();refresh();adminCheck();
   clearInterval(tmr);tmr=setInterval(refresh,60000);
-  document.addEventListener('visibilitychange',function(){if(!document.hidden)refresh()});
-  window.addEventListener('focus',function(){refresh()});
+  document.addEventListener('visibilitychange',function(){if(!document.hidden){refresh();adminCheck();}});
+  window.addEventListener('focus',function(){refresh();adminCheck()});
 }
 if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',boot);else boot();
 })();
