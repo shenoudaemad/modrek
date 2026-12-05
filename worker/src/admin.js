@@ -113,7 +113,8 @@ function sbRow(x){
   var perm=!!x.permanent;
   var tag=perm?'دائم':'باقي '+esc(x.days_left)+' يوم';
   return '<div class="row" style="border-color:'+(perm?'rgba(224,108,108,.55)':'rgba(224,179,77,.45)')+'"><div class="hd"><div class="who"><b dir="auto">'+esc(nm)+'</b><span dir="ltr">'+esc(x.email||'')+'</span></div><span class="st '+(perm?'rejected':'pending')+'">ممنوع من طلبات الدفع · '+tag+'</span></div>'
-    +'<div class="grid"><div><div class="k">عدد الرفض</div><div class="v">'+esc(x.reject_count)+' مرة</div></div><div><div class="k">السبب</div><div class="v">'+esc(x.reason||'-')+'</div></div><div><div class="k">'+(perm?'الحالة':'بينتهي')+'</div><div class="v">'+(perm?'دائم — مش بينتهي لوحده':fmt(x.until))+'</div></div></div>'
+    +'<div class="grid"><div><div class="k">عدد الرفض</div><div class="v">'+esc(x.reject_count)+' مرة</div></div><div><div class="k">السبب</div><div class="v">'+esc(x.reason||'-')+'</div></div><div><div class="k">'+(perm?'الحالة':'بينتهي')+'</div><div class="v">'+(perm?'دائم — مش بينتهي لوحده':fmt(x.until))+'</div></div><div><div class="k">محجوب من</div><div class="v">'+fmt(x.created_at)+'</div></div></div>'
+    +((x.last_ref||x.last_decided_at)?('<div class="note">الرفض اللي سببه: '+esc(LBL[x.last_plan]||x.last_plan||'')+' · '+esc(x.last_amount)+' جنيه · رقم العملية '+esc(x.last_ref||'-')+' · '+fmt(x.last_decided_at)+'</div>'):'')
     +'<div class="acts"><button class="act '+(perm?'ok':'no')+'" data-sb="'+esc(x.user_id)+'">'+(perm?'فك الحجب الدائم':'فك الحجب قبل الميعاد')+'</button></div></div>';
 }
 function sbHost(){

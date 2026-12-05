@@ -179,7 +179,8 @@ window.mzAdminRequests=function(){
     var tag=perm?'دائم':'باقي '+esc(x.days_left)+' يوم';
     var inner='<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px"><div style="min-width:0"><b dir="auto" style="font-size:14.5px;unicode-bidi:plaintext">'+esc(nm)+'</b><span dir="ltr" style="display:block;color:#a99fc8;font-size:12px">'+esc(x.email||'')+'</span></div>'+badge('ممنوع من الدفع · '+tag,col)+'</div>'
      +'<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:8px;margin-bottom:10px">'
-     +kv('عدد الرفض',esc(x.reject_count)+' مرة')+kv('السبب',esc(x.reason||'-'))+kv(perm?'الحالة':'بينتهي',perm?'دائم — مش بينتهي لوحده':fmt(x.until))+'</div>'
+     +kv('عدد الرفض',esc(x.reject_count)+' مرة')+kv('السبب',esc(x.reason||'-'))+kv(perm?'الحالة':'بينتهي',perm?'دائم — مش بينتهي لوحده':fmt(x.until))+kv('محجوب من',fmt(x.created_at))+'</div>'
+     +((x.last_ref||x.last_decided_at)?('<div style="font-size:12.5px;color:#d6d0e8;margin:0 0 10px">الرفض اللي سببه: '+(x.last_plan?esc(LBL[x.last_plan]||x.last_plan)+' · '+esc(x.last_amount)+' جنيه · ':'')+(x.last_ref?'رقم العملية '+esc(x.last_ref)+' · ':'')+fmt(x.last_decided_at)+'</div>'):'')
      +btn(perm?'فك الحجب الدائم':'فك الحجب قبل الميعاد','data-sb="'+esc(x.user_id)+'"','width:100%;border:0;border-radius:10px;padding:9px 0;font-size:14px;font-weight:700;'+(perm?OKB:GLDB));
     return card(inner,'rgba(224,108,108,.4)');
   }

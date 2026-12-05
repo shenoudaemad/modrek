@@ -11,7 +11,7 @@ import { sharedCooldowns, markCool, isCool, describe as describeProviders, bucke
 const replyCache = new Map(); // short-lived answers for identical short questions
 import { toolCatalog, execTool, handleActionDecision, runPendingAction, listActionLog, agentLoop, blockedByScope, SCOPE_MSG, REAUTH_MSG, reauthProviders } from './agent.js';
 import { verifyBot, issueLinkCode, claimLinkCode, userIdForChat, unlinkChat } from './bot.js';
-import { handleBilling, entitlement, hasMax, hasPro, dailyLimit, takeFree, refundFree, cairoDay, lanePass, MAX_MODEL, BILLING_CONFIG, MAX_FEATURE_MSG, PRO_FEATURE_MSG } from './billing.js';
+import { handleBilling, entitlement, hasMax, hasPro, dailyLimit, takeFree, refundFree, cairoDay, lanePass, MAX_MODEL, BILLING_CONFIG, MAX_FEATURE_MSG, PRO_FEATURE_MSG, accountBlock, accountBlockMessage } from './billing.js';
 import { handleAdmin, ensureAdminSchema, bumpUsage, isAdminEmail, getFlags } from './admin.js';
 import { drainEmailOutbox } from './notify_email.js';
 import { handleSecurityRoutes, noteAdminLogin, adminLoginBanned, isBlocked, checkUserSignals } from './security.js';
@@ -1753,6 +1753,13 @@ export default {
       return new Response(null, { status: 204, headers: corsHeaders(origin) });
     }
     { const ap0 = new URL(request.url).pathname; if (ap0.startsWith('/v1/ops') || ap0 === '/v1/bench') return jsonError(404, 'not_found', origin); }
+    // A blocked account loses every model, free tier included: one refusal here, before any provider call,
+    // so a blocked account costs nothing. Admin accounts are exempt inside accountBlock.
+    { const apb = new URL(request.url).pathname;
+      if (apb.startsWith('/v1/') && request.method === 'POST') {
+        const buid = await authOptional(request, env);
+        if (buid) { const blk = await accountBlock(env, buid); if (blk) return jsonError(403, accountBlockMessage(blk), origin, 'account_blocked'); }
+      } }
     { const ap = new URL(request.url).pathname; if (ap === '/admin/security-report' || ap === '/admin/block' || ap === '/admin/unblock' || ap === '/admin/blocks' || ap === '/admin/notify-test') return handleSecurityRoutes(request, env, origin, AUTHDEPS, ap); if (ap.startsWith('/billing/')) return handleBilling(request, env, origin, AUTHDEPS, ap); if (ap.startsWith('/admin/')) return handleAdmin(request, env, origin, AUTHDEPS, ap); if (ap === '/flags' && request.method === 'GET') return jsonOk(await getFlags(env), origin); }
     if (request.method === 'GET') {
       const u = new URL(request.url);
