@@ -312,7 +312,7 @@ async function syncNow(opts) {
   syncBusy = false;
   if (syncAgain) { syncAgain = false; syncNow(); }
 }
-function sortObj(o) { const r = {}; Object.keys(o).sort().forEach(function(k) { r[k] = o[k]; }); return r; }
+function sortObj(o) { const r = {}; Object.keys(o || {}).sort().forEach(function(k) { r[k] = o[k]; }); return r; }
 
 function scheduleSyncPush() {
   const m = syncMeta(); m.dirty = true; setSyncMeta(m);
