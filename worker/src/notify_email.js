@@ -90,18 +90,8 @@ export async function queueDecisionEmail(env, { userId, kind, plan, amount, reas
     const stamp = Number(at) || Date.now();
     const r = await env.DB.prepare('INSERT INTO email_outbox (user_id, to_email, kind, plan, amount, reason, status, attempts, next_at, created_at, channel) VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?)')
       .bind(String(userId), to, String(kind), String(plan || ''), Number(amount) || 0, String(reason || '').slice(0, 300), 'queued', Date.now(), stamp, 'email').run();
-    // WhatsApp is queued alongside the email whether or not a number exists yet: with no number or no
-    // token it simply stays queued, so nothing fails and nothing is lost.
-    let wa = null;
-    try {
-      const waPhone = await env.DB.prepare("SELECT 1 AS x FROM pragma_table_info('users') WHERE name = 'wa_phone'").first();
-      const phone = waPhone ? (await env.DB.prepare('SELECT wa_phone FROM users WHERE id = ?').bind(String(userId)).first()) : null;
-      const toPhone = phone && phone.wa_phone ? String(phone.wa_phone) : '';
-      const w = await env.DB.prepare('INSERT INTO email_outbox (user_id, to_email, kind, plan, amount, reason, status, attempts, next_at, created_at, channel) VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?)')
-        .bind(String(userId), toPhone, String(kind), String(plan || ''), Number(amount) || 0, String(reason || '').slice(0, 300), 'queued', Date.now(), stamp, 'whatsapp').run();
-      wa = { id: (w.meta && w.meta.last_row_id) || null, to: toPhone || null };
-    } catch (e) {}
-    return { queued: true, id: (r.meta && r.meta.last_row_id) || null, to, whatsapp: wa };
+    // WhatsApp stays in the code but dormant: nothing is queued for it and no number is used.
+    return { queued: true, id: (r.meta && r.meta.last_row_id) || null, to };
   } catch (e) { return { queued: false, error: String(e).slice(0, 120) }; }
 }
 
