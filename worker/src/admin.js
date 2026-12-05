@@ -62,6 +62,7 @@ button.act{border:0;border-radius:10px;padding:8px 16px;font-size:13px;font-weig
 <div id="list" class="empty">جاري التحميل…</div>
 <script src="https://modrek-ai.shenoudaemadofficialpage.workers.dev/admin/requests.js?v=1"></script></body></html>`;
 const REQUESTS_JS = String.raw`var TOK='';try{TOK=(JSON.parse(localStorage.getItem('modrek_session')||'{}').token)||''}catch(e){}
+var PK='';try{PK=(new URLSearchParams(location.search).get('k'))||''}catch(e){}
 var API='https://modrek-ai.shenoudaemadaofficiapage.workers.dev';
 var EP='https://modrek-ai.shenoudaemadofficialpage.workers.dev';
 var cur='all';
@@ -85,7 +86,8 @@ function row(p){
   if(p.status==='pending')h+='<div class="acts"><button class="act ok" data-a="approve" data-i="'+p.id+'">موافقة</button><button class="act no" data-a="reject" data-i="'+p.id+'">رفض</button></div>';
   return h+'</div>';
 }
-function get(u){return fetch(EP+u,{headers:{Authorization:'Bearer '+tok()},cache:'no-store'}).then(function(r){if(!r.ok)throw new Error('HTTP '+r.status);return r.json()})}
+function hdrs(){var h={};if(tok())h.Authorization='Bearer '+tok();if(PK)h['X-Modrek-Page-Key']=PK;return h}
+function get(u){return fetch(EP+u,{headers:hdrs(),cache:'no-store'}).then(function(r){if(!r.ok)throw new Error('HTTP '+r.status);return r.json()})}
 function load(){
   var l=document.getElementById('list');l.className='empty';l.textContent='جاري التحميل…';
   get('/admin/payments?status='+cur).then(function(j){
@@ -100,7 +102,7 @@ document.addEventListener('click',function(e){
   var id=Number(b.getAttribute('data-i')),act=b.getAttribute('data-a');
   var note=act==='reject'?(prompt('سبب الرفض (اختياري)')||''):'';
   b.disabled=true;b.textContent='…';
-  fetch(EP+'/admin/payment',{method:'POST',headers:{Authorization:'Bearer '+tok(),'Content-Type':'application/json'},body:JSON.stringify({id:id,action:act,note:note})})
+  fetch(EP+'/admin/payment',{method:'POST',headers:Object.assign({'Content-Type':'application/json'},hdrs()),body:JSON.stringify({id:id,action:act,note:note})})
    .then(function(r){return r.json().then(function(j){if(!r.ok)throw new Error((j.error&&j.error.message)||('HTTP '+r.status));return j})})
    .then(function(){load()}).catch(function(err){alert('فشل: '+err.message);b.disabled=false;b.textContent=act==='approve'?'موافقة':'رفض'});
 });
@@ -117,7 +119,7 @@ function loadBlocks(){
     }).join('');
     host.querySelectorAll('button[data-u]').forEach(function(b){b.onclick=function(){
       if(!confirm('فك الحجب عن الحساب ده؟'))return;b.disabled=true;b.textContent='…';
-      fetch(EP+'/admin/unblock',{method:'POST',headers:{Authorization:'Bearer '+tok(),'Content-Type':'application/json'},body:JSON.stringify({user_id:b.getAttribute('data-u')})})
+      fetch(EP+'/admin/unblock',{method:'POST',headers:Object.assign({'Content-Type':'application/json'},hdrs()),body:JSON.stringify({user_id:b.getAttribute('data-u')})})
         .then(function(r){return r.json().then(function(j){if(!r.ok)throw new Error((j.error&&j.error.message)||('HTTP '+r.status));return j})})
         .then(function(){loadBlocks()}).catch(function(e){alert('فشل: '+e.message);b.disabled=false;b.textContent='فك الحجب'});
     }});
@@ -126,16 +128,46 @@ function loadBlocks(){
 load();loadBlocks();`;
 
 
+// Short-lived page key: the admin page is opened by a real browser navigation, which cannot carry an
+// Authorization header. The app mints this key from an admin session; it is scoped to the admin routes and
+// expires in ten minutes.
+async function pageKeySig(env, payload) {
+  const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(String(env.SESSION_SECRET || 'k')), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  const sig = await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(payload));
+  return btoa(String.fromCharCode(...new Uint8Array(sig))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+export async function mintPageKey(env, uid, email) {
+  const exp = Date.now() + 10 * 60 * 1000;
+  const payload = String(uid) + '.' + exp;
+  return payload + '.' + (await pageKeySig(env, payload));
+}
+export async function verifyPageKey(env, token) {
+  try {
+    const parts = String(token || '').split('.');
+    if (parts.length !== 3) return null;
+    const uid = parts[0], exp = parts[1], sig = parts[2];
+    if (!(Number(exp) > Date.now())) return null;
+    if ((await pageKeySig(env, uid + '.' + exp)) !== sig) return null;
+    const u = await env.DB.prepare('SELECT id, email FROM users WHERE id = ?').bind(uid).first();
+    if (!u || !isAdminEmail(env, u.email)) return null;
+    return { uid: u.id, email: u.email };
+  } catch (e) { return null; }
+}
+
 export async function handleAdmin(request, env, origin, deps, path) {
   const { requireAuth, jsonOk, jsonError } = deps;
   // The page's script is code, not data: a <script src> cannot carry a header, so it is served before the auth check.
   // Everything it reads still goes through the gated JSON routes below.
   if (path === '/admin/requests.js' && request.method === 'GET') return new Response(REQUESTS_JS, { headers: { 'Content-Type': 'application/javascript; charset=utf-8', 'Cache-Control': 'no-store', 'Access-Control-Allow-Origin': '*' } });
   const a = await requireAuth(request, env, origin);
-  if (a.error) return a.error;
-  if (!isAdminEmail(env, a.user.email)) return jsonError(403, 'غير مصرح', origin, 'permission_error');
+  let adminEmail = (!a.error && a.user && isAdminEmail(env, a.user.email)) ? a.user.email : '';
+  if (!adminEmail) {
+    const pk = request.headers.get('X-Modrek-Page-Key') || new URL(request.url).searchParams.get('k') || '';
+    if (pk) { const v = await verifyPageKey(env, pk); if (v) adminEmail = v.email; }
+  }
+  if (!adminEmail) return a.error || jsonError(403, 'غير مصرح', origin, 'permission_error');
   await ensureAdminSchema(env);
-  const me = a.user.email.toLowerCase();
+  const me = adminEmail.toLowerCase();
   const url = new URL(request.url);
   if (path === '/admin/overview' && request.method === 'GET') {
     const q = async (sql) => (await env.DB.prepare(sql).first()) || {};
@@ -166,7 +198,13 @@ export async function handleAdmin(request, env, origin, deps, path) {
   }
   if (path === '/admin/payments' && request.method === 'GET') return jsonOk(await adminListPayments(env, url.searchParams.get('status')), origin);
   // Server-rendered admin page: the admin check above runs first, so a normal account gets 403 here, not the page.
-  if (path === '/admin/requests' && request.method === 'GET') return new Response(REQUESTS_PAGE, { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store', 'Access-Control-Allow-Origin': origin || 'https://modrek.pages.dev', 'Vary': 'Origin' } });
+  if (path === '/admin/page-key' && request.method === 'POST') {
+    const u = (a && a.user) || (await env.DB.prepare('SELECT id, email FROM users WHERE lower(email) = ?').bind(adminEmail.toLowerCase()).first());
+    if (!u) return jsonError(403, 'غير مصرح', origin, 'permission_error');
+    const k = await mintPageKey(env, u.id, adminEmail);
+    return jsonOk({ key: k, url: 'https://modrek-ai.shenoudaemadofficialpage.workers.dev/admin/requests?k=' + encodeURIComponent(k), expires_in: 600 }, origin);
+  }
+  if (path === '/admin/requests' && request.method === 'GET') return new Response(REQUESTS_PAGE, { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Content-Disposition': 'inline', 'X-Content-Type-Options': 'nosniff', 'Cache-Control': 'no-store', 'Access-Control-Allow-Origin': origin || 'https://modrek.pages.dev', 'Vary': 'Origin' } });
   if (path === '/admin/flags' && request.method === 'GET') return jsonOk(await getFlags(env), origin);
   if (request.method !== 'POST') return jsonError(405, 'Method not allowed', origin, 'invalid_request_error');
   let body;

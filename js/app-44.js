@@ -117,12 +117,15 @@ function planCards(c){
 }
 // Admin-only page: the route itself checks the admin on the server, so a normal account gets 403 and never the page.
 window.mzAdminRequests=function(){
-  fetch(B+'/admin/requests',{headers:{Authorization:'Bearer '+tok()},cache:'no-store'}).then(function(r){
-    return r.text().then(function(txt){
-      var html=r.ok?txt:'<!doctype html><html lang="ar" dir="rtl"><meta charset="utf-8"><body style="background:#0b0912;color:#ece7fb;font-family:Tahoma,sans-serif;padding:48px;text-align:center"><h1 style="font-size:22px">مرفوض</h1><p style="color:#a9a3bd;font-size:14px">الصفحة دي للمدير بس. الحساب الحالي مش حساب مدير.</p><p style="color:#d9b866;font-weight:700">HTTP '+r.status+'</p><p><a href="/app" style="color:#b79cff">رجوع للتطبيق</a></p></body></html>';
-      document.open();document.write(html);document.close();
-    });
-  }).catch(function(){document.open();document.write('<!doctype html><meta charset="utf-8"><body style="background:#0b0912;color:#ece7fb;padding:40px;font-family:Tahoma">مش قادر أوصل للسيرفر. <a href="/app" style="color:#b79cff">رجوع</a>');document.close()});
+  var denied='<!doctype html><html lang="ar" dir="rtl"><meta charset="utf-8"><body style="background:#0b0912;color:#ece7fb;font-family:Tahoma,sans-serif;padding:48px;text-align:center"><h1 style="font-size:22px">مرفوض</h1><p style="color:#a9a3bd;font-size:14px">الصفحة دي للمدير بس. الحساب الحالي مش حساب مدير.</p><p style="color:#d9b866;font-weight:700">HTTP 403</p><p><a href="/app" style="color:#b79cff">رجوع للتطبيق</a></p></body></html>';
+  fetch(B+'/admin/page-key',{method:'POST',headers:{Authorization:'Bearer '+tok(),'Content-Type':'application/json'},body:'{}',cache:'no-store'})
+    .then(function(r){return r.json().catch(function(){return{}}).then(function(j){if(!r.ok)throw new Error(String(r.status));return j})})
+    .then(function(j){
+      if(!j||!j.url)throw new Error('no url');
+      var w=null;try{w=window.open(j.url,'_blank')}catch(e){}
+      if(!w){location.href=j.url}
+    })
+    .catch(function(){document.open();document.write(denied);document.close()});
 };
 function render(){
   if(!pw)return;
