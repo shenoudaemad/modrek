@@ -99,6 +99,7 @@ function row(p){
    +'<div><div class="k">رقم العملية</div><div class="v ltr">'+esc(p.ref)+'</div></div>'
    +'<div><div class="k">تاريخ التقديم</div><div class="v">'+fmt(p.created_at)+'</div></div>'
    +(p.decided_at?'<div><div class="k">تاريخ المراجعة</div><div class="v">'+fmt(p.decided_at)+'</div></div>':'')
+   +(p.decided_by?'<div><div class="k">بواسطة</div><div class="v ltr">'+esc(p.decided_by)+'</div></div>':'')
    +'</div>';
   if(p.note)h+='<div class="note">ملاحظة: '+esc(p.note)+'</div>';
   if(p.status==='pending')h+='<div class="acts"><button class="act ok" data-a="approve" data-i="'+p.id+'">موافقة</button><button class="act no" data-a="reject" data-i="'+p.id+'">رفض</button></div>';

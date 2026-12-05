@@ -169,7 +169,7 @@ window.mzAdminRequests=function(){
     var inner='<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px"><div style="min-width:0"><b dir="auto" style="font-size:14.5px;unicode-bidi:plaintext">'+esc(name)+'</b><span dir="ltr" style="display:block;color:#a99fc8;font-size:12px;unicode-bidi:plaintext;overflow:hidden;text-overflow:ellipsis">'+esc(p.email||'')+'</span></div>'+statusBadge(p.status)+'</div>'
      +'<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px;margin-bottom:10px">'
      +kv('الباقة',esc(LBL[p.plan]||p.plan))+kv('المبلغ',esc(p.amount)+' جنيه')+kv('رقم فودافون',esc(p.sender),1)+kv('رقم العملية',esc(p.ref),1)+kv('تاريخ التقديم',fmt(p.created_at))
-     +(p.decided_at?kv('تاريخ المراجعة',fmt(p.decided_at)):'')+'</div>';
+     +(p.decided_at?kv('تاريخ المراجعة',fmt(p.decided_at)):'')+(p.decided_by?kv('بواسطة',esc(p.decided_by),1):'')+'</div>';
     if(p.note)inner+='<div style="font-size:12px;color:#a99fc8;margin-bottom:8px">ملاحظة: '+esc(p.note)+'</div>';
     if(p.status==='pending')inner+='<div style="display:flex;gap:8px">'+btn('موافقة','data-a="approve" data-i="'+p.id+'"',OKB)+btn('رفض','data-a="reject" data-i="'+p.id+'"',NOB)+'</div>';
     return card(inner);

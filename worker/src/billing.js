@@ -256,7 +256,7 @@ export async function adminListPayments(env, status) {
   await ensureBillingSchema(env);
   const all = status === 'all';
   const st = ['pending', 'approved', 'rejected'].includes(status) ? status : 'pending';
-  const rows = (await env.DB.prepare('SELECT p.id, p.plan, p.amount, p.sender, p.ref, p.status, p.note, p.created_at, p.decided_at, u.email, u.name FROM payment_requests p LEFT JOIN users u ON u.id = p.user_id' + (all ? '' : ' WHERE p.status = ?') + ' ORDER BY p.id DESC LIMIT 100').bind(...(all ? [] : [st])).all()).results || [];
+  const rows = (await env.DB.prepare('SELECT p.id, p.plan, p.amount, p.sender, p.ref, p.status, p.note, p.created_at, p.decided_at, p.decided_by, u.email, u.name FROM payment_requests p LEFT JOIN users u ON u.id = p.user_id' + (all ? '' : ' WHERE p.status = ?') + ' ORDER BY p.id DESC LIMIT 100').bind(...(all ? [] : [st])).all()).results || [];
   const pend = await env.DB.prepare("SELECT COUNT(*) n FROM payment_requests WHERE status = 'pending'").first();
   // The four numbers the admin area shows at the top: pending, accepted, rejected, and money actually collected.
   const agg = await env.DB.prepare("SELECT SUM(CASE WHEN status = 'pending' THEN 1 ELSE 0 END) p, SUM(CASE WHEN status = 'approved' THEN 1 ELSE 0 END) a, SUM(CASE WHEN status = 'rejected' THEN 1 ELSE 0 END) r, SUM(CASE WHEN status = 'approved' THEN amount ELSE 0 END) total FROM payment_requests").first();
