@@ -25,11 +25,28 @@ function esc(x) {
 }
 
 // Subject and body for both cases. Kept in one place so the text a customer sees is reviewable here.
-export function decisionEmail({ kind, plan, amount, reason, name }) {
+export function decisionEmail({ kind, plan, amount, reason, name, at }) {
   const planAr = PLAN_AR[plan] || plan || '';
   const tier = TIER_OF[plan] || 'pro';
   const who = String(name || '').trim();
   const hi = who ? 'أهلًا ' + who + '،' : 'أهلًا،';
+  if (kind === 'submitted') {
+    let when = '';
+    try { when = new Date(Number(at) || Date.now()).toLocaleString('ar-EG', { timeZone: 'Africa/Cairo', day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' }); } catch (e) { when = ''; }
+    const subject = 'استلمنا طلب اشتراكك في Modrek — ' + planAr;
+    const text = [hi, '', 'وصلنا طلب الاشتراك بتاعك، وهو دلوقتي قيد المراجعة.', 'الباقة: ' + planAr, 'المبلغ: ' + amount + ' جنيه', when ? 'تاريخ الطلب: ' + when : '', '', 'التحويل بيتراجع يدوي، فالتفعيل مش فوري. أول ما يتراجع هتلاقي إيميل تاني بالنتيجة، وإشعار في التطبيق.', '', 'لو في حاجة مش واضحة، رد على الإيميل ده.', 'Modrek'].filter((x) => x !== '').join('\n');
+    const html = '<div dir="rtl" style="font-family:Tahoma,Arial,sans-serif;font-size:15px;line-height:1.9;color:#1b1530;max-width:560px;margin:0 auto">'
+      + '<p>' + esc(hi) + '</p>'
+      + '<p>وصلنا طلب الاشتراك بتاعك، وهو دلوقتي قيد المراجعة.</p>'
+      + '<table dir="rtl" style="border-collapse:collapse;margin:12px 0"><tr><td style="padding:4px 12px;color:#6b6480">الباقة</td><td style="padding:4px 12px;font-weight:700">' + esc(planAr) + '</td></tr>'
+      + '<tr><td style="padding:4px 12px;color:#6b6480">المبلغ</td><td style="padding:4px 12px;font-weight:700">' + esc(amount) + ' جنيه</td></tr>'
+      + (when ? '<tr><td style="padding:4px 12px;color:#6b6480">تاريخ الطلب</td><td style="padding:4px 12px">' + esc(when) + '</td></tr>' : '')
+      + '</table>'
+      + '<p>التحويل بيتراجع يدوي، فالتفعيل مش فوري. أول ما يتراجع هتلاقي إيميل تاني بالنتيجة، وإشعار في التطبيق.</p>'
+      + '<p style="color:#6b6480;font-size:13px">لو في حاجة مش واضحة، رد على الإيميل ده.</p>'
+      + '<p style="color:#6b6480;font-size:13px;margin-bottom:0">Modrek</p></div>';
+    return { subject, text, html };
+  }
   if (kind === 'approved') {
     const subject = 'اشتراكك في Modrek اتفعّل — ' + planAr;
     const items = (BENEFITS[tier] || []).map((b) => '<li style="margin:6px 0">' + esc(b) + '</li>').join('');
@@ -62,14 +79,15 @@ export function decisionEmail({ kind, plan, amount, reason, name }) {
 }
 
 // Queue the message for a decision. Never throws: a mail problem cannot roll back an approval.
-export async function queueDecisionEmail(env, { userId, kind, plan, amount, reason }) {
+export async function queueDecisionEmail(env, { userId, kind, plan, amount, reason, at }) {
   try {
     await ensureEmailSchema(env);
     const u = await env.DB.prepare('SELECT email, name FROM users WHERE id = ?').bind(String(userId)).first();
     const to = u && String(u.email || '').trim();
     if (!to) return { queued: false, reason: 'no_email' };
+    const stamp = Number(at) || Date.now();
     const r = await env.DB.prepare('INSERT INTO email_outbox (user_id, to_email, kind, plan, amount, reason, status, attempts, next_at, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, ?)')
-      .bind(String(userId), to, String(kind), String(plan || ''), Number(amount) || 0, String(reason || '').slice(0, 300), 'queued', Date.now(), Date.now()).run();
+      .bind(String(userId), to, String(kind), String(plan || ''), Number(amount) || 0, String(reason || '').slice(0, 300), 'queued', Date.now(), stamp).run();
     return { queued: true, id: (r.meta && r.meta.last_row_id) || null, to };
   } catch (e) { return { queued: false, error: String(e).slice(0, 120) }; }
 }
@@ -81,7 +99,7 @@ function senderAddress(env) {
 // One provider call. Brevo first (a verified single sender address is enough, no domain needed), then
 // Resend if that is what is configured. With no key the row stays queued and nothing is sent.
 async function sendOne(env, row) {
-  const msg = decisionEmail({ kind: row.kind, plan: row.plan, amount: row.amount, reason: row.reason, name: row.name });
+  const msg = decisionEmail({ kind: row.kind, plan: row.plan, amount: row.amount, reason: row.reason, name: row.name, at: row.created_at });
   const brevo = String(env.BREVO_API_KEY || '');
   const resend = String(env.RESEND_API_KEY || '');
   if (brevo) {
@@ -112,7 +130,7 @@ export async function drainEmailOutbox(env, limit = 20) {
   await ensureEmailSchema(env);
   const out = { sent: 0, failed: 0, skipped: 0 };
   try {
-    const rows = (await env.DB.prepare("SELECT o.id, o.user_id, o.to_email, o.kind, o.plan, o.amount, o.reason, o.attempts, u.name FROM email_outbox o LEFT JOIN users u ON u.id = o.user_id WHERE o.status = 'queued' AND (o.next_at IS NULL OR o.next_at <= ?) ORDER BY o.id LIMIT ?").bind(Date.now(), limit).all()).results || [];
+    const rows = (await env.DB.prepare("SELECT o.id, o.user_id, o.to_email, o.kind, o.plan, o.amount, o.reason, o.attempts, o.created_at, u.name FROM email_outbox o LEFT JOIN users u ON u.id = o.user_id WHERE o.status = 'queued' AND (o.next_at IS NULL OR o.next_at <= ?) ORDER BY o.id LIMIT ?").bind(Date.now(), limit).all()).results || [];
     for (const row of rows) {
       if (!String(env.BREVO_API_KEY || env.RESEND_API_KEY || '')) { out.skipped++; continue; }
       const res = await sendOne(env, row);

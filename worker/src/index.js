@@ -1169,7 +1169,7 @@ async function handleAccountDelete(request, env, origin) {
   if (a.error) return a.error;
   await ensureMemSchema(env);
   // optional tables are created lazily elsewhere; a missing one must not block deletion
-  for (const t of ['connections', 'pending_actions', 'actions_log', 'reminders', 'usage_daily', 'bot_links']) {
+  for (const t of ['connections', 'pending_actions', 'actions_log', 'reminders', 'usage_daily', 'bot_links', 'payment_requests', 'subscriptions', 'email_outbox', 'security_blocks', 'admin_logins']) {
     try { await env.DB.prepare('DELETE FROM ' + t + ' WHERE user_id = ?').bind(a.user.id).run(); } catch (e) { /* table may not exist yet */ }
   }
   await env.DB.batch([

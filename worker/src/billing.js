@@ -152,9 +152,12 @@ export async function handleBilling(request, env, origin, deps, path) {
     let ipr = ''; try { ipr = request.headers.get('CF-Connecting-IP') || ''; } catch (e) {}
     await env.DB.prepare('INSERT INTO payment_requests (user_id, plan, amount, sender, ref, created_at, ip) VALUES (?, ?, ?, ?, ?, ?, ?)').bind(uid, planKey, plan.price, sender, ref, Date.now(), ipr).run();
     // Signals are checked on this request, not by a later sweep: a block lands while the request is being made.
+    // The customer hears about the submission right away; the queue insert is the only cost on this path,
+    // so a slow mail provider can never hold up or fail the request itself.
+    const submittedMail = await queueDecisionEmail(env, { userId: uid, kind: 'submitted', plan: planKey, amount: plan.price, at: Date.now() });
     let blocked = [];
     if (deps && typeof deps.onPaymentRequest === 'function') { try { blocked = (await deps.onPaymentRequest(env, uid)) || []; } catch (e) {} }
-    return jsonOk({ ok: true, blocked }, origin);
+    return jsonOk({ ok: true, blocked, email: submittedMail }, origin);
   }
   return jsonError(404, 'Not found', origin, 'not_found_error');
 }
