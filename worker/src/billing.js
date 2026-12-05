@@ -21,6 +21,49 @@ export const BILLING_CONFIG = {
 };
 export const MAX_MODEL = 'claude-opus-5-5';
 const DAY_MS = 86400000;
+// Rejected request -> no new payment request for this many days, then it lifts by itself.
+export const REJECT_BLOCK_DAYS = 10;
+export const REJECT_BLOCK_MS = REJECT_BLOCK_DAYS * DAY_MS;
+// Third rejection is permanent: the counter only ever grows, so this cannot be waited out.
+export const REJECT_PERMANENT_AT = 3;
+
+// Active submission block for one account, or null. An expired row is cleared here, so the block lifts
+// on its own with no cron and no admin action.
+export async function submitBlockState(env, uid) {
+  await ensureBillingSchema(env);
+  const row = await env.DB.prepare('SELECT user_id, until, reason, created_at, reject_count, permanent FROM payment_submit_blocks WHERE user_id = ?').bind(String(uid)).first();
+  if (!row) return null;
+  const count = Number(row.reject_count) || 0;
+  const until = Number(row.until) || 0;
+  if (Number(row.permanent) === 1) return { until: 0, days_left: null, permanent: true, reject_count: count, reason: String(row.reason || '') };
+  if (until <= Date.now()) return null; // expired on its own; the count stays on the account
+  const days = Math.max(1, Math.ceil((until - Date.now()) / DAY_MS));
+  return { until, days_left: days, permanent: false, reject_count: count, reason: String(row.reason || '') };
+}
+export async function liftSubmitBlock(env, uid) {
+  await ensureBillingSchema(env);
+  // A manual lift clears the block but keeps the rejection count: only an admin decision lifts it, and the
+  // history of how many rejections an account has stays on the record.
+  const r = await env.DB.prepare('UPDATE payment_submit_blocks SET until = 0, permanent = 0 WHERE user_id = ? AND (until > ? OR permanent = 1)').bind(String(uid), Date.now()).run();
+  return { lifted: !!(r.meta && r.meta.changes > 0) };
+}
+async function startSubmitBlock(env, uid, reason, by) {
+  const now = Date.now();
+  const prev = await env.DB.prepare('SELECT reject_count FROM payment_submit_blocks WHERE user_id = ?').bind(String(uid)).first();
+  const count = (Number(prev && prev.reject_count) || 0) + 1;
+  const permanent = count >= REJECT_PERMANENT_AT ? 1 : 0;
+  const until = permanent ? 0 : now + REJECT_BLOCK_MS;
+  await env.DB.prepare('INSERT INTO payment_submit_blocks (user_id, until, reason, created_at, by, reject_count, permanent) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT(user_id) DO UPDATE SET until = excluded.until, reason = excluded.reason, created_at = excluded.created_at, by = excluded.by, reject_count = excluded.reject_count, permanent = excluded.permanent').bind(String(uid), until, String(reason || '').slice(0, 200), now, String(by || 'reject'), count, permanent).run();
+  return { until, days_left: permanent ? null : REJECT_BLOCK_DAYS, permanent: !!permanent, reject_count: count };
+}
+export function submitBlockMessage(block) {
+  if (block && block.permanent) return 'مش هتقدر تبعت طلبات دفع جديدة على الحساب ده. لو في حاجة غلط، كلّمنا من صفحة الدعم.';
+  let d = '';
+  try { d = new Date(Number(block.until)).toLocaleDateString('ar-EG', { timeZone: 'Africa/Cairo', day: 'numeric', month: 'long', year: 'numeric' }); } catch (e) {}
+  const days = Number(block.days_left) || 1;
+  const dn = days === 1 ? 'يوم واحد' : days === 2 ? 'يومين' : (days.toLocaleString('ar-EG') + ' يوم');
+  return 'مش هتقدر تبعت طلب دفع جديد قبل ' + d + ' — باقي ' + dn + '.';
+}
 
 let schemaOk = false;
 export async function ensureBillingSchema(env) {
@@ -28,6 +71,15 @@ export async function ensureBillingSchema(env) {
   await env.DB.prepare('CREATE TABLE IF NOT EXISTS subscriptions (user_id TEXT PRIMARY KEY, plan TEXT NOT NULL, expires_at INTEGER NOT NULL, updated_at INTEGER NOT NULL)').run();
   await env.DB.prepare("CREATE TABLE IF NOT EXISTS payment_requests (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id TEXT NOT NULL, plan TEXT NOT NULL, amount INTEGER NOT NULL, sender TEXT NOT NULL, ref TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'pending', note TEXT, created_at INTEGER NOT NULL, decided_at INTEGER, decided_by TEXT, seen INTEGER NOT NULL DEFAULT 0)").run();
   await env.DB.prepare('CREATE TABLE IF NOT EXISTS free_usage (key TEXT NOT NULL, day TEXT NOT NULL, n INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (key, day))').run();
+  // A rejected payment request stops new requests for a fixed number of days, with an explicit expiry.
+  // Nothing sweeps the table: an expired row is simply not a block any more, and the next check deletes it.
+  await env.DB.prepare('CREATE TABLE IF NOT EXISTS payment_submit_blocks (user_id TEXT PRIMARY KEY, until INTEGER NOT NULL, reason TEXT, created_at INTEGER NOT NULL, by TEXT)').run();
+  // reject_count lives on the account and never resets by itself; permanent means no expiry at all.
+  for (const col of ['reject_count INTEGER NOT NULL DEFAULT 0', 'permanent INTEGER NOT NULL DEFAULT 0']) {
+    const nm = col.split(' ')[0];
+    const has = await env.DB.prepare("SELECT 1 AS x FROM pragma_table_info('payment_submit_blocks') WHERE name = ?").bind(nm).first();
+    if (!has) await env.DB.prepare('ALTER TABLE payment_submit_blocks ADD COLUMN ' + col).run();
+  }
   schemaOk = true;
 }
 
@@ -110,13 +162,37 @@ export async function statusFor(env, uid) {
   const appr = await env.DB.prepare("SELECT id, plan FROM payment_requests WHERE user_id = ? AND status = 'approved' AND seen = 0 ORDER BY id DESC LIMIT 1").bind(uid).first();
   let blocked = null;
   try { const b = await env.DB.prepare('SELECT reason FROM security_blocks WHERE user_id = ? AND active = 1 LIMIT 1').bind(uid).first(); if (b) blocked = b.reason; } catch (e) {}
+  const sblock = await submitBlockState(env, uid);
   return {
     blocked,
+    submit_block: sblock,
     max: hasMax(ent), pro: hasPro(ent), tier: ent.tier, admin: ent.admin, subscribed: ent.subscribed, plan: ent.plan, expires_at: ent.expires_at, expired: ent.expired,
     free: { limit: lim, used, remaining: lim === null ? null : Math.max(0, lim - used) },
     pending: pend || null, rejected: rej || null, approved: appr || null,
     config: pubConfig(env),
   };
+}
+
+// In-app notices: the same three payment events as the email, shown inside the app.
+// A notice is the payment row itself: the kind comes from its status, and `seen` is the dismiss flag,
+// so nothing can drift between what the app shows and what the server has.
+const NOTICE_KIND = { pending: 'submitted', approved: 'approved', rejected: 'rejected' };
+function noticeOf(row) {
+  const planAr = (BILLING_CONFIG.plans[row.plan] && BILLING_CONFIG.plans[row.plan].label) || row.plan || '';
+  const amount = Number(row.amount) || 0;
+  const amt = amount.toLocaleString('ar-EG');
+  const kind = NOTICE_KIND[row.status] || 'submitted';
+  let text = '';
+  if (kind === 'approved') text = 'اشتراكك اتفعّل: ' + planAr + ' · ' + amt + ' جنيه';
+  else if (kind === 'rejected') text = 'طلب ' + planAr + ' ما اتموافقش عليه · ' + amt + ' جنيه' + (row.note ? ' — ' + row.note : '');
+  else text = 'طلب ' + planAr + ' وصلنا · ' + amt + ' جنيه · قيد المراجعة';
+  return { id: Number(row.id), kind, plan: String(row.plan || ''), plan_label: planAr, amount, text, note: row.note || null, at: Number(row.decided_at || row.created_at) || 0, seen: !!row.seen };
+}
+export async function listNotices(env, uid) {
+  await ensureBillingSchema(env);
+  const rows = (await env.DB.prepare('SELECT id, plan, amount, status, note, created_at, decided_at, seen FROM payment_requests WHERE user_id = ? ORDER BY id DESC LIMIT 30').bind(String(uid)).all()).results || [];
+  const items = rows.map(noticeOf);
+  return { unseen: items.filter((i) => !i.seen).length, items };
 }
 
 export async function handleBilling(request, env, origin, deps, path) {
@@ -127,15 +203,28 @@ export async function handleBilling(request, env, origin, deps, path) {
   await ensureBillingSchema(env);
   const uid = a.user.id;
   if (path === '/billing/status' && request.method === 'GET') return jsonOk(await statusFor(env, uid), origin);
+  if (path === '/billing/notices' && request.method === 'GET') return jsonOk(await listNotices(env, uid), origin);
   if (request.method !== 'POST') return jsonError(405, 'Method not allowed', origin, 'invalid_request_error');
   let body;
   try { body = await request.json(); } catch (e) { return jsonError(400, 'Invalid JSON body', origin, 'invalid_request_error'); }
+  // Dismiss one notice or all of them. Always scoped to the caller's own rows, never to a bare id.
+  if (path === '/billing/notices/seen') {
+    const all = !!(body && body.all);
+    const id = Number(body && body.id) || 0;
+    if (!all && !id) return jsonError(400, 'اختار إشعار', origin, 'invalid_request_error');
+    if (all) await env.DB.prepare('UPDATE payment_requests SET seen = 1 WHERE user_id = ?').bind(uid).run();
+    else await env.DB.prepare('UPDATE payment_requests SET seen = 1 WHERE user_id = ? AND id = ?').bind(uid, id).run();
+    return jsonOk(await listNotices(env, uid), origin);
+  }
   if (path === '/billing/ack') {
     await env.DB.prepare("UPDATE payment_requests SET seen = 1 WHERE user_id = ? AND status IN ('approved','rejected')").bind(uid).run();
     return jsonOk({ ok: true }, origin);
   }
   if (path === '/billing/request') {
     try { const blk = await env.DB.prepare('SELECT reason FROM security_blocks WHERE user_id = ? AND active = 1 LIMIT 1').bind(uid).first(); if (blk) return jsonError(403, 'الحساب ده محجوب: ' + blk.reason, origin, 'account_blocked'); } catch (e) {}
+    // A rejection blocks only this action, for a fixed window, and the message says when it ends.
+    const sblock = await submitBlockState(env, uid);
+    if (sblock) return jsonError(403, submitBlockMessage(sblock), origin, 'submit_blocked');
     const num = String(env.VODAFONE_CASH_NUMBER || '');
     if (!num) return jsonError(503, 'الدفع مش متاح دلوقتي', origin, 'api_error');
     const plan = BILLING_CONFIG.plans[String(body.plan || '')];
@@ -169,7 +258,14 @@ export async function adminListPayments(env, status) {
   const st = ['pending', 'approved', 'rejected'].includes(status) ? status : 'pending';
   const rows = (await env.DB.prepare('SELECT p.id, p.plan, p.amount, p.sender, p.ref, p.status, p.note, p.created_at, p.decided_at, u.email, u.name FROM payment_requests p LEFT JOIN users u ON u.id = p.user_id' + (all ? '' : ' WHERE p.status = ?') + ' ORDER BY p.id DESC LIMIT 100').bind(...(all ? [] : [st])).all()).results || [];
   const pend = await env.DB.prepare("SELECT COUNT(*) n FROM payment_requests WHERE status = 'pending'").first();
-  return { payments: rows, pending: pend ? pend.n : 0 };
+  // The four numbers the admin area shows at the top: pending, accepted, rejected, and money actually collected.
+  const agg = await env.DB.prepare("SELECT SUM(CASE WHEN status = 'pending' THEN 1 ELSE 0 END) p, SUM(CASE WHEN status = 'approved' THEN 1 ELSE 0 END) a, SUM(CASE WHEN status = 'rejected' THEN 1 ELSE 0 END) r, SUM(CASE WHEN status = 'approved' THEN amount ELSE 0 END) total FROM payment_requests").first();
+  // Active submission blocks, expired ones dropped on read, so the admin page always shows what is real now.
+  const now = Date.now();
+  const bl = (await env.DB.prepare('SELECT b.user_id, b.until, b.reason, b.created_at, b.reject_count, b.permanent, u.email, u.name FROM payment_submit_blocks b LEFT JOIN users u ON u.id = b.user_id WHERE b.permanent = 1 OR b.until > ? ORDER BY b.permanent DESC, b.until ASC LIMIT 100').bind(now).all()).results || [];
+  const blocks = bl.map((b) => ({ user_id: b.user_id, email: b.email || '', name: b.name || '', reason: b.reason || '', created_at: Number(b.created_at) || 0, until: Number(b.until) || 0, permanent: Number(b.permanent) === 1, reject_count: Number(b.reject_count) || 0, days_left: Number(b.permanent) === 1 ? null : Math.max(1, Math.ceil((Number(b.until) - now) / DAY_MS)) }));
+  const counts = { pending: Number(agg && agg.p) || 0, approved: Number(agg && agg.a) || 0, rejected: Number(agg && agg.r) || 0, total_collected: Number(agg && agg.total) || 0 };
+  return { payments: rows, pending: pend ? pend.n : 0, counts, submit_blocks: blocks, reject_block_days: REJECT_BLOCK_DAYS, reject_permanent_at: REJECT_PERMANENT_AT };
 }
 export async function adminDecide(env, adminEmail, id, action, note) {
   await ensureBillingSchema(env);
@@ -198,6 +294,8 @@ export async function adminDecide(env, adminEmail, id, action, note) {
   }
   const why = String(note || '').slice(0, 200) || '';
   await env.DB.prepare("UPDATE payment_requests SET status = 'rejected', note = ?, decided_at = ?, decided_by = ?, seen = 0 WHERE id = ?").bind(why || null, now, adminEmail, id).run();
+  // The 10-day window starts here and expires on its own: an explicit timestamp, never a permanent flag.
+  const sblock = await startSubmitBlock(env, p.user_id, why || 'الطلب اترفض', adminEmail);
   const mail = await queueDecisionEmail(env, { userId: p.user_id, kind: 'rejected', plan: p.plan, amount: p.amount, reason: why });
-  return { ok: true, email: mail };
+  return { ok: true, email: mail, submit_block: sblock };
 }

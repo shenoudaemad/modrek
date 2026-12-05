@@ -115,88 +115,153 @@ function planCards(c){
   return '<div class="mzgrp">Pro — للمميزات</div><div class="mzp">'+planCard(c,'pro_yearly','الأوفر')+planCard(c,'pro_monthly','')+'</div>'
    +'<div class="mzgrp">Max — كل حاجة في Pro وأكتر</div><div class="mzp">'+planCard(c,'yearly','')+planCard(c,'monthly','')+'</div>';
 }
-// Admin payments screen, inside the app: same session, one tap, no tab and no URL to type.
-// Everything it reads still comes from the gated admin routes, which check the admin on the server.
+// Admin area, inside the app: same session, one tap, no separate URL.
+// Three sections (requests, users, log) plus the four numbers at the top. Every read and every action goes
+// through the gated /admin routes, which check the admin on the server on each call.
 window.mzAdminRequests=function(){
   var old=document.getElementById('mzAdP');if(old&&old.parentNode)old.parentNode.removeChild(old);
   try{if(window.mzPaywallClose)window.mzPaywallClose();var pwEl=document.getElementById('mzPw');if(pwEl)pwEl.classList.remove('on');}catch(e){}
   var host=document.createElement('div');host.id='mzAdP';
-  host.style.cssText='display:block;position:fixed;inset:0;z-index:2147483000;background:radial-gradient(900px 420px at 85% -10%,rgba(124,92,219,.22),transparent 60%),#0b0912;overflow:auto;-webkit-overflow-scrolling:touch;padding:14px 14px 40px;direction:rtl;color:#ece7fb;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Tahoma,sans-serif';
+  host.style.cssText='display:block;position:fixed;inset:0;z-index:2147483000;background:radial-gradient(900px 420px at 85% -10%,rgba(124,92,219,.22),transparent 60%),#0b0912;overflow:auto;-webkit-overflow-scrolling:touch;padding:14px 12px 40px;direction:rtl;color:#ece7fb;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Tahoma,sans-serif';
   host.innerHTML='<div style="max-width:760px;margin:0 auto">'
-   +'<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px">'
-   +'<div><div style="font-size:18px;font-weight:800;color:#f1d98f">طلبات الدفع</div><div style="font-size:12px;color:#a99fc8">فودافون كاش · مراجعة يدوية</div></div>'
+   +'<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:12px">'
+   +'<div><div style="font-size:18px;font-weight:800;color:#f1d98f">لوحة الإدارة</div><div style="font-size:12px;color:#a99fc8">Modrek · فودافون كاش</div></div>'
    +'<button type="button" id="mzAdX" style="width:38px;height:38px;border-radius:50%;border:1px solid rgba(217,184,102,.35);background:rgba(124,92,219,.16);color:#ece7fb;font-size:20px;line-height:1">×</button></div>'
-   +'<div id="mzAdCount" style="display:inline-block;background:linear-gradient(135deg,#d9b866,#b79cff);color:#150f06;font-weight:800;border-radius:999px;padding:5px 12px;font-size:13px">…</div>'
-   +'<div id="mzAdTabs" style="display:flex;gap:6px;flex-wrap:wrap;margin:12px 0"></div>'
+   +'<div id="mzAdStats" style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:12px"></div>'
+   +'<div id="mzAdNav" style="display:flex;gap:6px;margin-bottom:12px"></div>'
+   +'<div id="mzAdTabs" style="display:flex;gap:6px;flex-wrap:wrap;margin:0 0 10px"></div>'
    +'<div id="mzAdList"></div></div>';
   document.body.appendChild(host);
-  var LIST=document.getElementById('mzAdList'),TABS=document.getElementById('mzAdTabs'),CNT=document.getElementById('mzAdCount');
-  var cur='all',busy=false;
+  var STATS=document.getElementById('mzAdStats'),NAV=document.getElementById('mzAdNav'),TABS=document.getElementById('mzAdTabs'),LIST=document.getElementById('mzAdList');
+  var section='req',tab='all',COUNT={pending:0,approved:0,rejected:0,total_collected:0};
   var LBL={pro_monthly:'Pro شهري',pro_yearly:'Pro سنوي',monthly:'Max شهري',yearly:'Max سنوي'};
   function esc(x){return String(x==null?'':x).replace(/[&<>"']/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
-  function fmt(ms){try{return new Date(Number(ms)).toLocaleString('ar-EG',{timeZone:'Africa/Cairo',day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'})}catch(e){return ''}}
+  function fmt(ms){if(!ms)return '—';try{return new Date(Number(ms)).toLocaleString('ar-EG',{timeZone:'Africa/Cairo',day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'})}catch(e){return ''}}
+  function day(ms){if(!ms)return '—';try{return new Date(Number(ms)).toLocaleDateString('ar-EG',{timeZone:'Africa/Cairo',day:'numeric',month:'long',year:'numeric'})}catch(e){return ''}}
   function hdrs(){return {'Authorization':'Bearer '+tok(),'Content-Type':'application/json'}}
   function get(u){return fetch(B+u,{headers:hdrs(),cache:'no-store'}).then(function(r){if(!r.ok)throw new Error('HTTP '+r.status);return r.json()})}
   function post(u,b){return fetch(B+u,{method:'POST',headers:hdrs(),body:JSON.stringify(b||{})}).then(function(r){return r.json().catch(function(){return{}}).then(function(j){if(!r.ok)throw new Error((j.error&&j.error.message)||('HTTP '+r.status));return j})})}
-  function tabBtn(k,t){return '<button type="button" data-s="'+k+'" style="border:1px solid '+(cur===k?'#b79cff':'rgba(183,156,255,.25)')+';background:'+(cur===k?'rgba(183,156,255,.2)':'rgba(20,17,34,.9)')+';color:#ece7fb;border-radius:999px;padding:6px 14px;font-size:13px">'+t+'</button>'}
-  function tabs(n){TABS.innerHTML=tabBtn('all','الكل')+tabBtn('pending','قيد المراجعة')+tabBtn('approved','مقبول')+tabBtn('rejected','مرفوض')+tabBtn('blocked','محظور'+(n?' ('+n+')':''));TABS.querySelectorAll('button').forEach(function(b){b.onclick=function(){cur=b.getAttribute('data-s');load()}})}
-  function statusBadge(s){var c=s==='pending'?'#e0b34d':s==='approved'?'#4ec98a':'#e06c6c';var t=s==='pending'?'قيد المراجعة':s==='approved'?'مقبول':'مرفوض';return '<span style="font-size:11.5px;font-weight:700;border-radius:999px;padding:3px 10px;background:'+c+'22;color:'+c+'">'+t+'</span>'}
   function kv(k,v,ltr){return '<div><div style="font-size:11px;color:#a99fc8;margin-bottom:2px">'+k+'</div><div style="font-size:13.5px;font-weight:600;'+(ltr?'direction:ltr;text-align:right;font-family:ui-monospace,Menlo,monospace':'')+'">'+v+'</div></div>'}
+  function card(inner,border){return '<div style="background:#141122;border:1px solid '+(border||'rgba(183,156,255,.18)')+';border-radius:16px;padding:12px 14px;margin-bottom:10px">'+inner+'</div>'}
+  function badge(txt,col){return '<span style="font-size:11.5px;font-weight:700;border-radius:999px;padding:3px 10px;background:'+col+'22;color:'+col+';white-space:nowrap">'+txt+'</span>'}
+  function statusBadge(s){return badge(s==='pending'?'قيد المراجعة':s==='approved'?'مقبول':'مرفوض',s==='pending'?'#e0b34d':s==='approved'?'#4ec98a':'#e06c6c')}
+  function tierBadge(a){if(a.admin)return badge('مدير','#b79cff');if(a.tier==='max')return badge('Max','#d9b866');if(a.tier==='pro')return badge('Pro','#b79cff');return badge('مجاني','#8f8f95')}
+  function btn(label,attrs,style){return '<button type="button" '+attrs+' style="'+(style||'flex:1;border:0;border-radius:10px;padding:9px 0;font-size:14px;font-weight:700;')+'">'+label+'</button>'}
+  var OKB='background:#4ec98a;color:#06150d',NOB='border:1px solid rgba(224,108,108,.45);background:rgba(224,108,108,.18);color:#ffb3b3',GLDB='border:1px solid rgba(217,184,102,.35);background:rgba(217,184,102,.12);color:#f1d98f';
+
+  function drawStats(){
+    var box=function(t,v,col){return '<div style="background:#141122;border:1px solid rgba(183,156,255,.18);border-radius:14px;padding:10px 12px"><div style="font-size:11px;color:#a99fc8">'+t+'</div><div style="font-size:19px;font-weight:800;color:'+col+';margin-top:2px">'+v+'</div></div>'};
+    STATS.innerHTML=box('مستني المراجعة',ar(COUNT.pending),'#e0b34d')+box('مقبول',ar(COUNT.approved),'#4ec98a')+box('مرفوض',ar(COUNT.rejected),'#e06c6c')+box('إجمالي المحصل',ar(COUNT.total_collected)+' جنيه','#f1d98f');
+  }
+  function drawNav(){
+    var t=[['req','الطلبات'],['users','المستخدمين'],['log','السجل']];
+    NAV.innerHTML=t.map(function(x){var on=section===x[0];return '<button type="button" data-n="'+x[0]+'" style="flex:1;border:1px solid '+(on?'#b79cff':'rgba(183,156,255,.25)')+';background:'+(on?'rgba(183,156,255,.22)':'rgba(20,17,34,.9)')+';color:#ece7fb;border-radius:12px;padding:9px 0;font-size:13.5px;font-weight:700">'+x[1]+'</button>'}).join('');
+    NAV.querySelectorAll('button').forEach(function(b){b.onclick=function(){section=b.getAttribute('data-n');show()}});
+  }
+  function drawTabs(){
+    if(section!=='req'){TABS.innerHTML='';return}
+    var t=[['all','الكل'],['pending','معلق'],['approved','مقبول'],['rejected','مرفوض'],['blocked','محظور']];
+    TABS.innerHTML=t.map(function(x){var on=tab===x[0];return '<button type="button" data-t="'+x[0]+'" style="border:1px solid '+(on?'#b79cff':'rgba(183,156,255,.25)')+';background:'+(on?'rgba(183,156,255,.2)':'rgba(20,17,34,.9)')+';color:#ece7fb;border-radius:999px;padding:6px 13px;font-size:13px">'+x[1]+'</button>'}).join('');
+    TABS.querySelectorAll('button').forEach(function(b){b.onclick=function(){tab=b.getAttribute('data-t');load()}});
+  }
   function payCard(p){
     var name=p.name&&String(p.name).trim()?p.name:'—';
-    var h='<div style="background:#141122;border:1px solid rgba(183,156,255,.18);border-radius:16px;padding:12px 14px;margin-bottom:10px">'
-     +'<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px"><div><b dir="auto" style="font-size:14.5px;unicode-bidi:plaintext">'+esc(name)+'</b><span dir="ltr" style="display:block;color:#a99fc8;font-size:12px;unicode-bidi:plaintext">'+esc(p.email||'')+'</span></div>'+statusBadge(p.status)+'</div>'
-     +'<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;margin-bottom:10px">'
+    var inner='<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px"><div style="min-width:0"><b dir="auto" style="font-size:14.5px;unicode-bidi:plaintext">'+esc(name)+'</b><span dir="ltr" style="display:block;color:#a99fc8;font-size:12px;unicode-bidi:plaintext;overflow:hidden;text-overflow:ellipsis">'+esc(p.email||'')+'</span></div>'+statusBadge(p.status)+'</div>'
+     +'<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:8px;margin-bottom:10px">'
      +kv('الباقة',esc(LBL[p.plan]||p.plan))+kv('المبلغ',esc(p.amount)+' جنيه')+kv('رقم فودافون',esc(p.sender),1)+kv('رقم العملية',esc(p.ref),1)+kv('تاريخ التقديم',fmt(p.created_at))
      +(p.decided_at?kv('تاريخ المراجعة',fmt(p.decided_at)):'')+'</div>';
-    if(p.status==='pending')h+='<div style="display:flex;gap:8px"><button type="button" data-a="approve" data-i="'+p.id+'" style="flex:1;border:0;border-radius:10px;padding:9px 0;font-size:14px;font-weight:700;background:#4ec98a;color:#06150d">موافقة</button>'
-      +'<button type="button" data-a="reject" data-i="'+p.id+'" style="flex:1;border:1px solid rgba(224,108,108,.45);border-radius:10px;padding:9px 0;font-size:14px;font-weight:700;background:rgba(224,108,108,.18);color:#ffb3b3">رفض</button></div>';
-    return h+'</div>';
+    if(p.note)inner+='<div style="font-size:12px;color:#a99fc8;margin-bottom:8px">ملاحظة: '+esc(p.note)+'</div>';
+    if(p.status==='pending')inner+='<div style="display:flex;gap:8px">'+btn('موافقة','data-a="approve" data-i="'+p.id+'"',OKB)+btn('رفض','data-a="reject" data-i="'+p.id+'"',NOB)+'</div>';
+    return card(inner);
   }
-  function blockCard(x){
-    var nm=x.name&&String(x.name).trim()?x.name:(x.email||x.user_id);
-    return '<div style="background:#141122;border:1px solid rgba(224,108,108,.45);border-radius:16px;padding:12px 14px;margin-bottom:10px">'
-     +'<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px"><div><b dir="auto" style="font-size:14.5px;unicode-bidi:plaintext">'+esc(nm)+'</b><span dir="ltr" style="display:block;color:#a99fc8;font-size:12px">'+esc(x.email||'')+'</span></div><span style="font-size:11.5px;font-weight:700;border-radius:999px;padding:3px 10px;background:rgba(224,108,108,.16);color:#e06c6c">محجوب</span></div>'
-     +'<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;margin-bottom:10px">'
-     +kv('السبب',esc(x.reason))+kv('الدليل',esc(x.evidence||'-'),1)+kv('التاريخ',fmt(x.created_at))+kv('بواسطة',esc(x.by||'auto'))+'</div>'
-     +'<button type="button" data-u="'+esc(x.user_id)+'" style="width:100%;border:0;border-radius:10px;padding:9px 0;font-size:14px;font-weight:700;background:#4ec98a;color:#06150d">فك الحجب</button></div>';
+  function sbCard(x){
+    var nm=x.name&&String(x.name).trim()?x.name:(x.email||x.user_id),perm=!!x.permanent,col=perm?'#e06c6c':'#e0b34d';
+    var tag=perm?'دائم':'باقي '+esc(x.days_left)+' يوم';
+    var inner='<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px"><div style="min-width:0"><b dir="auto" style="font-size:14.5px;unicode-bidi:plaintext">'+esc(nm)+'</b><span dir="ltr" style="display:block;color:#a99fc8;font-size:12px">'+esc(x.email||'')+'</span></div>'+badge('ممنوع من الدفع · '+tag,col)+'</div>'
+     +'<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:8px;margin-bottom:10px">'
+     +kv('عدد الرفض',esc(x.reject_count)+' مرة')+kv('السبب',esc(x.reason||'-'))+kv(perm?'الحالة':'بينتهي',perm?'دائم — مش بينتهي لوحده':fmt(x.until))+'</div>'
+     +btn(perm?'فك الحجب الدائم':'فك الحجب قبل الميعاد','data-sb="'+esc(x.user_id)+'"','width:100%;border:0;border-radius:10px;padding:9px 0;font-size:14px;font-weight:700;'+(perm?OKB:GLDB));
+    return card(inner,'rgba(224,108,108,.4)');
   }
+  function userCard(a){
+    var nm=a.name&&String(a.name).trim()?a.name:(a.email||a.id);
+    var blk=a.blocked?(a.permanent?'<span style="color:#ffb3b3">محجوب دائم</span>':'<span style="color:#f1d98f">محجوب لحد '+day(a.block_until)+'</span>'):'<span style="color:#8f8f95">مش محجوب</span>';
+    var inner='<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px"><div style="min-width:0"><b dir="auto" style="font-size:14.5px;unicode-bidi:plaintext">'+esc(nm)+'</b><span dir="ltr" style="display:block;color:#a99fc8;font-size:12px;overflow:hidden;text-overflow:ellipsis">'+esc(a.email||'')+'</span></div>'+tierBadge(a)+'</div>'
+     +'<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:8px;margin-bottom:8px">'
+     +kv('الباقة',a.plan?(esc(LBL[a.plan]||a.plan)):'مجاني')
+     +kv('بينتهي',a.expires_at?day(a.expires_at):'—')
+     +kv('عدد الرفض',ar(a.reject_count)+' مرة')
+     +kv('الحجب',blk)+'</div>';
+    if(a.blocked)inner+=btn(a.permanent?'فك الحجب الدائم':'فك الحجب قبل الميعاد','data-sb="'+esc(a.id)+'"','width:100%;border:0;border-radius:10px;padding:9px 0;font-size:14px;font-weight:700;'+(a.permanent?OKB:GLDB));
+    return card(inner,a.blocked?'rgba(224,108,108,.4)':'rgba(183,156,255,.18)');
+  }
+  function logCard(e){
+    var nm=e.name&&String(e.name).trim()?e.name:(e.email||'—');
+    var b,k;
+    if(e.kind==='reject'){b=badge('رفض','#e06c6c');k='طلب '+esc(LBL[e.plan]||e.plan||'')+' · '+esc(e.amount)+' جنيه';}
+    else if(e.kind==='block'){b=badge(e.permanent?'حجب دائم':'حجب ١٠ أيام','#e0b34d');k='رفض رقم '+esc(e.reject_count);}
+    else{b=badge('فك حجب','#4ec98a');k=e.what==='unblock'?'فك حجب حساب':'فك حجب الدفع';}
+    var inner='<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px"><div style="min-width:0"><b dir="auto" style="font-size:14px;unicode-bidi:plaintext">'+esc(nm)+'</b><span dir="ltr" style="display:block;color:#a99fc8;font-size:11.5px;overflow:hidden;text-overflow:ellipsis">'+esc(e.email||'')+'</span></div>'+b+'</div>'
+     +'<div style="font-size:12.5px;color:#d6d0e8">'+k+'</div>'
+     +(e.reason?'<div style="font-size:12.5px;color:#a99fc8;margin-top:3px">السبب: '+esc(e.reason)+'</div>':'')
+     +'<div style="font-size:11.5px;color:#8f8f95;margin-top:4px">'+fmt(e.at)+(e.by?' · '+esc(e.by):'')+'</div>';
+    return card(inner);
+  }
+  function wireActions(){
+    LIST.querySelectorAll('button[data-a]').forEach(function(b){b.onclick=function(){
+      var id=Number(b.getAttribute('data-i')),act=b.getAttribute('data-a');
+      if(act==='reject'&&!confirm('رفض الطلب ده؟ الحساب هيتوقف عن طلبات الدفع ١٠ أيام.'))return;
+      var note=act==='reject'?(prompt('سبب الرفض (اختياري)')||''):'';
+      b.disabled=true;b.textContent='…';
+      post('/admin/payment',{id:id,action:act,note:note}).then(load).catch(function(e){alert('فشل: '+e.message);b.disabled=false;b.textContent=act==='approve'?'موافقة':'رفض'});
+    }});
+    LIST.querySelectorAll('button[data-sb]').forEach(function(b){b.onclick=function(){
+      if(!confirm('فك الحجب عن الحساب ده؟ عدد الرفض هيفضل زي ما هو.'))return;
+      b.disabled=true;b.textContent='…';
+      post('/admin/submit-block',{user_id:b.getAttribute('data-sb')}).then(load).catch(function(e){alert('فشل: '+e.message);b.disabled=false;b.textContent='فك الحجب'});
+    }});
+  }
+  function busy(){LIST.innerHTML='<div style="text-align:center;color:#a99fc8;padding:26px;font-size:13.5px">جاري التحميل…</div>'}
+  function fail(e){LIST.innerHTML='<div style="text-align:center;color:#a99fc8;padding:26px;font-size:13.5px">مش قادر أجيب البيانات ('+esc(e&&e.message||'')+')</div>'}
   function load(){
-    LIST.innerHTML='<div style="text-align:center;color:#a99fc8;padding:26px;font-size:13.5px">جاري التحميل…</div>';
-    if(cur==='blocked'){
-      get('/admin/blocks').then(function(j){
-        var bs=(j.blocks||[]).filter(function(x){return x.active});
-        CNT.textContent='محجوب: '+ar(bs.length);
-        tabs(bs.length);
-        if(!bs.length){LIST.innerHTML='<div style="text-align:center;color:#a99fc8;padding:26px;font-size:13.5px">مفيش حسابات محجوبة.</div>';return}
-        LIST.innerHTML=bs.map(blockCard).join('');
-        LIST.querySelectorAll('button[data-u]').forEach(function(b){b.onclick=function(){
-          if(!confirm('فك الحجب عن الحساب ده؟'))return;b.disabled=true;b.textContent='…';
-          post('/admin/unblock',{user_id:b.getAttribute('data-u')}).then(load).catch(function(e){alert('فشل: '+e.message);b.disabled=false;b.textContent='فك الحجب'});
-        }});
-      }).catch(function(e){LIST.innerHTML='<div style="text-align:center;color:#a99fc8;padding:26px;font-size:13.5px">مش قادر أجيب المحجوبين ('+esc(e.message)+')</div>'});
+    drawNav();drawTabs();busy();
+    if(section==='users'){
+      get('/admin/accounts').then(function(j){
+        var as=j.accounts||[];
+        if(!as.length){LIST.innerHTML='<div style="text-align:center;color:#a99fc8;padding:26px;font-size:13.5px">مفيش مستخدمين.</div>';return}
+        LIST.innerHTML=as.map(userCard).join('');wireActions();
+      }).catch(fail);
       return;
     }
-    get('/admin/payments?status='+cur).then(function(j){
-      var ps=j.payments||[];
-      CNT.textContent=ar(j.pending||0)+' طلب مستني المراجعة';
-      get('/admin/blocks').then(function(b){
-        var n=(b.blocks||[]).filter(function(x){return x.active}).length;tabs(n);
-      }).catch(function(){tabs(0)});
-      if(!ps.length){LIST.innerHTML='<div style="text-align:center;color:#a99fc8;padding:26px;font-size:13.5px">مفيش طلبات في القسم ده.</div>';return}
-      LIST.innerHTML=ps.map(payCard).join('');
-      LIST.querySelectorAll('button[data-a]').forEach(function(b){b.onclick=function(){
-        var id=Number(b.getAttribute('data-i')),act=b.getAttribute('data-a');
-        if(act==='reject'&&!confirm('رفض الطلب ده؟'))return;
-        var note=act==='reject'?(prompt('سبب الرفض (اختياري)')||''):'';
-        b.disabled=true;b.textContent='…';
-        post('/admin/payment',{id:id,action:act,note:note}).then(load).catch(function(e){alert('فشل: '+e.message);b.disabled=false;b.textContent=act==='approve'?'موافقة':'رفض'});
-      }});
-    }).catch(function(e){LIST.innerHTML='<div style="text-align:center;color:#a99fc8;padding:26px;font-size:13.5px">مش قادر أجيب الطلبات ('+esc(e.message)+')</div>'});
+    if(section==='log'){
+      get('/admin/log').then(function(j){
+        var ev=j.events||[];
+        if(!ev.length){LIST.innerHTML='<div style="text-align:center;color:#a99fc8;padding:26px;font-size:13.5px">مفيش سجل لسه.</div>';return}
+        LIST.innerHTML=ev.map(logCard).join('');
+      }).catch(fail);
+      return;
+    }
+    var q=(tab==='blocked')?'all':tab;
+    get('/admin/payments?status='+q).then(function(j){
+      if(j.counts){COUNT=j.counts;drawStats()}
+      var sbs=j.submit_blocks||[],ps=j.payments||[];
+      if(tab==='blocked'){
+        if(!sbs.length){LIST.innerHTML='<div style="text-align:center;color:#a99fc8;padding:26px;font-size:13.5px">مفيش حد ممنوع من الدفع.</div>';return}
+        LIST.innerHTML=sbs.map(sbCard).join('');wireActions();return;
+      }
+      if(!ps.length&&!sbs.length){LIST.innerHTML='<div style="text-align:center;color:#a99fc8;padding:26px;font-size:13.5px">مفيش طلبات في القسم ده.</div>';return}
+      var bh=sbs.length?('<div style="font-size:12px;color:#a99fc8;margin:2px 0 8px">ممنوعين من تقديم طلبات دفع</div>'+sbs.map(sbCard).join('')):'';
+      LIST.innerHTML=bh+ps.map(payCard).join('');
+      wireActions();
+    }).catch(fail);
   }
+  function show(){drawStats();load()}
   document.getElementById('mzAdX').onclick=function(){if(host.parentNode)host.parentNode.removeChild(host)};
-  load();
+  // The numbers come from the same payments call, so the first paint has them even before a tab is opened.
+  get('/admin/payments?status=all').then(function(j){if(j.counts){COUNT=j.counts;drawStats()}}).catch(function(){});
+  show();
 };
+
 function render(){
   if(!pw)return;
   var c=(S&&S.config)||null;
@@ -225,6 +290,14 @@ function render(){
   }
   if(S.rejected){h+='<div class="st no"><b>الطلب اترفض</b>'+(S.rejected.note?esc(S.rejected.note):'مقدرناش نتأكد من التحويل.')+' راجع الرقم ورقم العملية وابعت تاني.</div>'}
   if(S.expired&&!S.subscribed){h+='<div class="st no"><b>اشتراكك خلص</b>رجعت للباقة المجانية. جدّد عشان Max يرجع يشتغل.</div>'}
+  // A rejection closes new payment requests for a fixed window; the server owns the date, the app only shows it.
+  if(S.submit_block){
+    var sb=S.submit_block,dl=Number(sb.days_left)||1;
+    h+=sb.permanent
+      ?'<div class="st no"><b>ممنوع تبعت طلبات دفع جديدة</b>'+esc(sb.reason||'')+'<br>الحساب ده موقوف عن طلبات الدفع. لو ده غلط، كلّمنا.</div></div>'
+      :'<div class="st no"><b>ممنوع تبعت طلب دفع جديد دلوقتي</b>'+esc(sb.reason||'')+'<br>هتقدر تبعت طلب جديد من '+dateAr(sb.until)+' — باقي '+ar(dl)+' يوم.</div></div>';
+    pw.innerHTML=h;wire();return;
+  }
   if(S.pending){
     h+='<div class="st p"><b>طلبك قيد المراجعة</b>الخطة: '+(S.pending.plan==='yearly'?'سنوي':'شهري')+' · '+ar(S.pending.amount)+' جنيه.<br>التحويل بيتراجع يدوي، فالتفعيل مش فوري. هيتفعّل أول ما يتأكد، وهتلاقي الإشعار هنا.</div><button class="mzb g" type="button" id="mzc" style="width:100%">تمام</button></div>';
     pw.innerHTML=h;wire();return;

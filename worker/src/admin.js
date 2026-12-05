@@ -1,6 +1,6 @@
 // modrek-ai: admin API. Admin identity = verified Google email in ADMIN_EMAILS, checked on every request.
 // Exposes account metadata and usage counts only. Never chat content, memory facts, or connection tokens.
-import { adminListPayments, adminDecide } from './billing.js';
+import { adminListPayments, adminDecide, liftSubmitBlock, REJECT_BLOCK_DAYS, REJECT_PERMANENT_AT, BILLING_CONFIG } from './billing.js';
 let adminSchemaOk = false;
 export async function ensureAdminSchema(env) {
   if (adminSchemaOk) return;
@@ -106,11 +106,37 @@ function row(p){
 }
 function hdrs(){var h={};if(tok())h.Authorization='Bearer '+tok();if(PK)h['X-Modrek-Page-Key']=PK;return h}
 function get(u){return fetch(EP+u,{headers:hdrs(),cache:'no-store'}).then(function(r){if(!r.ok)throw new Error('HTTP '+r.status);return r.json()})}
+function sbRow(x){
+  var nm=x.name&&String(x.name).trim()?x.name:(x.email||x.user_id);
+  var perm=!!x.permanent;
+  var tag=perm?'دائم':'باقي '+esc(x.days_left)+' يوم';
+  return '<div class="row" style="border-color:'+(perm?'rgba(224,108,108,.55)':'rgba(224,179,77,.45)')+'"><div class="hd"><div class="who"><b dir="auto">'+esc(nm)+'</b><span dir="ltr">'+esc(x.email||'')+'</span></div><span class="st '+(perm?'rejected':'pending')+'">ممنوع من طلبات الدفع · '+tag+'</span></div>'
+    +'<div class="grid"><div><div class="k">عدد الرفض</div><div class="v">'+esc(x.reject_count)+' مرة</div></div><div><div class="k">السبب</div><div class="v">'+esc(x.reason||'-')+'</div></div><div><div class="k">'+(perm?'الحالة':'بينتهي')+'</div><div class="v">'+(perm?'دائم — مش بينتهي لوحده':fmt(x.until))+'</div></div></div>'
+    +'<div class="acts"><button class="act '+(perm?'ok':'no')+'" data-sb="'+esc(x.user_id)+'">'+(perm?'فك الحجب الدائم':'فك الحجب قبل الميعاد')+'</button></div></div>';
+}
+function sbHost(){
+  var h=document.getElementById('sbh');
+  if(!h){h=document.createElement('div');h.id='sbh';var l=document.getElementById('list');l.parentNode.insertBefore(h,l)}
+  return h;
+}
+function sbWire(){
+  document.querySelectorAll('button[data-sb]').forEach(function(b){b.onclick=function(){
+    if(!confirm('فك الحجب عن الحساب ده؟ عدد الرفض هيفضل زي ما هو.'))return;
+    b.disabled=true;b.textContent='…';
+    fetch(EP+'/admin/submit-block',{method:'POST',headers:Object.assign({'Content-Type':'application/json'},hdrs()),body:JSON.stringify({user_id:b.getAttribute('data-sb')})})
+      .then(function(r){return r.json().then(function(j){if(!r.ok)throw new Error((j.error&&j.error.message)||('HTTP '+r.status));return j})})
+      .then(function(){load()}).catch(function(err){alert('فشل: '+err.message);b.disabled=false;b.textContent='فك الحجب قبل الميعاد'});
+  }});
+}
 function load(){
   if(cur==='blocked'){blocksView();return}
   var l=document.getElementById('list');l.className='empty';l.textContent='جاري التحميل…';
   get('/admin/payments?status='+cur).then(function(j){
     var ps=j.payments||[];document.getElementById('pend').textContent=String(j.pending||0);
+    var sbs=j.submit_blocks||[];
+    var host=sbHost();
+    host.innerHTML=sbs.length?('<div class="sub" style="margin:14px 0 6px">ممنوعين من تقديم طلبات دفع — '+esc(j.reject_block_days||10)+' أيام بعد الرفض، والدائم بعد '+esc(j.reject_permanent_at||3)+' رفض</div>'+sbs.map(sbRow).join('')):'';
+    sbWire();
     if(!ps.length){l.className='empty';l.textContent='مفيش طلبات في القسم ده.';return}
     l.className='';l.innerHTML=ps.map(row).join('');
   }).catch(function(e){l.className='empty';l.textContent='مش قادر أجيب الطلبات ('+e.message+')'});
@@ -232,6 +258,51 @@ export async function handleAdmin(request, env, origin, deps, path) {
     rows.forEach((x) => { x.is_admin = isAdminEmail(env, x.email); x.providers = x.providers ? x.providers.split(',') : []; });
     return jsonOk({ users: rows }, origin);
   }
+  // Every account with what the admin needs at a glance: tier, when it ends, how many rejections, block state.
+  if (path === '/admin/accounts' && request.method === 'GET') {
+    const now = Date.now();
+    const rows = (await env.DB.prepare(
+      `SELECT u.id, u.email, u.name, u.created_at, u.last_login_at, u.disabled, s.plan, s.expires_at,
+        COALESCE((SELECT b.reject_count FROM payment_submit_blocks b WHERE b.user_id = u.id),0) reject_count,
+        COALESCE((SELECT b.permanent FROM payment_submit_blocks b WHERE b.user_id = u.id),0) block_permanent,
+        COALESCE((SELECT b.until FROM payment_submit_blocks b WHERE b.user_id = u.id),0) block_until,
+        COALESCE((SELECT b.reason FROM payment_submit_blocks b WHERE b.user_id = u.id),'') block_reason,
+        COALESCE((SELECT COUNT(*) FROM payment_requests p WHERE p.user_id = u.id AND p.status = 'rejected'),0) rejected_total,
+        COALESCE((SELECT COUNT(*) FROM payment_requests p WHERE p.user_id = u.id AND p.status = 'pending'),0) pending_total
+       FROM users u LEFT JOIN subscriptions s ON s.user_id = u.id ORDER BY u.created_at DESC LIMIT 200`
+    ).all()).results || [];
+    const accounts = rows.map((x) => {
+      const admin = isAdminEmail(env, x.email);
+      const exp = Number(x.expires_at) || 0;
+      const active = exp > now;
+      const cfg = x.plan ? BILLING_CONFIG.plans[x.plan] : null;
+      const tier = admin ? 'max' : (active ? ((cfg && cfg.tier) || 'max') : 'free');
+      const until = Number(x.block_until) || 0;
+      const permanent = Number(x.block_permanent) === 1;
+      return {
+        id: x.id, email: x.email || '', name: x.name || '', created_at: Number(x.created_at) || 0, disabled: Number(x.disabled) === 1,
+        admin, tier, plan: x.plan || null, expires_at: exp, active,
+        reject_count: Number(x.reject_count) || 0, rejected_total: Number(x.rejected_total) || 0, pending_total: Number(x.pending_total) || 0,
+        blocked: permanent || until > now, permanent, block_until: until, block_reason: x.block_reason || '',
+        days_left: (permanent || until <= now) ? null : Math.max(1, Math.ceil((until - now) / 86400000)),
+      };
+    });
+    return jsonOk({ accounts, count: accounts.length }, origin);
+  }
+  // One log for the things that must never be a mystery: every rejection, every block, every manual lift.
+  if (path === '/admin/log' && request.method === 'GET') {
+    const rej = (await env.DB.prepare("SELECT p.decided_at at, p.id ref, p.plan, p.amount, p.note reason, p.decided_by by, u.email, u.name FROM payment_requests p LEFT JOIN users u ON u.id = p.user_id WHERE p.status = 'rejected' ORDER BY p.decided_at DESC LIMIT 100").all()).results || [];
+    const blk = (await env.DB.prepare('SELECT b.created_at at, b.reason, b.reject_count, b.permanent, b.by, u.email, u.name FROM payment_submit_blocks b LEFT JOIN users u ON u.id = b.user_id ORDER BY b.created_at DESC LIMIT 100').all()).results || [];
+    const lifts = (await env.DB.prepare("SELECT a.created_at at, a.action, a.target, a.admin_email, u.email, u.name FROM admin_audit a LEFT JOIN users u ON u.id = a.target WHERE a.action IN ('submit_block_lift','unblock') ORDER BY a.id DESC LIMIT 100").all()).results || [];
+    // admin_audit.created_at is a SQLite datetime string; the payment rows are epoch ms. One timestamp for both.
+    const ts = (v) => { const n = Number(v); if (Number.isFinite(n) && n > 0) return n; const d = Date.parse(String(v || '')); return Number.isFinite(d) ? d : 0; };
+    const events = [];
+    rej.forEach((r) => events.push({ kind: 'reject', at: ts(r.at), email: r.email || '', name: r.name || '', plan: r.plan || '', amount: Number(r.amount) || 0, reason: r.reason || '', by: r.by || '', ref: r.ref }));
+    blk.forEach((b) => events.push({ kind: 'block', at: ts(b.at), email: b.email || '', name: b.name || '', permanent: Number(b.permanent) === 1, reject_count: Number(b.reject_count) || 0, reason: b.reason || '', by: b.by || '' }));
+    lifts.forEach((l) => events.push({ kind: 'lift', at: ts(l.at), email: l.email || '', name: l.name || '', by: l.admin_email || '', what: l.action }));
+    events.sort((x, y) => y.at - x.at);
+    return jsonOk({ events: events.slice(0, 100) }, origin);
+  }
   if (path === '/admin/audit' && request.method === 'GET') {
     const rows = (await env.DB.prepare('SELECT admin_email, action, target, created_at FROM admin_audit ORDER BY id DESC LIMIT 50').all()).results || [];
     return jsonOk({ audit: rows }, origin);
@@ -257,6 +328,13 @@ export async function handleAdmin(request, env, origin, deps, path) {
     await env.NEWS.put('admin_flags', JSON.stringify(next));
     await audit(env, me, 'flags', JSON.stringify(next).slice(0, 200));
     return jsonOk(next, origin);
+  }
+  if (path === '/admin/submit-block') {
+    const uid = String(body.user_id || '');
+    if (!uid) return jsonError(400, 'bad request', origin, 'invalid_request_error');
+    const r = await liftSubmitBlock(env, uid);
+    await audit(env, me, 'submit_block_lift', uid);
+    return jsonOk({ ok: true, lifted: r.lifted }, origin);
   }
   if (path === '/admin/payment') {
     const act = String(body.action || '');
