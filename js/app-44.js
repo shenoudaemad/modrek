@@ -65,12 +65,12 @@ function drawFree(){
   var r=S.free.remaining,l=S.free.limit;
   if(r===0){
     a.classList.add('mz-walled');f.className='';document.body.classList.add('mz-walled');
-    w.innerHTML='<p>خلصت ردودك المجانية النهاردة ('+ar(l)+' من '+ar(l)+')</p><small>بتتجدد الساعة 12 بالليل بتوقيت القاهرة. اشترك في Modrek Max وكمّل من غير حد.</small><button class="mzb" type="button">اشترك وكمّل</button>';
+    w.innerHTML='<p>خلصت ردودك المجانية النهاردة ('+l+' من '+l+')</p><small>بتتجدد الساعة 12 بالليل بتوقيت القاهرة. اشترك في Modrek Max وكمّل من غير حد.</small><button class="mzb" type="button">اشترك وكمّل</button>';
     w.querySelector('button').onclick=function(){open()};
   }else{
     a.classList.remove('mz-walled');document.body.classList.remove('mz-walled');
     f.className='on';
-    f.innerHTML='باقي <b>'+ar(r)+'</b> من '+ar(l)+' ردود مجانية النهاردة · <u>اشترك</u>';
+    f.innerHTML='باقي <b>'+r+'</b> من '+l+' ردود مجانية النهاردة · <u>اشترك</u>';
   }
 }
 function pull(){
