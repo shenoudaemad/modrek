@@ -305,31 +305,66 @@ async function anyChat(env, msgs, maxTokens, stream, hard) {
   if (g2) return g2;
   return orChat(env, msgs, maxTokens, stream, hard);
 }
-// Speed lane: race the engine against Cloudflare's own free pool on first visible text, not on headers.
-// Measured 2026-12-04: Gemini flash-lite takes 6-12s to its first visible token, Cloudflare answers in 0.8-1.3s.
-// First lane that shows real text wins; the other is cancelled. Returns null if neither shows text in 6.5s.
+// Cross-provider hedge. Measured 2026-12-05 on the live worker: Groq's qwen3.8-27b showed first visible text in
+// 0.53-0.56s and gpt-oss-120b in 1.0-1.7s, while Gemini flash-lite took 3.4-3.7s to first text and 4.8-5.4s total on
+// the same question, and one OpenRouter free model took 5.4s. So the preferred engine still goes first, but if it has
+// not shown real text by 1100ms a second provider starts in parallel: first visible text wins and the loser is
+// cancelled. That keeps the preferred model for the common fast case and removes the multi-second stall otherwise.
+const GROQ_FAST = ['qwen/qwen3.8-27b', 'openai/gpt-oss-20b', 'openai/gpt-oss-120b'];
+async function groqHedge(env, msgs, maxTokens) {
+  if (!env.GROQ_API_KEY) return null;
+  for (const model of GROQ_FAST) {
+    // The hedge is a bonus lane: a stale shared cooldown flag (or a manual provider switch) must not silently
+    // disable it. Only this isolate's own recent 429 for that exact model skips a candidate.
+    if (groqCool.get(model) > Date.now()) continue;
+    const ac = new AbortController();
+    const timer = setTimeout(() => ac.abort(), 7000);
+    try {
+      const oss = model.startsWith('openai/gpt-oss');
+      const r = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + env.GROQ_API_KEY },
+        signal: ac.signal,
+        body: JSON.stringify({ model, messages: msgs, max_tokens: Math.max(maxTokens, 1500), stream: true, ...(oss ? { reasoning_effort: 'low' } : {}) }),
+      });
+      clearTimeout(timer);
+      if (r.status === 429 || r.status === 413) { groqCool.set(model, Date.now() + 60000); markCool(env, 'groq:' + model, 120); continue; }
+      if (!r.ok || !r.body) continue;
+      lastGem = { model, ms: 0 };
+      return r.body;
+    } catch (e) { clearTimeout(timer); continue; }
+  }
+  return null;
+}
+// Speed lane: first visible text wins, not headers. Returns null if nothing shows text in 6.5s.
 let lastLane = '', lastCfErr = '';
 async function fastLane(env, msgs, maxTokens, hard) {
   let won = false;
+  lastLane = ''; lastCfErr = '';
   const pick = (mk, name) => (async () => {
     let src = null;
     try {
       const r = await mk();
-      if (!r) { if (name === 'cf') lastCfErr = 'no result'; return null; }
+      if (!r) { if (name === 'hedge') lastCfErr = 'no result'; return null; }
       src = r.body || r;
       const st = await peekVisible(src, new AbortController());
       if (won) { try { st.cancel(); } catch (e) {} return null; }
       won = true; lastLane = name;
       return st;
-    } catch (e) { if (name === 'cf') lastCfErr = String((e && e.message) || e).slice(0, 120); try { src && src.cancel && src.cancel(); } catch (e2) {} return null; }
+    } catch (e) { if (name === 'hedge') lastCfErr = String((e && e.message) || e).slice(0, 120); try { src && src.cancel && src.cancel(); } catch (e2) {} return null; }
   })();
-  lastLane = ''; lastCfErr = '';
-  // Text never goes to Workers AI any more: those neurons are the image budget.
-  const tasks = [pick(() => anyChat(env, msgs, maxTokens, true, hard), 'engine')];
   return new Promise((res) => {
-    let left = tasks.length, done = false;
-    const timer = setTimeout(() => { if (!done) { done = true; res(null); } }, 6500);
-    tasks.forEach((t) => t.then((v) => { if (done) return; if (v) { done = true; clearTimeout(timer); res(v); } else if (--left === 0) { done = true; clearTimeout(timer); res(null); } }));
+    let done = false, live = 0;
+    const timers = [];
+    const finish = (v) => { if (done) return; done = true; timers.forEach(clearTimeout); res(v); };
+    const start = (mk, name) => {
+      live++;
+      pick(mk, name).then((v) => { live--; if (v) finish(v); else if (live === 0) finish(null); });
+    };
+    // Text never goes to Workers AI any more: those neurons are the image budget.
+    start(() => anyChat(env, msgs, maxTokens, true, hard), 'engine');
+    timers.push(setTimeout(() => { if (!won && !done) start(() => groqHedge(env, msgs, maxTokens), 'hedge'); }, 1100));
+    timers.push(setTimeout(() => { if (!done) finish(null); }, 6500));
   });
 }
 async function geminiChat(env, msgs, maxTokens, stream, hard) {
