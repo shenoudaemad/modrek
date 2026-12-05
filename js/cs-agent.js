@@ -437,7 +437,7 @@
     REQS = await extractReqs(userPrompt);
     SAT = {}; drawReqs();
     if (REQS.length) ctx += '\n\nالمتطلبات:\n' + REQS.map(function (r, i) { return i + ') ' + r.t }).join('\n');
-    var plan = [], doneIdx = 0, summary = '', rounds = 0, lastRun = '', bad = 0, doneTried = false, lastErr = '', errRepeat = 0, strongMode = false, strongFails = 0, verifyCount = 0, gaps = [], lastNoop = '', noopCount = 0, lastChangeRound = 0, doneNudge = false;
+    var plan = [], doneIdx = 0, summary = '', rounds = 0, lastRun = '', bad = 0, doneTried = false, lastErr = '', errRepeat = 0, strongMode = false, strongFails = 0, verifyCount = 0, gaps = [], lastNoop = '', noopCount = 0, lastChangeRound = 0, doneNudge = false, noopStreak = 0, t0 = Date.now(), BUDGET_MS = 140000;
     var msgs = parked ? parked.msgs.slice() : [{ role: 'user', content: SYS + '\n\n' + ctx }];
     if (parked) { rounds = parked.rounds || 0; line('↩️ بكمل من المكان اللي وقفنا فيه', '#e0b36a') }
 
@@ -445,6 +445,19 @@
       while (rounds < TOTAL_ROUNDS) {
         rounds++;
         if (rounds > 1 && (rounds - 1) % CHUNK === 0) line('↻ بكمل تلقائيًا (دورة ' + rounds + ' من ' + TOTAL_ROUNDS + ')', '#e0b36a');
+        if (Date.now() - t0 > BUDGET_MS) {
+          checkReqs();
+          var leftB = REQS.map(function (r, i) { return SAT[i] ? null : r.t }).filter(Boolean);
+          if (!doneNudge && lastRun && lastRun.indexOf('أخطاء') !== 0 && !leftB.length) {
+            doneNudge = true;
+            line('⏱️ قربنا على آخر الوقت والمعاينة نضيفة — بطلب done', '#e0b36a');
+            msgs.push({ role: 'user', content: 'المعاينة شغالة بدون أخطاء وكل المتطلبات موجودة. رد بـ JSON واحد فيه {"tool":"done","args":{"summary":"ملخص قصير بالمصري"}} وخلاص.' });
+          } else {
+            summary = 'وقفت على الوقت: ' + rounds + ' دورة في ' + Math.round((Date.now() - t0) / 1000) + ' ثانية' + (lastRun ? ' — آخر معاينة: ' + String(lastRun).split('\n')[0] : '');
+            line('⏱️ خلص الوقت المسموح للدورة الواحدة — وقفت وحفظت اللي اتعمل', '#e0b36a');
+            break
+          }
+        }
         if (lastChangeRound && rounds - lastChangeRound >= 2 && (!lastRun || lastRun.indexOf('أخطاء') !== 0)) {
           checkReqs();
           var leftNow = REQS.map(function (r, i) { return SAT[i] ? null : r.t }).filter(Boolean);
@@ -557,7 +570,8 @@
         }
         obs.split('\n').slice(0, 6).forEach(function (o) { line('  ' + o, obs.indexOf('أخطاء') === 0 ? '#e06c6c' : '#8f8f95', 'ltr') });
         if (say) line('› ' + say, '#c9c9cc', 'rtl');
-        if (mutates && !noopHit) lastChangeRound = rounds;
+        if (mutates && !noopHit) { lastChangeRound = rounds; noopStreak = 0 }
+        if (noopHit) noopStreak++;
         if (mutates || tool === 'run') checkReqs();
         doneIdx = Math.min(plan.length, doneIdx + (tool === 'run' ? 0 : 1));
         drawPlan(plan, doneIdx);
@@ -579,6 +593,11 @@
             msgs.push({ role: 'assistant', content: JSON.stringify(obj) });
             msgs.push({ role: 'user', content: 'التعديل مسجلش أي تغيير، والمعاينة لسه فيها أخطاء:\n' + String(lastRun).split('\n').slice(0, 4).join('\n') + '\n\nاقرا الملف الحالي واكتبه كامل بـ write بعد ما تصلح الخطأ ده. متستخدمش edit تاني. JSON واحد.' });
             continue
+          }
+          if (noopStreak >= 3) {
+            summary = 'وقفت: 3 تعديلات ورا بعض من غير أي تغيير في الملفات. الملف زي ما هو — محتاج إعادة كتابة كاملة بـ write.';
+            line('⚠️ 3 تعديلات من غير أي تغيير — وقفت', '#e0b36a');
+            break
           }
           msgs.push({ role: 'user', content: '[نتيجة edit] ' + obs.slice(0, 3000) + '\n\nمفيش أي سطر اتغير. متعيدش نفس التعديل ده. عدّل نص موجود فعلاً في الملف اللي فوق، أو اكتب الملف كامل بـ write. JSON واحد.' });
           continue
