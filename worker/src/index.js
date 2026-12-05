@@ -323,8 +323,8 @@ async function fastLane(env, msgs, maxTokens, hard) {
     } catch (e) { if (name === 'cf') lastCfErr = String((e && e.message) || e).slice(0, 120); try { src && src.cancel && src.cancel(); } catch (e2) {} return null; }
   })();
   lastLane = ''; lastCfErr = '';
+  // Text never goes to Workers AI any more: those neurons are the image budget.
   const tasks = [pick(() => anyChat(env, msgs, maxTokens, true, hard), 'engine')];
-  if (env.AI && !simDown(env, 'cloudflare') && Date.now() > cfExhaustedUntil) tasks.push(pick(() => env.AI.run(MODEL, { messages: trimContext(msgs, CF_CTX_CHARS), max_tokens: maxTokens, stream: true }), 'cf'));
   return new Promise((res) => {
     let left = tasks.length, done = false;
     const timer = setTimeout(() => { if (!done) { done = true; res(null); } }, 6500);
@@ -1183,7 +1183,7 @@ async function extractMemory(env, uid, userText) {
   ];
   let out = '';
   try { const g = await anyChat(env, emMsgs, 120, false, false); out = String((g && g.response) || ''); } catch {}
-  if (!out) { try { const r = await env.AI.run(LIGHT_MODEL, { messages: emMsgs, max_tokens: 120 }); out = String((r && r.response) || ''); } catch {} }
+  // no Workers AI fallback here: text would spend the image budget
   if (!out) return 0;
   if (/لا شيء/.test(out) && out.length < 20) return 0;
   const facts = out.split('\n').map(cleanFact).filter((l) => l.startsWith('المستخدم') && l.length <= MEM_MAX_LEN && !/\d{9,}|password|كلمة (السر|المرور)/i.test(l)).slice(0, 4);
@@ -1232,6 +1232,7 @@ async function handleMemory(request, env, origin, path) {
 const IMG_SIZES = {
   '1:1': [1024, 1024], '16:9': [1344, 768], '9:16': [768, 1344], '4:3': [1152, 864], '3:4': [864, 1152],
 };
+const IMG_STEPS = 4; // schnell at 4 steps: ~57.6 neurons per 1024x1024 image
 const IMG_PRO = '@cf/black-forest-labs/flux-2-klein-9b';
 const IMG_MID = '@cf/black-forest-labs/flux-2-klein-4b';
 const IMG_QUALITY = ', professional photography quality, sharp focus, rich detail, natural color grading, balanced composition';
@@ -1279,14 +1280,7 @@ async function enhancePrompt(env, prompt) {
     } catch (e) { /* next */ }
   }
   try { const g = await groqChat(env, msgs, 400, false, false); const e = g && parseEnhanced(g.response); if (e) return e; } catch (e) { /* next */ }
-  try {
-    const r = await Promise.race([
-      env.AI.run(LIGHT_MODEL, { messages: msgs, max_tokens: 400 }),
-      new Promise((_, rej) => setTimeout(() => rej(new Error('timeout')), 7000)),
-    ]);
-    const e = parseEnhanced(r && r.response);
-    if (e) return e;
-  } catch (e) { /* fall back to the raw prompt */ }
+  // no Workers AI here either: prompt polishing must not spend image neurons
   return { prompt, negative: '' };
 }
 
@@ -1414,7 +1408,7 @@ async function handleImage(env, prompt, ib, origin, capId) {
   if (IMG_DAILY_CAP > 0 && used0 >= IMG_DAILY_CAP) return imgLimitResponse(origin, 'وصلت للحد اليومي لتوليد الصور (' + IMG_DAILY_CAP + ' صور). ' + IMG_RESET_TXT + '.');
   const ratio = IMG_SIZES[ib.ratio] ? ib.ratio : '1:1';
   const [w, h] = IMG_SIZES[ratio];
-  const fast = ib.quality === 'fast';
+  const pro = ['pro', 'ultra', 'high', 'best'].includes(String(ib.quality || '').toLowerCase());
   let finalPrompt = prompt, negative = '';
   if (/[\u0600-\u06FF]/.test(prompt) || ib.enhance !== false) {
     const e = await enhancePrompt(env, prompt);
@@ -1432,7 +1426,7 @@ async function handleImage(env, prompt, ib, origin, capId) {
   const tryCf = async (m) => {
     if (img) return;
     try {
-      const o = m === IMAGE_MODEL ? await env.AI.run(m, { prompt: finalPrompt.slice(0, 1000), steps: 8 }) : { image: await runFlux2(env, m, finalPrompt + IMG_QUALITY, w, h) };
+      const o = m === IMAGE_MODEL ? await env.AI.run(m, { prompt: finalPrompt.slice(0, 1000), steps: IMG_STEPS }) : { image: await runFlux2(env, m, finalPrompt + IMG_QUALITY, w, h) };
       if (o && o.image) { img = o.image; used = m; }
     } catch (e) {
       lastErr = e; dbg.push('cf:' + (((e && e.message) || '').slice(0, 40).replace(/[;\r\n]/g, ' ')));
@@ -1440,12 +1434,14 @@ async function handleImage(env, prompt, ib, origin, capId) {
     }
   };
   try {
-    if (fast) { await tryHf('schnell'); await tryCf(IMAGE_MODEL); }
-    else {
-      await tryHf('dev');
-      await tryCf(IMG_PRO); await tryCf(IMG_MID);
+    // Cost first: schnell is about 57 neurons an image, klein-9b about 1,364 of the 10,000 daily budget.
+    // klein-9b only when the caller explicitly asked for pro / high quality.
+    if (pro) {
+      await tryCf(IMG_PRO); await tryCf(IMG_MID); await tryCf(IMAGE_MODEL);
+      if (!img) await tryHf('dev');
+    } else {
+      await tryCf(IMAGE_MODEL); await tryCf(IMG_MID);
       if (!img) await tryHf('schnell');
-      await tryCf(IMAGE_MODEL);
     }
   } catch (e) {
     if (e && e.message === 'SAFETY') return jsonError(400, 'تعذّر توليد هذا الوصف — جرّب صياغة أخرى', origin, 'invalid_request_error');
@@ -1574,15 +1570,13 @@ function parseToolCall(t) {
   try { const j = JSON.parse(m[0]); return j && typeof j.tool === 'string' ? j : null; } catch { return null; }
 }
 async function llmOnce(env, msgs, maxTokens) {
-  try {
-    if (env.GEMINI_API_KEY || env.GROQ_API_KEY || env.OPENROUTER_API_KEY) { const g0 = await anyChat(env, msgs, maxTokens, false, false); const v0 = g0 && g0.response; if (v0) return typeof v0 === 'string' ? v0 : JSON.stringify(v0); }
-    if (env.GEMINI_API_KEY && (Date.now() < cfExhaustedUntil)) throw new Error('quota exceeded (cached)');
-    const r = await env.AI.run(MODEL, { messages: msgs, max_tokens: maxTokens });
-    const v = r && r.response; return typeof v === 'string' ? v : (v ? JSON.stringify(v) : '');
-  } catch (e) {
-    const g = await anyChat(env, msgs, maxTokens, false, false);
-    const gv = g && g.response; return typeof gv === 'string' ? gv : (gv ? JSON.stringify(gv) : '');
+  // Agent steps use the same gateways as chat. Workers AI text is off: those neurons are the image budget.
+  for (let i = 0; i < 2; i++) {
+    const g = await anyChat(env, msgs, maxTokens, false, false).catch(() => null);
+    const v = g && g.response;
+    if (v) return typeof v === 'string' ? v : JSON.stringify(v);
   }
+  return '';
 }
 async function runAgent(env, uid, msgs, cat, channel) {
   const work = msgs.map((m) => ({ ...m }));
@@ -1686,20 +1680,18 @@ export default {
         else if (strong) { model = strong.m; provider = 'gemini'; }
         else if (gq) { model = gq; provider = 'groq'; }
         else if (orm) { model = orm; provider = 'openrouter'; }
-        else { model = MODEL; provider = 'cloudflare'; }
+        else { model = ''; provider = 'none'; }
         return new Response(JSON.stringify({ model: 'Modrek Pro', provider }), { headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', ...corsHeaders(origin) } });
       }
       if (u.pathname === '/ai-status') {
         if (rateHit('st:' + (request.headers.get('CF-Connecting-IP') || 'unknown'), 6)) return jsonError(429, 'حاول بعد دقيقة', origin, 'rate_limit_error');
         if (env.GROQ_API_KEY) return jsonOk({ ok: true, ai: true }, origin);
+        // Text is gateway-only now; a Workers AI ping here used to spend image neurons.
         try {
-          await env.AI.run(LIGHT_MODEL, { messages: [{ role: 'user', content: 'hi' }], max_tokens: 1 });
-          return jsonOk({ ok: true, ai: true }, origin);
+          if (await geminiChat(env, [{ role: 'user', content: 'hi' }], 5, false)) return jsonOk({ ok: true, ai: true }, origin);
+          if (env.OPENROUTER_API_KEY) return jsonOk({ ok: true, ai: true }, origin);
+          return jsonError(429, 'خلص الحد اليومي المجاني', origin, 'daily_limit_error');
         } catch (e) {
-          if (/limit|quota|exceed|usage|allocation|neurons/i.test((e && e.message) || '')) {
-            if (await geminiChat(env, [{ role: 'user', content: 'hi' }], 5, false)) return jsonOk({ ok: true, ai: true, fallback: true }, origin);
-            return jsonError(429, 'خلص الحد اليومي المجاني', origin, 'daily_limit_error');
-          }
           return jsonOk({ ok: true, ai: false }, origin);
         }
       }
@@ -2046,9 +2038,9 @@ export default {
     if (env.GEMINI_API_KEY || env.GROQ_API_KEY || env.OPENROUTER_API_KEY) { try { const g0 = await anyChat(env, msgs, maxTokens, wantsStream, hard); if (g0) { result = g0; cleanStray = false; } } catch {} }
     if (result && cacheKey) { try { const t = typeof result === 'string' ? result : String(result.response || ''); if (t) { replyCache.set(cacheKey, { text: t, exp: Date.now() + 10 * 60 * 1000 }); if (replyCache.size > 200) { const first = replyCache.keys().next().value; replyCache.delete(first); } } } catch (e) {} }
     if (!result) try {
-      if (env.GEMINI_API_KEY && (Date.now() < cfExhaustedUntil || (await env.NEWS.get('cf_exhausted').catch(() => null)))) { bucketDown(env, 'cloudflare', 3600, 'quota').catch(() => {}); throw new Error('quota exceeded (cached)'); }
-      if (simDown(env, 'cloudflare')) throw new Error('quota exceeded (simulated)');
-      result = await env.AI.run(aiModel, { messages: trimContext(msgs, CF_CTX_CHARS), max_tokens: maxTokens, stream: wantsStream });
+      // Last resort is the gateway again, never Workers AI text: those neurons are the image budget.
+      const gz = await anyChat(env, msgs, maxTokens, wantsStream, hard);
+      if (gz) { result = gz; cleanStray = false; } else throw new Error('quota exceeded (gateways)');
     } catch (e) {
       const m = (e && e.message) || 'unknown';
       if (/limit|quota|exceed|usage|allocation|neurons/i.test(m)) {
