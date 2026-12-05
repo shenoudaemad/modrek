@@ -107,7 +107,10 @@ export async function statusFor(env, uid) {
   const pend = await env.DB.prepare("SELECT id, plan, amount, created_at FROM payment_requests WHERE user_id = ? AND status = 'pending' ORDER BY id DESC LIMIT 1").bind(uid).first();
   const rej = await env.DB.prepare("SELECT id, note, decided_at FROM payment_requests WHERE user_id = ? AND status = 'rejected' AND seen = 0 ORDER BY id DESC LIMIT 1").bind(uid).first();
   const appr = await env.DB.prepare("SELECT id, plan FROM payment_requests WHERE user_id = ? AND status = 'approved' AND seen = 0 ORDER BY id DESC LIMIT 1").bind(uid).first();
+  let blocked = null;
+  try { const b = await env.DB.prepare('SELECT reason FROM security_blocks WHERE user_id = ? AND active = 1 LIMIT 1').bind(uid).first(); if (b) blocked = b.reason; } catch (e) {}
   return {
+    blocked,
     max: hasMax(ent), pro: hasPro(ent), tier: ent.tier, admin: ent.admin, subscribed: ent.subscribed, plan: ent.plan, expires_at: ent.expires_at, expired: ent.expired,
     free: { limit: lim, used, remaining: lim === null ? null : Math.max(0, lim - used) },
     pending: pend || null, rejected: rej || null, approved: appr || null,
@@ -131,6 +134,7 @@ export async function handleBilling(request, env, origin, deps, path) {
     return jsonOk({ ok: true }, origin);
   }
   if (path === '/billing/request') {
+    try { const blk = await env.DB.prepare('SELECT reason FROM security_blocks WHERE user_id = ? AND active = 1 LIMIT 1').bind(uid).first(); if (blk) return jsonError(403, 'الحساب ده محجوب: ' + blk.reason, origin, 'account_blocked'); } catch (e) {}
     const num = String(env.VODAFONE_CASH_NUMBER || '');
     if (!num) return jsonError(503, 'الدفع مش متاح دلوقتي', origin, 'api_error');
     const plan = BILLING_CONFIG.plans[String(body.plan || '')];
@@ -144,7 +148,8 @@ export async function handleBilling(request, env, origin, deps, path) {
     const dupRef = await env.DB.prepare("SELECT id FROM payment_requests WHERE ref = ? AND status IN ('pending','approved') LIMIT 1").bind(ref).first();
     if (dupRef) return jsonError(409, 'رقم العملية ده اتسجل قبل كده', origin, 'invalid_request_error');
     const planKey = String(body.plan);
-    await env.DB.prepare('INSERT INTO payment_requests (user_id, plan, amount, sender, ref, created_at) VALUES (?, ?, ?, ?, ?, ?)').bind(uid, planKey, plan.price, sender, ref, Date.now()).run();
+    let ipr = ''; try { ipr = request.headers.get('CF-Connecting-IP') || ''; } catch (e) {}
+    await env.DB.prepare('INSERT INTO payment_requests (user_id, plan, amount, sender, ref, created_at, ip) VALUES (?, ?, ?, ?, ?, ?, ?)').bind(uid, planKey, plan.price, sender, ref, Date.now(), ipr).run();
     return jsonOk({ ok: true }, origin);
   }
   return jsonError(404, 'Not found', origin, 'not_found_error');
@@ -168,12 +173,19 @@ export async function adminDecide(env, adminEmail, id, action, note) {
   if (action === 'approve') {
     const plan = BILLING_CONFIG.plans[p.plan];
     if (!plan) return { error: 'خطة غير معروفة', code: 400 };
-    const cur = await env.DB.prepare('SELECT expires_at FROM subscriptions WHERE user_id = ?').bind(p.user_id).first();
+    const cur = await env.DB.prepare('SELECT plan, expires_at FROM subscriptions WHERE user_id = ?').bind(p.user_id).first();
     const start = cur && Number(cur.expires_at) > now ? Number(cur.expires_at) : now;
     const exp = start + plan.days * DAY_MS;
-    await env.DB.prepare('INSERT INTO subscriptions (user_id, plan, expires_at, updated_at) VALUES (?, ?, ?, ?) ON CONFLICT(user_id) DO UPDATE SET plan = excluded.plan, expires_at = excluded.expires_at, updated_at = excluded.updated_at').bind(p.user_id, p.plan, exp, now).run();
+    // An approval never lowers an account: admin stays max, and an existing higher tier keeps its plan
+    // while the paid days are still added on top.
+    const ent = await entitlement(env, p.user_id);
+    const rank = { free: 0, pro: 1, max: 2 };
+    let finalPlan = p.plan;
+    if (ent.admin) finalPlan = cur && cur.plan ? cur.plan : p.plan;
+    else if (rank[ent.tier] > rank[plan.tier || 'free']) finalPlan = (cur && cur.plan) || p.plan;
+    await env.DB.prepare('INSERT INTO subscriptions (user_id, plan, expires_at, updated_at) VALUES (?, ?, ?, ?) ON CONFLICT(user_id) DO UPDATE SET plan = excluded.plan, expires_at = excluded.expires_at, updated_at = excluded.updated_at').bind(p.user_id, finalPlan, exp, now).run();
     await env.DB.prepare("UPDATE payment_requests SET status = 'approved', decided_at = ?, decided_by = ?, seen = 0 WHERE id = ?").bind(now, adminEmail, id).run();
-    return { ok: true, expires_at: exp };
+    return { ok: true, expires_at: exp, plan: finalPlan, kept_higher_tier: finalPlan !== p.plan };
   }
   await env.DB.prepare("UPDATE payment_requests SET status = 'rejected', note = ?, decided_at = ?, decided_by = ?, seen = 0 WHERE id = ?").bind(String(note || '').slice(0, 200) || null, now, adminEmail, id).run();
   return { ok: true };

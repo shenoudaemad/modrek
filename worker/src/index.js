@@ -13,6 +13,7 @@ import { toolCatalog, execTool, handleActionDecision, runPendingAction, listActi
 import { verifyBot, issueLinkCode, claimLinkCode, userIdForChat, unlinkChat } from './bot.js';
 import { handleBilling, entitlement, hasMax, hasPro, dailyLimit, takeFree, refundFree, cairoDay, lanePass, MAX_MODEL, BILLING_CONFIG, MAX_FEATURE_MSG, PRO_FEATURE_MSG } from './billing.js';
 import { handleAdmin, ensureAdminSchema, bumpUsage, isAdminEmail, getFlags } from './admin.js';
+import { handleSecurityRoutes, noteAdminLogin, adminLoginBanned, isBlocked } from './security.js';
 import { fireDue, takeDueForUser, takeDueForBot, markBotDelivered, listReminders, deleteReminder, cairoLocalNow } from './reminders.js';
 // modrek-ai: Modrek AI server. Chat and image generation, no API keys needed.
 
@@ -965,6 +966,7 @@ async function handleAuthGoogle(request, env, origin) {
   ).bind(crypto.randomUUID(), g.sub, g.email, g.name, g.picture).run();
   const user = await env.DB.prepare('SELECT id, email, name, picture FROM users WHERE google_sub = ?').bind(g.sub).first();
   if (!user) return jsonError(500, 'تعذّر إنشاء الحساب', origin);
+  await noteAdminLogin(env, user.email, ip, request.headers.get('User-Agent'), true);
   const now = Math.floor(Date.now() / 1000);
   const token = await signSession({ uid: user.id, iat: now, exp: now + SESSION_TTL_SEC }, env.SESSION_SECRET);
   return jsonOk({ token, user: { name: user.name, email: user.email, picture: user.picture } }, origin);
@@ -1022,12 +1024,13 @@ async function handlePwAuth(request, env, origin, mode) {
   if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return jsonError(400, 'الإيميل غير صحيح', origin, 'invalid_request_error');
   if (pw.length < 8 || pw.length > 200) return jsonError(400, 'الباسورد لازم يكون 8 حروف على الأقل', origin, 'invalid_request_error');
   await ensureAdminSchema(env); await ensurePwSchema(env); await ensureFailTable(env);
+  if (isAdminEmail(env, email) && (await adminLoginBanned(env, email))) return jsonError(429, 'محاولات دخول فاشلة كتير على حساب المدير. الحساب مقفول مؤقتًا.', origin, 'rate_limit_error');
   const blocked = await loginBlocked(env, ip, email);
   if (blocked === 'email') return jsonError(429, 'محاولات دخول كتير على الحساب ده. جرب تاني بعد ربع ساعة.', origin, 'rate_limit_error');
   if (blocked === 'ip') return jsonError(429, 'محاولات كتير من الشبكة دي. جرب تاني بعد ربع ساعة.', origin, 'rate_limit_error');
   let user;
   if (mode === 'register') {
-    if (isAdminEmail(env, email)) return jsonError(403, 'الإيميل ده لازم يدخل بجوجل', origin, 'permission_error');
+    if (isAdminEmail(env, email)) { await noteAdminLogin(env, email, ip, request.headers.get('User-Agent'), false); return jsonError(403, 'الإيميل ده لازم يدخل بجوجل', origin, 'permission_error'); }
     if (!(await getFlags(env)).signups_open) return jsonError(403, 'التسجيل مغلق حالياً', origin, 'permission_error');
     const ex = await env.DB.prepare('SELECT id FROM users WHERE lower(email) = ?').bind(email).first();
     if (ex) return jsonError(409, 'الإيميل ده مسجل قبل كده', origin, 'invalid_request_error');
@@ -1039,13 +1042,14 @@ async function handlePwAuth(request, env, origin, mode) {
   } else {
     const row = await env.DB.prepare('SELECT id, email, name, picture, pw_hash, pw_salt, disabled FROM users WHERE google_sub = ?').bind('pw:' + email).first();
     const bad = jsonError(401, 'الإيميل أو الباسورد غلط', origin, 'auth_error');
-    if (!row || !row.pw_hash) { await noteFail(env, ip, email); return bad; }
-    if ((await pwHash(pw, row.pw_salt)) !== row.pw_hash) { await noteFail(env, ip, email); return bad; }
+    if (!row || !row.pw_hash) { await noteFail(env, ip, email); await noteAdminLogin(env, email, ip, request.headers.get('User-Agent'), false); return bad; }
+    if ((await pwHash(pw, row.pw_salt)) !== row.pw_hash) { await noteFail(env, ip, email); await noteAdminLogin(env, email, ip, request.headers.get('User-Agent'), false); return bad; }
     if (row.disabled) return jsonError(403, 'هذا الحساب موقوف. تواصل مع المسؤول.', origin, 'permission_error');
     await env.DB.prepare("UPDATE users SET last_login_at=datetime('now') WHERE id=?").bind(row.id).run();
     await clearFails(env, email);
     user = row;
   }
+  await noteAdminLogin(env, user.email, ip, request.headers.get('User-Agent'), true);
   const now = Math.floor(Date.now() / 1000);
   const token = await signSession({ uid: user.id, iat: now, exp: now + SESSION_TTL_SEC }, env.SESSION_SECRET);
   return jsonOk({ token, user: { name: user.name, email: user.email, picture: user.picture || '' } }, origin);
@@ -1718,7 +1722,7 @@ export default {
       return new Response(null, { status: 204, headers: corsHeaders(origin) });
     }
     { const ap0 = new URL(request.url).pathname; if (ap0.startsWith('/v1/ops') || ap0 === '/v1/bench') return jsonError(404, 'not_found', origin); }
-    { const ap = new URL(request.url).pathname; if (ap.startsWith('/billing/')) return handleBilling(request, env, origin, AUTHDEPS, ap); if (ap.startsWith('/admin/')) return handleAdmin(request, env, origin, AUTHDEPS, ap); if (ap === '/flags' && request.method === 'GET') return jsonOk(await getFlags(env), origin); }
+    { const ap = new URL(request.url).pathname; if (ap === '/admin/security-report' || ap === '/admin/block' || ap === '/admin/unblock' || ap === '/admin/blocks') return handleSecurityRoutes(request, env, origin, AUTHDEPS, ap); if (ap.startsWith('/billing/')) return handleBilling(request, env, origin, AUTHDEPS, ap); if (ap.startsWith('/admin/')) return handleAdmin(request, env, origin, AUTHDEPS, ap); if (ap === '/flags' && request.method === 'GET') return jsonOk(await getFlags(env), origin); }
     if (request.method === 'GET') {
       const u = new URL(request.url);
       if (u.pathname === '/v1/providers') { try { env.__cool = await sharedCooldowns(env); } catch (e) {} return jsonOk(describeProviders(env), origin); }
@@ -1999,6 +2003,7 @@ export default {
         // Per-person limit: keyed on the account, not the IP, so a shared carrier NAT never throttles a whole building.
         if (guid && rateHit('u:' + guid, 40)) return jsonError(429, 'تم تجاوز حد الطلبات — انتظر دقيقة ثم أعد المحاولة', origin, 'rate_limit_error');
         request.__ctxBudget = tier === 'max' ? BILLING_CONFIG.ctxMaxChars : tier === 'pro' ? BILLING_CONFIG.ctxProChars : BILLING_CONFIG.ctxFreeChars;
+        if (guid) { const blk = await isBlocked(env, guid); if (blk.blocked) return jsonError(403, 'الحساب ده محجوب: ' + blk.reason, origin, 'account_blocked'); }
         if (maxReq && tier !== 'max') return jsonError(402, 'Modrek Max للمشتركين بس. اشترك عشان تفتحه.', origin, 'max_locked');
         if ((body.csagent === true || body.maxfeat) && tier !== 'max') return jsonError(402, MAX_FEATURE_MSG, origin, 'max_locked');
         if (countable) {

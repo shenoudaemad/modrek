@@ -44,7 +44,7 @@ h1{font-size:18px;margin:0 0 2px}.sub{color:var(--mut);font-size:12.5px;margin-b
 .tab.on{background:rgba(183,156,255,.16);border-color:var(--vio)}
 .row{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:12px 14px;margin-bottom:10px}
 .hd{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px}
-.who b{font-size:14.5px}.who span{display:block;color:var(--mut);font-size:12px;direction:ltr;text-align:right}
+.who b{font-size:14.5px;unicode-bidi:plaintext;text-align:start}.who span{display:block;color:var(--mut);font-size:12px;unicode-bidi:plaintext;text-align:start}
 .st{font-size:11.5px;font-weight:700;border-radius:999px;padding:3px 10px;white-space:nowrap}
 .st.pending{background:rgba(224,179,77,.16);color:var(--warn)}.st.approved{background:rgba(78,201,138,.16);color:var(--ok)}.st.rejected{background:rgba(224,108,108,.16);color:var(--bad)}
 .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;margin-bottom:10px}
@@ -58,6 +58,7 @@ button.act{border:0;border-radius:10px;padding:8px 16px;font-size:13px;font-weig
 <h1>طلبات الدفع</h1><div class="sub">فودافون كاش · مراجعة يدوية · <a href="https://modrek.pages.dev/app" style="color:#b79cff">رجوع للتطبيق</a></div>
 <div class="top"><div class="count" id="pend">…</div><div class="sub" style="margin:0">طلب مستني المراجعة</div></div>
 <div class="tabs"><button class="tab on" data-s="all">الكل</button><button class="tab" data-s="pending">قيد المراجعة</button><button class="tab" data-s="approved">مقبول</button><button class="tab" data-s="rejected">مرفوض</button></div>
+<div id="blocks"></div>
 <div id="list" class="empty">جاري التحميل…</div>
 <script src="https://modrek-ai.shenoudaemadofficialpage.workers.dev/admin/requests.js?v=1"></script></body></html>`;
 const REQUESTS_JS = String.raw`var TOK='';try{TOK=(JSON.parse(localStorage.getItem('modrek_session')||'{}').token)||''}catch(e){}
@@ -71,7 +72,7 @@ var LBL={pro_monthly:'Pro شهري',pro_yearly:'Pro سنوي',monthly:'Max شه�
 function badge(s){return '<span class="st '+s+'">'+(s==='pending'?'قيد المراجعة':s==='approved'?'مقبول':'مرفوض')+'</span>'}
 function row(p){
   var name=p.name&&String(p.name).trim()?p.name:'—';
-  var h='<div class="row"><div class="hd"><div class="who"><b>'+esc(name)+'</b><span>'+esc(p.email||'')+'</span></div>'+badge(p.status)+'</div>';
+  var h='<div class="row"><div class="hd"><div class="who"><b dir="auto">'+esc(name)+'</b><span dir="ltr">'+esc(p.email||'')+'</span></div>'+badge(p.status)+'</div>';
   h+='<div class="grid">'
    +'<div><div class="k">الباقة</div><div class="v">'+esc(LBL[p.plan]||p.plan)+'</div></div>'
    +'<div><div class="k">المبلغ</div><div class="v">'+esc(p.amount)+' جنيه</div></div>'
@@ -103,7 +104,26 @@ document.addEventListener('click',function(e){
    .then(function(r){return r.json().then(function(j){if(!r.ok)throw new Error((j.error&&j.error.message)||('HTTP '+r.status));return j})})
    .then(function(){load()}).catch(function(err){alert('فشل: '+err.message);b.disabled=false;b.textContent=act==='approve'?'موافقة':'رفض'});
 });
-load();`;
+function loadBlocks(){
+  var host=document.getElementById('blocks');if(!host)return;
+  get('/admin/blocks').then(function(j){
+    var bs=(j.blocks||[]).filter(function(x){return x.active});
+    if(!bs.length){host.innerHTML='';return}
+    host.innerHTML='<div style="margin:6px 0 8px;font-size:12px;font-weight:700;color:#ffb3b3">حسابات محجوبة ('+bs.length+')</div>'+bs.map(function(x){
+      var nm=x.name&&String(x.name).trim()?x.name:(x.email||x.user_id);
+      return '<div class="row" style="border-color:rgba(224,108,108,.45)"><div class="hd"><div class="who"><b dir="auto">'+esc(nm)+'</b><span dir="ltr">'+esc(x.email||'')+'</span></div><span class="st rejected">محجوب</span></div>'
+        +'<div class="grid"><div><div class="k">السبب</div><div class="v">'+esc(x.reason)+'</div></div><div><div class="k">الدليل</div><div class="v ltr">'+esc(x.evidence||'-')+'</div></div><div><div class="k">التاريخ</div><div class="v">'+fmt(x.created_at)+'</div></div><div><div class="k">بواسطة</div><div class="v">'+esc(x.by||'auto')+'</div></div></div>'
+        +'<div class="acts"><button class="act ok" data-u="'+esc(x.user_id)+'">فك الحجب</button></div></div>';
+    }).join('');
+    host.querySelectorAll('button[data-u]').forEach(function(b){b.onclick=function(){
+      if(!confirm('فك الحجب عن الحساب ده؟'))return;b.disabled=true;b.textContent='…';
+      fetch(EP+'/admin/unblock',{method:'POST',headers:{Authorization:'Bearer '+tok(),'Content-Type':'application/json'},body:JSON.stringify({user_id:b.getAttribute('data-u')})})
+        .then(function(r){return r.json().then(function(j){if(!r.ok)throw new Error((j.error&&j.error.message)||('HTTP '+r.status));return j})})
+        .then(function(){loadBlocks()}).catch(function(e){alert('فشل: '+e.message);b.disabled=false;b.textContent='فك الحجب'});
+    }});
+  }).catch(function(){});
+}
+load();loadBlocks();`;
 
 
 export async function handleAdmin(request, env, origin, deps, path) {
@@ -163,7 +183,15 @@ export async function handleAdmin(request, env, origin, deps, path) {
   }
   if (path === '/admin/payment') {
     const act = String(body.action || '');
-    if (!['approve', 'reject'].includes(act)) return jsonError(400, 'bad request', origin, 'invalid_request_error');
+    if (!['approve', 'reject', 'delete'].includes(act)) return jsonError(400, 'bad request', origin, 'invalid_request_error');
+    if (act === 'delete') {
+      const did = Number(body.id);
+      const row = await env.DB.prepare('SELECT id, user_id, plan, ref, status FROM payment_requests WHERE id = ?').bind(did).first();
+      if (!row) return jsonError(404, 'الطلب مش موجود', origin, 'not_found_error');
+      await env.DB.prepare('DELETE FROM payment_requests WHERE id = ?').bind(did).run();
+      await audit(env, me, 'payment_delete', '#' + did + ' ' + row.plan + ' ' + row.status);
+      return jsonOk({ ok: true, deleted: did }, origin);
+    }
     const r = await adminDecide(env, me, Number(body.id), act, body.note);
     if (r.error) return jsonError(r.code || 400, r.error, origin, 'invalid_request_error');
     await audit(env, me, 'payment_' + act, '#' + Number(body.id));
