@@ -1,8 +1,9 @@
 /* Living welcome background: canvas aurora + star dust. No libraries. Pauses when hidden or when the welcome screen is gone. */
 (function(){
 var RM=window.matchMedia&&matchMedia('(prefers-reduced-motion:reduce)').matches;
-var cv=document.createElement('canvas');cv.id='mzAurora';cv.setAttribute('aria-hidden','true');
-var cx=cv.getContext('2d');
+var cv=null,cx=null; /* created lazily, only in Max mode */
+function isMax(){return document.documentElement.hasAttribute('data-max')}
+function make(){if(cv)return;cv=document.createElement('canvas');cv.id='mzAurora';cv.setAttribute('aria-hidden','true');cx=cv.getContext('2d')}
 var W=0,H=0,S=0.28,run=false,last=0,boost=0,px=0,py=0,tx=0,ty=0;
 var seed=Math.random()*1000;
 function palette(){
@@ -59,11 +60,11 @@ function frame(t){
   }
   boost*=.96;
 }
-function mounted(){return !!document.getElementById('welcomeScreen')}
+function mounted(){return isMax()&&!!document.getElementById('welcomeScreen')}
 function loop(now){
   if(!run)return;
   requestAnimationFrame(loop);
-  if(now-last<33)return;last=now;
+  if(!cv)return;if(now-last<33)return;last=now;
   frame(now+seed*1000);
 }
 function start(){
@@ -74,15 +75,16 @@ function stop(){run=false}
 function attach(){
   var on=mounted()&&!document.hidden;
   if(on){
+    make();
     if(!cv.parentNode){size();P=palette();document.body.insertBefore(cv,document.body.firstChild)}
     cv.style.opacity='1';
     if(RM){frame(seed*1000+4000)}else start();
   }else{
-    cv.style.opacity='0';
     stop();
+    if(cv&&cv.parentNode){cv.parentNode.removeChild(cv);cv=null;cx=null}
   }
 }
-addEventListener('resize',function(){if(cv.parentNode){size();if(RM)frame(seed*1000+4000)}});
+addEventListener('resize',function(){if(cv&&cv.parentNode){size();if(RM)frame(seed*1000+4000)}});
 document.addEventListener('visibilitychange',attach);
 document.addEventListener('input',function(){boost=1},true);
 addEventListener('pointermove',function(e){tx=e.clientX/innerWidth-.5;ty=e.clientY/innerHeight-.5},{passive:true});
