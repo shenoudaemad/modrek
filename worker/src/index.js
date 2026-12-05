@@ -103,7 +103,7 @@ function corsHeaders(origin) {
 function jsonError(status, message, origin, type = 'api_error') {
   return new Response(JSON.stringify({ type: 'error', error: { type, message } }), {
     status,
-    headers: { 'Content-Type': 'application/json', ...corsHeaders(origin) },
+    headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', ...corsHeaders(origin) },
   });
 }
 
@@ -932,6 +932,14 @@ function rateHit(key, max) {
   return ++b.count > max;
 }
 
+// Revocation: every token carries the second it was issued, and the account holds an epoch. Raising the
+// epoch (logout-everywhere, or a future password change) kills every token issued before it, at once.
+async function ensureSessEpoch(env) {
+  try {
+    const c = await env.DB.prepare("SELECT 1 AS x FROM pragma_table_info('users') WHERE name = 'sess_epoch'").first();
+    if (!c) await env.DB.prepare('ALTER TABLE users ADD COLUMN sess_epoch INTEGER NOT NULL DEFAULT 0').run();
+  } catch (e) { /* concurrent isolate or table lock */ }
+}
 async function requireAuth(request, env, origin) {
   if (!env.DB || !env.SESSION_SECRET) return { error: jsonError(503, 'خدمة الحسابات غير متاحة الآن', origin, 'auth_error') };
   const m = (request.headers.get('Authorization') || '').match(/^Bearer (.+)$/);
@@ -939,14 +947,16 @@ async function requireAuth(request, env, origin) {
   const payload = await verifySession(m[1], env.SESSION_SECRET);
   if (!payload) return { error: jsonError(401, 'انتهت الجلسة — سجّل الدخول من جديد', origin, 'auth_error') };
   await ensureAdminSchema(env);
-  const user = await env.DB.prepare('SELECT id, email, name, picture, disabled FROM users WHERE id = ?').bind(payload.uid).first();
+  await ensureSessEpoch(env);
+  const user = await env.DB.prepare('SELECT id, email, name, picture, disabled, sess_epoch FROM users WHERE id = ?').bind(payload.uid).first();
   if (!user) return { error: jsonError(401, 'الحساب غير موجود', origin, 'auth_error') };
   if (user.disabled) return { error: jsonError(403, 'هذا الحساب موقوف. تواصل مع المسؤول.', origin, 'permission_error') };
+  if ((Number(user.sess_epoch) || 0) > (Number(payload.iat) || 0) * 1000) return { error: jsonError(401, 'انتهت الجلسة — سجّل الدخول من جديد', origin, 'auth_error') };
   return { user };
 }
 
 function jsonOk(obj, origin) {
-  return new Response(JSON.stringify(obj), { headers: { 'Content-Type': 'application/json; charset=utf-8', ...corsHeaders(origin) } });
+  return new Response(JSON.stringify(obj), { headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store', ...corsHeaders(origin) } });
 }
 
 async function handleAuthGoogle(request, env, origin) {
@@ -1160,6 +1170,15 @@ async function handleSyncPut(request, env, origin) {
   }
   const r = await env.DB.prepare('SELECT ver FROM user_data WHERE user_id = ?').bind(a.user.id).first();
   return jsonOk({ ok: true, ver: r ? Number(r.ver) : base + 1 }, origin);
+}
+
+// Kill every session of this account, including any token someone else may hold.
+async function handleLogoutAll(request, env, origin) {
+  const a = await requireAuth(request, env, origin);
+  if (a.error) return a.error;
+  await ensureSessEpoch(env);
+  await env.DB.prepare('UPDATE users SET sess_epoch = ? WHERE id = ?').bind(Date.now(), a.user.id).run();
+  return jsonOk({ ok: true, at: Date.now() }, origin);
 }
 
 async function handleAccountDelete(request, env, origin) {
@@ -1841,6 +1860,7 @@ export default {
     }
     if (reqUrl.pathname === '/memory' || reqUrl.pathname.startsWith('/memory/')) return handleMemory(request, env, origin, reqUrl.pathname);
     if (reqUrl.pathname === '/account/delete') return handleAccountDelete(request, env, origin);
+    if (reqUrl.pathname === '/account/logout-all') return handleLogoutAll(request, env, origin);
     // Vision: read a photo or screenshot the user sends. Gemini handles images on the free tier.
     if (reqUrl.pathname === '/v1/vision' && request.method === 'POST') {
       if (!hasPro(await maxEnt(request, env))) return jsonError(402, PRO_FEATURE_MSG, origin, 'pro_locked');
@@ -2166,7 +2186,12 @@ export default {
         if (g) { result = g; cleanStray = false; }
         else if (allBucketsCool(env)) return jsonError(429, 'الموديلات المجانية مشغولة دلوقتي، جرب بعد دقيقة', origin, 'rate_limit_error');
         else return jsonError(429, 'خلص الحد اليومي المجاني — بيتجدد الساعة 00:00 UTC (٢ الفجر بتوقيت القاهرة)', origin, 'daily_limit_error');
-      } else return jsonError(500, 'Modrek AI error: ' + m, origin);
+      } else {
+        // The provider's own error text is internal: it can name buckets, keys or upstream endpoints.
+        // The customer gets one fixed line; the detail stays in the worker log.
+        try { console.error('chat_error', m); } catch (e2) {}
+        return jsonError(503, 'حصلت مشكلة مؤقتة في الرد. جرّب تاني بعد شوية.', origin);
+      }
     }
 
     if (memUid && !(body.system_nomem)) {
