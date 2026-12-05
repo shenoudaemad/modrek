@@ -32,6 +32,25 @@ export async function getFlags(env) {
 async function audit(env, email, action, target) {
   try { await env.DB.prepare('INSERT INTO admin_audit (admin_email, action, target) VALUES (?, ?, ?)').bind(email, action, target || null).run(); } catch (e) {}
 }
+// Opened as a plain link, a navigation cannot carry an Authorization header and there may be no page key in
+// the URL. So the page boots as a tiny shell: it reads the admin session the app already stores, asks for a
+// page key, and replaces itself with the real page. A non-admin gets a clear refusal instead of a blank page.
+const BOOTSTRAP_PAGE = `<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>طلبات الدفع — Modrek</title>
+<style>body{margin:0;min-height:100vh;display:flex;align-items:center;justify-content:center;background:#0b0912;color:#ece7fb;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Tahoma,sans-serif;text-align:center;padding:24px}
+p{font-size:14px;color:#a9a3bd;margin:0}a{color:#b79cff}</style></head>
+<body><p id="m">بفتح الصفحة…</p>
+<script>
+(function(){
+  var t='';try{t=(JSON.parse(localStorage.getItem('modrek_session')||'{}').token)||''}catch(e){}
+  var EP='https://modrek-ai.shenoudaemadofficialpage.workers.dev';
+  var m=document.getElementById('m');
+  if(!t){m.innerHTML='محتاج تسجل دخول من التطبيق الأول. <a href="https://modrek.pages.dev/app">افتح التطبيق</a>';return}
+  fetch(EP+'/admin/page-key',{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+t},body:'{}'})
+    .then(function(r){return r.json().then(function(j){if(!r.ok)throw new Error((j.error&&j.error.message)||('HTTP '+r.status));return j})})
+    .then(function(j){location.replace(j.url)})
+    .catch(function(e){m.innerHTML='مش مصرح لك بالصفحة دي. <a href="https://modrek.pages.dev/app">رجوع للتطبيق</a><br><span style="font-size:12px;color:#6f6a80">'+String(e.message).slice(0,80)+'</span>'});
+})();
+</script></body></html>`;
 const REQUESTS_PAGE = `<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>طلبات الدفع — Modrek</title>
 <style>
 :root{--bg:#0b0912;--card:#141122;--card2:#1b1730;--line:rgba(183,156,255,.18);--txt:#ece7fb;--mut:#a9a3bd;--gold:#d9b866;--vio:#b79cff;--ok:#4ec98a;--warn:#e0b34d;--bad:#e06c6c}
@@ -57,8 +76,7 @@ button.act{border:0;border-radius:10px;padding:8px 16px;font-size:13px;font-weig
 </style></head><body>
 <h1>طلبات الدفع</h1><div class="sub">فودافون كاش · مراجعة يدوية · <a href="https://modrek.pages.dev/app" style="color:#b79cff">رجوع للتطبيق</a></div>
 <div class="top"><div class="count" id="pend">…</div><div class="sub" style="margin:0">طلب مستني المراجعة</div></div>
-<div class="tabs"><button class="tab on" data-s="all">الكل</button><button class="tab" data-s="pending">قيد المراجعة</button><button class="tab" data-s="approved">مقبول</button><button class="tab" data-s="rejected">مرفوض</button></div>
-<div id="blocks"></div>
+<div class="tabs"><button class="tab on" data-s="all">الكل</button><button class="tab" data-s="pending">قيد المراجعة</button><button class="tab" data-s="approved">مقبول</button><button class="tab" data-s="rejected">مرفوض</button><button class="tab" data-s="blocked" id="btab">محظور</button></div>
 <div id="list" class="empty">جاري التحميل…</div>
 <script src="https://modrek-ai.shenoudaemadofficialpage.workers.dev/admin/requests.js?v=1"></script></body></html>`;
 const REQUESTS_JS = String.raw`var TOK='';try{TOK=(JSON.parse(localStorage.getItem('modrek_session')||'{}').token)||''}catch(e){}
@@ -89,6 +107,7 @@ function row(p){
 function hdrs(){var h={};if(tok())h.Authorization='Bearer '+tok();if(PK)h['X-Modrek-Page-Key']=PK;return h}
 function get(u){return fetch(EP+u,{headers:hdrs(),cache:'no-store'}).then(function(r){if(!r.ok)throw new Error('HTTP '+r.status);return r.json()})}
 function load(){
+  if(cur==='blocked'){blocksView();return}
   var l=document.getElementById('list');l.className='empty';l.textContent='جاري التحميل…';
   get('/admin/payments?status='+cur).then(function(j){
     var ps=j.payments||[];document.getElementById('pend').textContent=String(j.pending||0);
@@ -106,26 +125,36 @@ document.addEventListener('click',function(e){
    .then(function(r){return r.json().then(function(j){if(!r.ok)throw new Error((j.error&&j.error.message)||('HTTP '+r.status));return j})})
    .then(function(){load()}).catch(function(err){alert('فشل: '+err.message);b.disabled=false;b.textContent=act==='approve'?'موافقة':'رفض'});
 });
-function loadBlocks(){
-  var host=document.getElementById('blocks');if(!host)return;
+function setBlockTab(n){
+  var t=document.getElementById('btab');if(t)t.textContent='محظور'+(n?' ('+n+')':'');
+}
+function blockRow(x){
+  var nm=x.name&&String(x.name).trim()?x.name:(x.email||x.user_id);
+  return '<div class="row" style="border-color:rgba(224,108,108,.45)"><div class="hd"><div class="who"><b dir="auto">'+esc(nm)+'</b><span dir="ltr">'+esc(x.email||'')+'</span></div><span class="st rejected">محجوب</span></div>'
+    +'<div class="grid"><div><div class="k">السبب</div><div class="v">'+esc(x.reason)+'</div></div><div><div class="k">الدليل</div><div class="v ltr">'+esc(x.evidence||'-')+'</div></div><div><div class="k">التاريخ</div><div class="v">'+fmt(x.created_at)+'</div></div><div><div class="k">بواسطة</div><div class="v">'+esc(x.by||'auto')+'</div></div></div>'
+    +'<div class="acts"><button class="act ok" data-u="'+esc(x.user_id)+'">فك الحجب</button></div></div>';
+}
+function wireUnblock(host){
+  host.querySelectorAll('button[data-u]').forEach(function(b){b.onclick=function(){
+    if(!confirm('فك الحجب عن الحساب ده؟'))return;b.disabled=true;b.textContent='…';
+    fetch(EP+'/admin/unblock',{method:'POST',headers:Object.assign({'Content-Type':'application/json'},hdrs()),body:JSON.stringify({user_id:b.getAttribute('data-u')})})
+      .then(function(r){return r.json().then(function(j){if(!r.ok)throw new Error((j.error&&j.error.message)||('HTTP '+r.status));return j})})
+      .then(function(){blocksView()}).catch(function(e){alert('فشل: '+e.message);b.disabled=false;b.textContent='فك الحجب'});
+  }});
+}
+function blocksView(){
+  var l=document.getElementById('list');l.className='empty';l.textContent='جاري التحميل…';
   get('/admin/blocks').then(function(j){
     var bs=(j.blocks||[]).filter(function(x){return x.active});
-    if(!bs.length){host.innerHTML='';return}
-    host.innerHTML='<div style="margin:6px 0 8px;font-size:12px;font-weight:700;color:#ffb3b3">حسابات محجوبة ('+bs.length+')</div>'+bs.map(function(x){
-      var nm=x.name&&String(x.name).trim()?x.name:(x.email||x.user_id);
-      return '<div class="row" style="border-color:rgba(224,108,108,.45)"><div class="hd"><div class="who"><b dir="auto">'+esc(nm)+'</b><span dir="ltr">'+esc(x.email||'')+'</span></div><span class="st rejected">محجوب</span></div>'
-        +'<div class="grid"><div><div class="k">السبب</div><div class="v">'+esc(x.reason)+'</div></div><div><div class="k">الدليل</div><div class="v ltr">'+esc(x.evidence||'-')+'</div></div><div><div class="k">التاريخ</div><div class="v">'+fmt(x.created_at)+'</div></div><div><div class="k">بواسطة</div><div class="v">'+esc(x.by||'auto')+'</div></div></div>'
-        +'<div class="acts"><button class="act ok" data-u="'+esc(x.user_id)+'">فك الحجب</button></div></div>';
-    }).join('');
-    host.querySelectorAll('button[data-u]').forEach(function(b){b.onclick=function(){
-      if(!confirm('فك الحجب عن الحساب ده؟'))return;b.disabled=true;b.textContent='…';
-      fetch(EP+'/admin/unblock',{method:'POST',headers:Object.assign({'Content-Type':'application/json'},hdrs()),body:JSON.stringify({user_id:b.getAttribute('data-u')})})
-        .then(function(r){return r.json().then(function(j){if(!r.ok)throw new Error((j.error&&j.error.message)||('HTTP '+r.status));return j})})
-        .then(function(){loadBlocks()}).catch(function(e){alert('فشل: '+e.message);b.disabled=false;b.textContent='فك الحجب'});
-    }});
-  }).catch(function(){});
+    setBlockTab(bs.length);
+    if(!bs.length){l.className='empty';l.textContent='مفيش حسابات محجوبة.';return}
+    l.className='';
+    l.innerHTML='<div style="margin:2px 0 10px;font-size:12px;font-weight:700;color:#ffb3b3">حسابات محجوبة ('+bs.length+')</div>'+bs.map(blockRow).join('');
+    wireUnblock(l);
+  }).catch(function(e){l.className='empty';l.textContent='مش قادر أجيب المحجوبين ('+e.message+')'});
 }
-load();loadBlocks();`;
+function blockCount(){get('/admin/blocks').then(function(j){setBlockTab((j.blocks||[]).filter(function(x){return x.active}).length)}).catch(function(){})}
+load();blockCount();`;
 
 
 // Short-lived page key: the admin page is opened by a real browser navigation, which cannot carry an
@@ -159,6 +188,17 @@ export async function handleAdmin(request, env, origin, deps, path) {
   // The page's script is code, not data: a <script src> cannot carry a header, so it is served before the auth check.
   // Everything it reads still goes through the gated JSON routes below.
   if (path === '/admin/requests.js' && request.method === 'GET') return new Response(REQUESTS_JS, { headers: { 'Content-Type': 'application/javascript; charset=utf-8', 'Cache-Control': 'no-store', 'Access-Control-Allow-Origin': '*' } });
+  // The page itself: served before the auth gate so a plain link (and the Pages redirect) opens a real page.
+  // It carries no data; the JSON routes below still require an admin session or a valid page key.
+  if (path === '/admin/requests' && request.method === 'GET') {
+    const u0 = new URL(request.url);
+    const pk0 = u0.searchParams.get('k') || request.headers.get('X-Modrek-Page-Key') || '';
+    let authed = false;
+    if (pk0) { try { authed = !!(await verifyPageKey(env, pk0)); } catch (e) {} }
+    if (!authed) { try { const a0 = await requireAuth(request, env, origin); if (!a0.error && a0.user && isAdminEmail(env, a0.user.email)) authed = true; } catch (e) {} }
+    const h = { 'Content-Type': 'text/html; charset=utf-8', 'Content-Disposition': 'inline', 'X-Content-Type-Options': 'nosniff', 'Cache-Control': 'no-store', 'Access-Control-Allow-Origin': origin || 'https://modrek.pages.dev', 'Vary': 'Origin' };
+    return new Response(authed ? REQUESTS_PAGE : BOOTSTRAP_PAGE, { headers: h });
+  }
   const a = await requireAuth(request, env, origin);
   let adminEmail = (!a.error && a.user && isAdminEmail(env, a.user.email)) ? a.user.email : '';
   if (!adminEmail) {
@@ -204,7 +244,6 @@ export async function handleAdmin(request, env, origin, deps, path) {
     const k = await mintPageKey(env, u.id, adminEmail);
     return jsonOk({ key: k, url: 'https://modrek-ai.shenoudaemadofficialpage.workers.dev/admin/requests?k=' + encodeURIComponent(k), expires_in: 600 }, origin);
   }
-  if (path === '/admin/requests' && request.method === 'GET') return new Response(REQUESTS_PAGE, { headers: { 'Content-Type': 'text/html; charset=utf-8', 'Content-Disposition': 'inline', 'X-Content-Type-Options': 'nosniff', 'Cache-Control': 'no-store', 'Access-Control-Allow-Origin': origin || 'https://modrek.pages.dev', 'Vary': 'Origin' } });
   if (path === '/admin/flags' && request.method === 'GET') return jsonOk(await getFlags(env), origin);
   if (request.method !== 'POST') return jsonError(405, 'Method not allowed', origin, 'invalid_request_error');
   let body;

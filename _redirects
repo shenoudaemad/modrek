@@ -2,3 +2,4 @@
 /kids /app 302
 /kids/* /app 302
 / /app 302
+/admin/requests /admin-boot.html 200

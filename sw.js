@@ -1,5 +1,5 @@
 /* Modrek service worker: offline shell. Network first for pages, never touches API calls. */
-const V = 'modrek-v105';
+const V = 'modrek-v111';
 const SHELL = ['/app', '/offline', '/manifest.webmanifest', '/icons/icon-192.png', '/icons/icon-512.png', '/icons/apple-touch-icon.png'];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(V).then(c => Promise.all(SHELL.map(u => c.add(new Request(u, {cache: 'reload'})).catch(() => {})))).then(() => self.skipWaiting()));

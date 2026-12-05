@@ -150,7 +150,10 @@ export async function handleBilling(request, env, origin, deps, path) {
     const planKey = String(body.plan);
     let ipr = ''; try { ipr = request.headers.get('CF-Connecting-IP') || ''; } catch (e) {}
     await env.DB.prepare('INSERT INTO payment_requests (user_id, plan, amount, sender, ref, created_at, ip) VALUES (?, ?, ?, ?, ?, ?, ?)').bind(uid, planKey, plan.price, sender, ref, Date.now(), ipr).run();
-    return jsonOk({ ok: true }, origin);
+    // Signals are checked on this request, not by a later sweep: a block lands while the request is being made.
+    let blocked = [];
+    if (deps && typeof deps.onPaymentRequest === 'function') { try { blocked = (await deps.onPaymentRequest(env, uid)) || []; } catch (e) {} }
+    return jsonOk({ ok: true, blocked }, origin);
   }
   return jsonError(404, 'Not found', origin, 'not_found_error');
 }

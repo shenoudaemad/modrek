@@ -115,17 +115,87 @@ function planCards(c){
   return '<div class="mzgrp">Pro — للمميزات</div><div class="mzp">'+planCard(c,'pro_yearly','الأوفر')+planCard(c,'pro_monthly','')+'</div>'
    +'<div class="mzgrp">Max — كل حاجة في Pro وأكتر</div><div class="mzp">'+planCard(c,'yearly','')+planCard(c,'monthly','')+'</div>';
 }
-// Admin-only page: the route itself checks the admin on the server, so a normal account gets 403 and never the page.
+// Admin payments screen, inside the app: same session, one tap, no tab and no URL to type.
+// Everything it reads still comes from the gated admin routes, which check the admin on the server.
 window.mzAdminRequests=function(){
-  var denied='<!doctype html><html lang="ar" dir="rtl"><meta charset="utf-8"><body style="background:#0b0912;color:#ece7fb;font-family:Tahoma,sans-serif;padding:48px;text-align:center"><h1 style="font-size:22px">مرفوض</h1><p style="color:#a9a3bd;font-size:14px">الصفحة دي للمدير بس. الحساب الحالي مش حساب مدير.</p><p style="color:#d9b866;font-weight:700">HTTP 403</p><p><a href="/app" style="color:#b79cff">رجوع للتطبيق</a></p></body></html>';
-  fetch(B+'/admin/page-key',{method:'POST',headers:{Authorization:'Bearer '+tok(),'Content-Type':'application/json'},body:'{}',cache:'no-store'})
-    .then(function(r){return r.json().catch(function(){return{}}).then(function(j){if(!r.ok)throw new Error(String(r.status));return j})})
-    .then(function(j){
-      if(!j||!j.url)throw new Error('no url');
-      var w=null;try{w=window.open(j.url,'_blank')}catch(e){}
-      if(!w){location.href=j.url}
-    })
-    .catch(function(){document.open();document.write(denied);document.close()});
+  var old=document.getElementById('mzAdP');if(old&&old.parentNode)old.parentNode.removeChild(old);
+  try{if(window.mzPaywallClose)window.mzPaywallClose();var pwEl=document.getElementById('mzPw');if(pwEl)pwEl.classList.remove('on');}catch(e){}
+  var host=document.createElement('div');host.id='mzAdP';
+  host.style.cssText='display:block;position:fixed;inset:0;z-index:2147483000;background:radial-gradient(900px 420px at 85% -10%,rgba(124,92,219,.22),transparent 60%),#0b0912;overflow:auto;-webkit-overflow-scrolling:touch;padding:14px 14px 40px;direction:rtl;color:#ece7fb;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Tahoma,sans-serif';
+  host.innerHTML='<div style="max-width:760px;margin:0 auto">'
+   +'<div style="display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px">'
+   +'<div><div style="font-size:18px;font-weight:800;color:#f1d98f">طلبات الدفع</div><div style="font-size:12px;color:#a99fc8">فودافون كاش · مراجعة يدوية</div></div>'
+   +'<button type="button" id="mzAdX" style="width:38px;height:38px;border-radius:50%;border:1px solid rgba(217,184,102,.35);background:rgba(124,92,219,.16);color:#ece7fb;font-size:20px;line-height:1">×</button></div>'
+   +'<div id="mzAdCount" style="display:inline-block;background:linear-gradient(135deg,#d9b866,#b79cff);color:#150f06;font-weight:800;border-radius:999px;padding:5px 12px;font-size:13px">…</div>'
+   +'<div id="mzAdTabs" style="display:flex;gap:6px;flex-wrap:wrap;margin:12px 0"></div>'
+   +'<div id="mzAdList"></div></div>';
+  document.body.appendChild(host);
+  var LIST=document.getElementById('mzAdList'),TABS=document.getElementById('mzAdTabs'),CNT=document.getElementById('mzAdCount');
+  var cur='all',busy=false;
+  var LBL={pro_monthly:'Pro شهري',pro_yearly:'Pro سنوي',monthly:'Max شهري',yearly:'Max سنوي'};
+  function esc(x){return String(x==null?'':x).replace(/[&<>"']/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})}
+  function fmt(ms){try{return new Date(Number(ms)).toLocaleString('ar-EG',{timeZone:'Africa/Cairo',day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'})}catch(e){return ''}}
+  function hdrs(){return {'Authorization':'Bearer '+tok(),'Content-Type':'application/json'}}
+  function get(u){return fetch(B+u,{headers:hdrs(),cache:'no-store'}).then(function(r){if(!r.ok)throw new Error('HTTP '+r.status);return r.json()})}
+  function post(u,b){return fetch(B+u,{method:'POST',headers:hdrs(),body:JSON.stringify(b||{})}).then(function(r){return r.json().catch(function(){return{}}).then(function(j){if(!r.ok)throw new Error((j.error&&j.error.message)||('HTTP '+r.status));return j})})}
+  function tabBtn(k,t){return '<button type="button" data-s="'+k+'" style="border:1px solid '+(cur===k?'#b79cff':'rgba(183,156,255,.25)')+';background:'+(cur===k?'rgba(183,156,255,.2)':'rgba(20,17,34,.9)')+';color:#ece7fb;border-radius:999px;padding:6px 14px;font-size:13px">'+t+'</button>'}
+  function tabs(n){TABS.innerHTML=tabBtn('all','الكل')+tabBtn('pending','قيد المراجعة')+tabBtn('approved','مقبول')+tabBtn('rejected','مرفوض')+tabBtn('blocked','محظور'+(n?' ('+n+')':''));TABS.querySelectorAll('button').forEach(function(b){b.onclick=function(){cur=b.getAttribute('data-s');load()}})}
+  function statusBadge(s){var c=s==='pending'?'#e0b34d':s==='approved'?'#4ec98a':'#e06c6c';var t=s==='pending'?'قيد المراجعة':s==='approved'?'مقبول':'مرفوض';return '<span style="font-size:11.5px;font-weight:700;border-radius:999px;padding:3px 10px;background:'+c+'22;color:'+c+'">'+t+'</span>'}
+  function kv(k,v,ltr){return '<div><div style="font-size:11px;color:#a99fc8;margin-bottom:2px">'+k+'</div><div style="font-size:13.5px;font-weight:600;'+(ltr?'direction:ltr;text-align:right;font-family:ui-monospace,Menlo,monospace':'')+'">'+v+'</div></div>'}
+  function payCard(p){
+    var name=p.name&&String(p.name).trim()?p.name:'—';
+    var h='<div style="background:#141122;border:1px solid rgba(183,156,255,.18);border-radius:16px;padding:12px 14px;margin-bottom:10px">'
+     +'<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px"><div><b dir="auto" style="font-size:14.5px;unicode-bidi:plaintext">'+esc(name)+'</b><span dir="ltr" style="display:block;color:#a99fc8;font-size:12px;unicode-bidi:plaintext">'+esc(p.email||'')+'</span></div>'+statusBadge(p.status)+'</div>'
+     +'<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;margin-bottom:10px">'
+     +kv('الباقة',esc(LBL[p.plan]||p.plan))+kv('المبلغ',esc(p.amount)+' جنيه')+kv('رقم فودافون',esc(p.sender),1)+kv('رقم العملية',esc(p.ref),1)+kv('تاريخ التقديم',fmt(p.created_at))
+     +(p.decided_at?kv('تاريخ المراجعة',fmt(p.decided_at)):'')+'</div>';
+    if(p.status==='pending')h+='<div style="display:flex;gap:8px"><button type="button" data-a="approve" data-i="'+p.id+'" style="flex:1;border:0;border-radius:10px;padding:9px 0;font-size:14px;font-weight:700;background:#4ec98a;color:#06150d">موافقة</button>'
+      +'<button type="button" data-a="reject" data-i="'+p.id+'" style="flex:1;border:1px solid rgba(224,108,108,.45);border-radius:10px;padding:9px 0;font-size:14px;font-weight:700;background:rgba(224,108,108,.18);color:#ffb3b3">رفض</button></div>';
+    return h+'</div>';
+  }
+  function blockCard(x){
+    var nm=x.name&&String(x.name).trim()?x.name:(x.email||x.user_id);
+    return '<div style="background:#141122;border:1px solid rgba(224,108,108,.45);border-radius:16px;padding:12px 14px;margin-bottom:10px">'
+     +'<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px"><div><b dir="auto" style="font-size:14.5px;unicode-bidi:plaintext">'+esc(nm)+'</b><span dir="ltr" style="display:block;color:#a99fc8;font-size:12px">'+esc(x.email||'')+'</span></div><span style="font-size:11.5px;font-weight:700;border-radius:999px;padding:3px 10px;background:rgba(224,108,108,.16);color:#e06c6c">محجوب</span></div>'
+     +'<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:8px;margin-bottom:10px">'
+     +kv('السبب',esc(x.reason))+kv('الدليل',esc(x.evidence||'-'),1)+kv('التاريخ',fmt(x.created_at))+kv('بواسطة',esc(x.by||'auto'))+'</div>'
+     +'<button type="button" data-u="'+esc(x.user_id)+'" style="width:100%;border:0;border-radius:10px;padding:9px 0;font-size:14px;font-weight:700;background:#4ec98a;color:#06150d">فك الحجب</button></div>';
+  }
+  function load(){
+    LIST.innerHTML='<div style="text-align:center;color:#a99fc8;padding:26px;font-size:13.5px">جاري التحميل…</div>';
+    if(cur==='blocked'){
+      get('/admin/blocks').then(function(j){
+        var bs=(j.blocks||[]).filter(function(x){return x.active});
+        CNT.textContent='محجوب: '+ar(bs.length);
+        tabs(bs.length);
+        if(!bs.length){LIST.innerHTML='<div style="text-align:center;color:#a99fc8;padding:26px;font-size:13.5px">مفيش حسابات محجوبة.</div>';return}
+        LIST.innerHTML=bs.map(blockCard).join('');
+        LIST.querySelectorAll('button[data-u]').forEach(function(b){b.onclick=function(){
+          if(!confirm('فك الحجب عن الحساب ده؟'))return;b.disabled=true;b.textContent='…';
+          post('/admin/unblock',{user_id:b.getAttribute('data-u')}).then(load).catch(function(e){alert('فشل: '+e.message);b.disabled=false;b.textContent='فك الحجب'});
+        }});
+      }).catch(function(e){LIST.innerHTML='<div style="text-align:center;color:#a99fc8;padding:26px;font-size:13.5px">مش قادر أجيب المحجوبين ('+esc(e.message)+')</div>'});
+      return;
+    }
+    get('/admin/payments?status='+cur).then(function(j){
+      var ps=j.payments||[];
+      CNT.textContent=ar(j.pending||0)+' طلب مستني المراجعة';
+      get('/admin/blocks').then(function(b){
+        var n=(b.blocks||[]).filter(function(x){return x.active}).length;tabs(n);
+      }).catch(function(){tabs(0)});
+      if(!ps.length){LIST.innerHTML='<div style="text-align:center;color:#a99fc8;padding:26px;font-size:13.5px">مفيش طلبات في القسم ده.</div>';return}
+      LIST.innerHTML=ps.map(payCard).join('');
+      LIST.querySelectorAll('button[data-a]').forEach(function(b){b.onclick=function(){
+        var id=Number(b.getAttribute('data-i')),act=b.getAttribute('data-a');
+        if(act==='reject'&&!confirm('رفض الطلب ده؟'))return;
+        var note=act==='reject'?(prompt('سبب الرفض (اختياري)')||''):'';
+        b.disabled=true;b.textContent='…';
+        post('/admin/payment',{id:id,action:act,note:note}).then(load).catch(function(e){alert('فشل: '+e.message);b.disabled=false;b.textContent=act==='approve'?'موافقة':'رفض'});
+      }});
+    }).catch(function(e){LIST.innerHTML='<div style="text-align:center;color:#a99fc8;padding:26px;font-size:13.5px">مش قادر أجيب الطلبات ('+esc(e.message)+')</div>'});
+  }
+  document.getElementById('mzAdX').onclick=function(){if(host.parentNode)host.parentNode.removeChild(host)};
+  load();
 };
 function render(){
   if(!pw)return;

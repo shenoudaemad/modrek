@@ -213,6 +213,30 @@ var index_default = {
       return json({ ok: true, service: "modrek-telegram" });
     }
     if (request.method !== "POST") return new Response("method not allowed", { status: 405 });
+    // engine -> bot: one short security notice the engine signed with the shared bot secret.
+    // The bot holds the token and the owner's chat, so the engine never needs either.
+    if (url.pathname === "/notify/security") {
+      const raw = await request.text();
+      const hdr = String(request.headers.get("x-mz-bot") || "");
+      const [ts, sig] = hdr.split(".");
+      if (!env.BOT_SECRET || !ts || !sig) return new Response("forbidden", { status: 403 });
+      if (Math.abs(Math.floor(Date.now() / 1e3) - Number(ts)) > 300) return new Response("stale", { status: 403 });
+      const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(String(env.BOT_SECRET)), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+      const want = [...new Uint8Array(await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(ts + "." + raw)))].map((b) => b.toString(16).padStart(2, "0")).join("");
+      if (want !== sig) return new Response("forbidden", { status: 403 });
+      let payload = {};
+      try { payload = JSON.parse(raw); } catch (e) {}
+      const text = String(payload.text || "").slice(0, 600);
+      if (!text) return json({ ok: false, error: "empty" });
+      // Operational messages have exactly one allowed recipient: the owner's Telegram id, hard-coded here.
+      // Any other chat id is refused, and the payload cannot name one.
+      const OWNER_CHAT = "8337947068";
+      if (payload && payload.chat_id != null && String(payload.chat_id) !== OWNER_CHAT) return new Response("forbidden: chat not allowed", { status: 403 });
+      const chat = OWNER_CHAT;
+      const r = await fetch(`${TG_API}/bot${env.TG_TOKEN}/sendMessage`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ chat_id: chat, text, disable_web_page_preview: true }) });
+      const out = await r.json().catch(() => ({}));
+      return json({ ok: !!(out && out.ok), message_id: (out && out.result && out.result.message_id) || null, error: (out && out.description) || null });
+    }
     const got = request.headers.get("X-Telegram-Bot-Api-Secret-Token") || "";
     if (!env.TG_SECRET || got !== env.TG_SECRET) return new Response("forbidden", { status: 403 });
     let update;

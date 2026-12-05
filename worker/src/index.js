@@ -13,7 +13,7 @@ import { toolCatalog, execTool, handleActionDecision, runPendingAction, listActi
 import { verifyBot, issueLinkCode, claimLinkCode, userIdForChat, unlinkChat } from './bot.js';
 import { handleBilling, entitlement, hasMax, hasPro, dailyLimit, takeFree, refundFree, cairoDay, lanePass, MAX_MODEL, BILLING_CONFIG, MAX_FEATURE_MSG, PRO_FEATURE_MSG } from './billing.js';
 import { handleAdmin, ensureAdminSchema, bumpUsage, isAdminEmail, getFlags } from './admin.js';
-import { handleSecurityRoutes, noteAdminLogin, adminLoginBanned, isBlocked } from './security.js';
+import { handleSecurityRoutes, noteAdminLogin, adminLoginBanned, isBlocked, checkUserSignals } from './security.js';
 import { fireDue, takeDueForUser, takeDueForBot, markBotDelivered, listReminders, deleteReminder, cairoLocalNow } from './reminders.js';
 // modrek-ai: Modrek AI server. Chat and image generation, no API keys needed.
 
@@ -1700,7 +1700,7 @@ function textSSE(text, model) {
   });
 }
 
-const AUTHDEPS = { requireAuth, signSession, verifySession, jsonOk, jsonError };
+const AUTHDEPS = { requireAuth, signSession, verifySession, jsonOk, jsonError, onPaymentRequest: checkUserSignals };
 
 export default {
   async scheduled(event, env, ctx) {
@@ -1722,7 +1722,7 @@ export default {
       return new Response(null, { status: 204, headers: corsHeaders(origin) });
     }
     { const ap0 = new URL(request.url).pathname; if (ap0.startsWith('/v1/ops') || ap0 === '/v1/bench') return jsonError(404, 'not_found', origin); }
-    { const ap = new URL(request.url).pathname; if (ap === '/admin/security-report' || ap === '/admin/block' || ap === '/admin/unblock' || ap === '/admin/blocks') return handleSecurityRoutes(request, env, origin, AUTHDEPS, ap); if (ap.startsWith('/billing/')) return handleBilling(request, env, origin, AUTHDEPS, ap); if (ap.startsWith('/admin/')) return handleAdmin(request, env, origin, AUTHDEPS, ap); if (ap === '/flags' && request.method === 'GET') return jsonOk(await getFlags(env), origin); }
+    { const ap = new URL(request.url).pathname; if (ap === '/admin/security-report' || ap === '/admin/block' || ap === '/admin/unblock' || ap === '/admin/blocks' || ap === '/admin/notify-test') return handleSecurityRoutes(request, env, origin, AUTHDEPS, ap); if (ap.startsWith('/billing/')) return handleBilling(request, env, origin, AUTHDEPS, ap); if (ap.startsWith('/admin/')) return handleAdmin(request, env, origin, AUTHDEPS, ap); if (ap === '/flags' && request.method === 'GET') return jsonOk(await getFlags(env), origin); }
     if (request.method === 'GET') {
       const u = new URL(request.url);
       if (u.pathname === '/v1/providers') { try { env.__cool = await sharedCooldowns(env); } catch (e) {} return jsonOk(describeProviders(env), origin); }

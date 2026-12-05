@@ -9,6 +9,10 @@ crons = ["* * * * *"]
 [ai]
 binding = "AI"
 
+[[services]]
+binding = "BOT"
+service = "modrek-telegram"
+
 [[kv_namespaces]]
 binding = "NEWS"
 id = "f191d37f210840e181a72fb96969ab7d"
