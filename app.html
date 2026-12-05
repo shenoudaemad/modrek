@@ -3233,6 +3233,11 @@ html[data-max] .msg-group{animation:mzMaxIn .34s cubic-bezier(.2,.8,.2,1) both}
 
 <script src="/js/app-20.js" id="modrek-model-chip"></script>
 <script src="/js/app-21.js" id="modrek-project"></script>
+<style id="mzNoChrome">
+/* user decision: no model name/tier badge in the header, no orb or ring on the welcome screen, in any mode */
+#mzModelName,#mzTierPill,.mz-tier-pill{display:none!important}
+.welcome::before,.welcome::after,#welcomeScreen::before,#welcomeScreen::after,html[data-max] #welcomeScreen::before,html[data-max] #welcomeScreen::after,html[data-admin] .welcome::before{content:none!important;display:none!important;background:none!important;animation:none!important;box-shadow:none!important}
+</style>
 </body>
 </html>
 
