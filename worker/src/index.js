@@ -11,6 +11,7 @@ import { sharedCooldowns, markCool, isCool, describe as describeProviders, bucke
 const replyCache = new Map(); // short-lived answers for identical short questions
 import { toolCatalog, execTool, handleActionDecision, runPendingAction, listActionLog, agentLoop, blockedByScope, SCOPE_MSG, REAUTH_MSG, reauthProviders } from './agent.js';
 import { verifyBot, issueLinkCode, claimLinkCode, userIdForChat, unlinkChat } from './bot.js';
+import { handleBilling, entitlement, hasMax, takeFree, refundFree, cairoDay, MAX_MODEL, BILLING_CONFIG } from './billing.js';
 import { handleAdmin, ensureAdminSchema, bumpUsage, isAdminEmail, getFlags } from './admin.js';
 import { fireDue, takeDueForUser, takeDueForBot, markBotDelivered, listReminders, deleteReminder, cairoLocalNow } from './reminders.js';
 // modrek-ai: Modrek AI server. Chat and image generation, no API keys needed.
@@ -1657,13 +1658,20 @@ export default {
   },
 
   async fetch(request, env, ctx) {
+    const res = await this._fetch(request, env, ctx);
+    const bill = request.__bill;
+    if (bill && res.status >= 400) ctx.waitUntil(refundFree(env, bill.key, bill.day));
+    return res;
+  },
+
+  async _fetch(request, env, ctx) {
     const origin = request.headers.get('Origin') || '';
 
     if (request.method === 'OPTIONS') {
       return new Response(null, { status: 204, headers: corsHeaders(origin) });
     }
     { const ap0 = new URL(request.url).pathname; if (ap0.startsWith('/v1/ops') || ap0 === '/v1/bench') return jsonError(404, 'not_found', origin); }
-    { const ap = new URL(request.url).pathname; if (ap.startsWith('/admin/')) return handleAdmin(request, env, origin, AUTHDEPS, ap); if (ap === '/flags' && request.method === 'GET') return jsonOk(await getFlags(env), origin); }
+    { const ap = new URL(request.url).pathname; if (ap.startsWith('/billing/')) return handleBilling(request, env, origin, AUTHDEPS, ap); if (ap.startsWith('/admin/')) return handleAdmin(request, env, origin, AUTHDEPS, ap); if (ap === '/flags' && request.method === 'GET') return jsonOk(await getFlags(env), origin); }
     if (request.method === 'GET') {
       const u = new URL(request.url);
       if (u.pathname === '/v1/providers') { try { env.__cool = await sharedCooldowns(env); } catch (e) {} return jsonOk(describeProviders(env), origin); }
@@ -1909,6 +1917,25 @@ export default {
     const light = reqMax <= LIGHT_MAX_TOKENS;
     const maxTokens = body.detail === true ? Math.min(reqMax, 2600) : Math.min(reqMax, MAX_OUTPUT_TOKENS);
     const wantsStream = body.stream === true;
+    // Max is a paid tier; everyone else gets a fixed number of free replies per Cairo day.
+    {
+      const bm = String(body.model || '');
+      const maxReq = bm === MAX_MODEL || body.agent === true;
+      const countable = !maxReq && !light && bm !== 'modrek-code' && body.strong !== true;
+      if (maxReq || countable) {
+        const guid = await authOptional(request, env);
+        let ent = null;
+        if (guid) { try { ent = await entitlement(env, guid); } catch (e) { ent = null; } }
+        if (maxReq && !hasMax(ent)) return jsonError(402, 'Modrek Max للمشتركين بس. اشترك عشان تفتحه.', origin, 'max_locked');
+        if (countable && !hasMax(ent)) {
+          const key = guid ? 'u:' + guid : 'ip:' + ip;
+          let ok = true;
+          try { ok = await takeFree(env, key); } catch (e) { ok = true; }
+          if (!ok) return jsonError(402, 'خلصت الـ ' + BILLING_CONFIG.freeRepliesPerDay + ' ردود المجانية النهاردة. اشترك عشان تكمل.', origin, 'free_limit');
+          request.__bill = { key, day: cairoDay() };
+        }
+      }
+    }
     let memUid = null;
     let webSources = [];
     let noLive = false;

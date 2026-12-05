@@ -1,0 +1,141 @@
+// modrek-ai: Max subscription, free daily replies, Vodafone Cash manual payments.
+// All money/limit settings live in BILLING_CONFIG so they change in one place.
+export const BILLING_CONFIG = {
+  plans: {
+    monthly: { label: 'شهري', price: 200, days: 30 },
+    yearly: { label: 'سنوي', price: 1000, days: 365 },
+  },
+  currency: 'EGP',
+  freeRepliesPerDay: 5,
+  // The Vodafone Cash number is NOT in this file: set the secret VODAFONE_CASH_NUMBER (wrangler secret put).
+};
+export const MAX_MODEL = 'claude-opus-5-5';
+const DAY_MS = 86400000;
+
+let schemaOk = false;
+export async function ensureBillingSchema(env) {
+  if (schemaOk) return;
+  await env.DB.prepare('CREATE TABLE IF NOT EXISTS subscriptions (user_id TEXT PRIMARY KEY, plan TEXT NOT NULL, expires_at INTEGER NOT NULL, updated_at INTEGER NOT NULL)').run();
+  await env.DB.prepare("CREATE TABLE IF NOT EXISTS payment_requests (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id TEXT NOT NULL, plan TEXT NOT NULL, amount INTEGER NOT NULL, sender TEXT NOT NULL, ref TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'pending', note TEXT, created_at INTEGER NOT NULL, decided_at INTEGER, decided_by TEXT, seen INTEGER NOT NULL DEFAULT 0)").run();
+  await env.DB.prepare('CREATE TABLE IF NOT EXISTS free_usage (key TEXT NOT NULL, day TEXT NOT NULL, n INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (key, day))').run();
+  schemaOk = true;
+}
+
+export function cairoDay(ms) {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date(ms || Date.now()));
+}
+function adminList(env) { return String(env.ADMIN_EMAILS || '').split(',').map((s) => s.trim().toLowerCase()).filter(Boolean); }
+// Admin exemption comes from the live admin role (ADMIN_EMAILS), checked on every call. No stored record, no expiry.
+// Remove the email from ADMIN_EMAILS and the exemption is gone on the next request.
+export function isAdminUser(env, email) { return !!email && adminList(env).includes(String(email).toLowerCase()); }
+
+// Entitlement for one user id: { admin, subscribed, plan, expires_at, expired }
+export async function entitlement(env, uid) {
+  await ensureBillingSchema(env);
+  const row = await env.DB.prepare('SELECT u.email AS email, s.plan AS plan, s.expires_at AS exp FROM users u LEFT JOIN subscriptions s ON s.user_id = u.id WHERE u.id = ?').bind(uid).first();
+  if (!row) return { admin: false, subscribed: false, plan: null, expires_at: 0, expired: false, email: '' };
+  const admin = isAdminUser(env, row.email);
+  const exp = Number(row.exp || 0);
+  const active = exp > Date.now();
+  return { admin, subscribed: active, plan: row.plan || null, expires_at: exp, expired: !!row.exp && !active, email: row.email };
+}
+export function hasMax(ent) { return !!(ent && (ent.admin || ent.subscribed)); }
+
+export async function freeUsed(env, key) {
+  await ensureBillingSchema(env);
+  const r = await env.DB.prepare('SELECT n FROM free_usage WHERE key = ? AND day = ?').bind(key, cairoDay()).first();
+  return r ? Number(r.n) : 0;
+}
+// Atomically take one free reply. Returns true when one was available.
+export async function takeFree(env, key) {
+  await ensureBillingSchema(env);
+  const day = cairoDay();
+  const lim = BILLING_CONFIG.freeRepliesPerDay;
+  await env.DB.prepare('INSERT OR IGNORE INTO free_usage (key, day, n) VALUES (?, ?, 0)').bind(key, day).run();
+  const r = await env.DB.prepare('UPDATE free_usage SET n = n + 1 WHERE key = ? AND day = ? AND n < ?').bind(key, day, lim).run();
+  return !!(r.meta && r.meta.changes > 0);
+}
+export async function refundFree(env, key, day) {
+  try { await env.DB.prepare('UPDATE free_usage SET n = n - 1 WHERE key = ? AND day = ? AND n > 0').bind(key, day || cairoDay()).run(); } catch (e) {}
+}
+
+function pubConfig(env) {
+  return { plans: BILLING_CONFIG.plans, currency: BILLING_CONFIG.currency, free_per_day: BILLING_CONFIG.freeRepliesPerDay, pay_number: String(env.VODAFONE_CASH_NUMBER || '') };
+}
+
+export async function statusFor(env, uid) {
+  const ent = await entitlement(env, uid);
+  const used = ent.admin || ent.subscribed ? 0 : await freeUsed(env, 'u:' + uid);
+  const pend = await env.DB.prepare("SELECT id, plan, amount, created_at FROM payment_requests WHERE user_id = ? AND status = 'pending' ORDER BY id DESC LIMIT 1").bind(uid).first();
+  const rej = await env.DB.prepare("SELECT id, note, decided_at FROM payment_requests WHERE user_id = ? AND status = 'rejected' AND seen = 0 ORDER BY id DESC LIMIT 1").bind(uid).first();
+  const appr = await env.DB.prepare("SELECT id, plan FROM payment_requests WHERE user_id = ? AND status = 'approved' AND seen = 0 ORDER BY id DESC LIMIT 1").bind(uid).first();
+  return {
+    max: hasMax(ent), admin: ent.admin, subscribed: ent.subscribed, plan: ent.plan, expires_at: ent.expires_at, expired: ent.expired,
+    free: { limit: BILLING_CONFIG.freeRepliesPerDay, used, remaining: ent.admin || ent.subscribed ? null : Math.max(0, BILLING_CONFIG.freeRepliesPerDay - used) },
+    pending: pend || null, rejected: rej || null, approved: appr || null,
+    config: pubConfig(env),
+  };
+}
+
+export async function handleBilling(request, env, origin, deps, path) {
+  const { requireAuth, jsonOk, jsonError } = deps;
+  if (path === '/billing/config' && request.method === 'GET') return jsonOk(pubConfig(env), origin);
+  const a = await requireAuth(request, env, origin);
+  if (a.error) return a.error;
+  await ensureBillingSchema(env);
+  const uid = a.user.id;
+  if (path === '/billing/status' && request.method === 'GET') return jsonOk(await statusFor(env, uid), origin);
+  if (request.method !== 'POST') return jsonError(405, 'Method not allowed', origin, 'invalid_request_error');
+  let body;
+  try { body = await request.json(); } catch (e) { return jsonError(400, 'Invalid JSON body', origin, 'invalid_request_error'); }
+  if (path === '/billing/ack') {
+    await env.DB.prepare("UPDATE payment_requests SET seen = 1 WHERE user_id = ? AND status IN ('approved','rejected')").bind(uid).run();
+    return jsonOk({ ok: true }, origin);
+  }
+  if (path === '/billing/request') {
+    const num = String(env.VODAFONE_CASH_NUMBER || '');
+    if (!num) return jsonError(503, 'الدفع مش متاح دلوقتي', origin, 'api_error');
+    const plan = BILLING_CONFIG.plans[String(body.plan || '')];
+    if (!plan) return jsonError(400, 'اختار خطة', origin, 'invalid_request_error');
+    const sender = String(body.sender || '').replace(/[\s\-]/g, '').replace(/^\+?2/, '');
+    const ref = String(body.ref || '').trim();
+    if (!/^01[0125][0-9]{8}$/.test(sender)) return jsonError(400, 'رقم المحفظة اللي حولت منها لازم يكون رقم مصري صحيح (11 رقم)', origin, 'invalid_request_error');
+    if (!/^[A-Za-z0-9\-_.]{6,40}$/.test(ref)) return jsonError(400, 'رقم العملية لازم يكون من 6 لـ 40 حرف أو رقم', origin, 'invalid_request_error');
+    const open = await env.DB.prepare("SELECT COUNT(*) n FROM payment_requests WHERE user_id = ? AND status = 'pending'").bind(uid).first();
+    if (open && open.n >= 1) return jsonError(409, 'عندك طلب لسه بيتراجع. استنى لحد ما يتراجع.', origin, 'invalid_request_error');
+    const dupRef = await env.DB.prepare("SELECT id FROM payment_requests WHERE ref = ? AND status IN ('pending','approved') LIMIT 1").bind(ref).first();
+    if (dupRef) return jsonError(409, 'رقم العملية ده اتسجل قبل كده', origin, 'invalid_request_error');
+    const planKey = String(body.plan);
+    await env.DB.prepare('INSERT INTO payment_requests (user_id, plan, amount, sender, ref, created_at) VALUES (?, ?, ?, ?, ?, ?)').bind(uid, planKey, plan.price, sender, ref, Date.now()).run();
+    return jsonOk({ ok: true }, origin);
+  }
+  return jsonError(404, 'Not found', origin, 'not_found_error');
+}
+
+// ---- admin side (called from admin.js after the admin check) ----
+export async function adminListPayments(env, status) {
+  await ensureBillingSchema(env);
+  const st = ['pending', 'approved', 'rejected'].includes(status) ? status : 'pending';
+  const rows = (await env.DB.prepare('SELECT p.id, p.plan, p.amount, p.sender, p.ref, p.status, p.note, p.created_at, p.decided_at, u.email, u.name FROM payment_requests p LEFT JOIN users u ON u.id = p.user_id WHERE p.status = ? ORDER BY p.id DESC LIMIT 100').bind(st).all()).results || [];
+  const pend = await env.DB.prepare("SELECT COUNT(*) n FROM payment_requests WHERE status = 'pending'").first();
+  return { payments: rows, pending: pend ? pend.n : 0 };
+}
+export async function adminDecide(env, adminEmail, id, action, note) {
+  await ensureBillingSchema(env);
+  const p = await env.DB.prepare('SELECT * FROM payment_requests WHERE id = ?').bind(id).first();
+  if (!p) return { error: 'الطلب مش موجود', code: 404 };
+  if (p.status !== 'pending') return { error: 'الطلب اتراجع قبل كده', code: 409 };
+  const now = Date.now();
+  if (action === 'approve') {
+    const plan = BILLING_CONFIG.plans[p.plan];
+    if (!plan) return { error: 'خطة غير معروفة', code: 400 };
+    const cur = await env.DB.prepare('SELECT expires_at FROM subscriptions WHERE user_id = ?').bind(p.user_id).first();
+    const start = cur && Number(cur.expires_at) > now ? Number(cur.expires_at) : now;
+    const exp = start + plan.days * DAY_MS;
+    await env.DB.prepare('INSERT INTO subscriptions (user_id, plan, expires_at, updated_at) VALUES (?, ?, ?, ?) ON CONFLICT(user_id) DO UPDATE SET plan = excluded.plan, expires_at = excluded.expires_at, updated_at = excluded.updated_at').bind(p.user_id, p.plan, exp, now).run();
+    await env.DB.prepare("UPDATE payment_requests SET status = 'approved', decided_at = ?, decided_by = ?, seen = 0 WHERE id = ?").bind(now, adminEmail, id).run();
+    return { ok: true, expires_at: exp };
+  }
+  await env.DB.prepare("UPDATE payment_requests SET status = 'rejected', note = ?, decided_at = ?, decided_by = ?, seen = 0 WHERE id = ?").bind(String(note || '').slice(0, 200) || null, now, adminEmail, id).run();
+  return { ok: true };
+}

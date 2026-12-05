@@ -1,5 +1,6 @@
 // modrek-ai: admin API. Admin identity = verified Google email in ADMIN_EMAILS, checked on every request.
 // Exposes account metadata and usage counts only. Never chat content, memory facts, or connection tokens.
+import { adminListPayments, adminDecide } from './billing.js';
 let adminSchemaOk = false;
 export async function ensureAdminSchema(env) {
   if (adminSchemaOk) return;
@@ -66,6 +67,7 @@ export async function handleAdmin(request, env, origin, deps, path) {
     const rows = (await env.DB.prepare('SELECT admin_email, action, target, created_at FROM admin_audit ORDER BY id DESC LIMIT 50').all()).results || [];
     return jsonOk({ audit: rows }, origin);
   }
+  if (path === '/admin/payments' && request.method === 'GET') return jsonOk(await adminListPayments(env, url.searchParams.get('status')), origin);
   if (path === '/admin/flags' && request.method === 'GET') return jsonOk(await getFlags(env), origin);
   if (request.method !== 'POST') return jsonError(405, 'Method not allowed', origin, 'invalid_request_error');
   let body;
@@ -79,6 +81,14 @@ export async function handleAdmin(request, env, origin, deps, path) {
     await env.NEWS.put('admin_flags', JSON.stringify(next));
     await audit(env, me, 'flags', JSON.stringify(next).slice(0, 200));
     return jsonOk(next, origin);
+  }
+  if (path === '/admin/payment') {
+    const act = String(body.action || '');
+    if (!['approve', 'reject'].includes(act)) return jsonError(400, 'bad request', origin, 'invalid_request_error');
+    const r = await adminDecide(env, me, Number(body.id), act, body.note);
+    if (r.error) return jsonError(r.code || 400, r.error, origin, 'invalid_request_error');
+    await audit(env, me, 'payment_' + act, '#' + Number(body.id));
+    return jsonOk(r, origin);
   }
   if (path === '/admin/user') {
     const id = String(body.id || '');
