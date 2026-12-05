@@ -233,9 +233,56 @@ export async function securityReport(env, sinceMs) {
     if (prev && prev !== cur) push({ type: 'admin_list_changed', severity: 'hard', title: 'قائمة الأدمن اتغيرت', detail: 'before: ' + prev + ' · now: ' + cur, evidence: { before: prev, now: cur }, at: Date.now() });
     // KV writes can be rate-limited on the free plan; never let the baseline write break the report.
     try { await env.NEWS.put('admin_list_hash', cur); } catch (e) {}
+    // Screening for the pending payment rows: computed here, never used to approve anything on its own.
+    // We cannot see the Vodafone wallet, and a made-up reference still looks well formed, so a clean row
+    // means "nothing wrong on paper", not "the money arrived".
+    let pending_payments = [];
+    try {
+      const rows = (await env.DB.prepare("SELECT p.id, p.user_id, p.plan, p.amount, p.sender, p.ref, p.created_at, u.email, u.name, u.created_at AS account_created FROM payment_requests p LEFT JOIN users u ON u.id = p.user_id WHERE p.status = 'pending' ORDER BY p.id DESC LIMIT 100").all()).results || [];
+      const blocksActive = new Set((await env.DB.prepare('SELECT user_id FROM security_blocks WHERE active = 1').all()).results.map((b) => String(b.user_id)));
+      for (const p of rows) {
+        const plan = BILLING_CONFIG.plans[p.plan];
+        const reasons = [];
+        const missing = [];
+        if (!p.sender) missing.push('رقم فودافون');
+        if (!p.ref) missing.push('رقم العملية');
+        if (!String(p.name || '').trim()) missing.push('اسم صاحب الحساب');
+        if (!plan) missing.push('باقة معروفة');
+        const amount_ok = !!(plan && Number(p.amount) === Number(plan.price));
+        if (plan && !amount_ok) reasons.push('المبلغ ' + p.amount + ' مش مطابق لباقة ' + p.plan + ' (' + plan.price + ')');
+        let ref_seen_before = false;
+        if (p.ref) {
+          const other = await env.DB.prepare('SELECT COUNT(*) n FROM payment_requests WHERE ref = ? AND id <> ?').bind(p.ref, p.id).first();
+          ref_seen_before = !!((other && other.n) || 0);
+          if (ref_seen_before) reasons.push('رقم العملية مستخدم في طلب تاني');
+        }
+        let sender_accounts = 0;
+        if (p.sender) {
+          const sh = await env.DB.prepare('SELECT COUNT(DISTINCT user_id) n FROM payment_requests WHERE sender = ?').bind(p.sender).first();
+          sender_accounts = (sh && sh.n) || 0;
+          if (sender_accounts >= 3) reasons.push('نفس رقم فودافون على ' + sender_accounts + ' حسابات');
+        }
+        const ageDays = p.account_created ? Math.floor((Date.now() - Date.parse(String(p.account_created).replace(' ', 'T') + 'Z')) / 86400000) : null;
+        // A new account is shown, not condemned: a first-time customer paying is normal. It is a flag on the
+        // row, never a reason to call the row suspicious.
+        const new_account = ageDays != null && ageDays <= 7;
+        const blocked = blocksActive.has(String(p.user_id));
+        if (blocked) reasons.push('الحساب محجوب حاليًا');
+        const verdict = blocked || reasons.length ? 'مشبوه' : (missing.length ? 'ناقص' : 'سليم');
+        const flags = new_account ? ['حساب جديد (' + ageDays + ' يوم)'] : [];
+        pending_payments.push({
+          id: p.id, name: p.name || '', email: p.email || '', plan: p.plan, amount: p.amount,
+          expected_amount: plan ? plan.price : null, amount_ok,
+          sender: p.sender || '', ref: p.ref || '', created_at: p.created_at,
+          account_age_days: ageDays, new_account,
+          ref_seen_before, sender_accounts, blocked,
+          missing, reasons, flags, verdict,
+        });
+      }
+    } catch (e) {}
     const bans = (await env.DB.prepare('SELECT email, until, reason, created_at FROM login_bans WHERE active = 1 AND until > ? ORDER BY id DESC LIMIT 20').bind(Date.now()).all()).results || [];
     const blocks = (await env.DB.prepare('SELECT b.user_id, b.email, b.reason, b.created_at, u.name FROM security_blocks b LEFT JOIN users u ON u.id = b.user_id WHERE b.active = 1 ORDER BY b.id DESC LIMIT 100').all()).results || [];
-    return { since: new Date(since).toISOString(), generated_at: new Date().toISOString(), findings, counts: { findings: findings.length, hard: findings.filter((f) => f.severity === 'hard').length }, blocked: blocks, login_bans: bans };
+    return { since: new Date(since).toISOString(), generated_at: new Date().toISOString(), findings, counts: { findings: findings.length, hard: findings.filter((f) => f.severity === 'hard').length }, blocked: blocks, login_bans: bans, pending_payments, pending_count: pending_payments.length };
   } catch (e) {
     return { since: new Date(since).toISOString(), generated_at: new Date().toISOString(), findings, counts: { findings: findings.length, hard: findings.filter((f) => f.severity === 'hard').length }, error: String(e).slice(0, 200) };
   }
