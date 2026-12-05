@@ -10,7 +10,7 @@ export const BILLING_CONFIG = {
     yearly: { label: 'Max سنوي', price: 1000, days: 365, tier: 'max' },
   },
   currency: 'EGP',
-  freeRepliesPerDay: 50,
+  freeRepliesPerDay: 25,
   proRepliesPerDay: 50,
   freeLanePerMinute: 40, // priority lane: above this, free traffic waits; Pro, Max and admin never queue
   ctxFreeChars: 30000,   // conversation memory sent to the model, per tier
