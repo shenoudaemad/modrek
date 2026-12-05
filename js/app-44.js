@@ -61,14 +61,14 @@ function drawFree(){
   if(!f){f=document.createElement('div');f.id='mzFree';f.onclick=function(){open()};a.insertBefore(f,a.firstChild)}
   var w=document.getElementById('mzWall');
   if(!w){w=document.createElement('div');w.id='mzWall';a.appendChild(w)}
-  if(!S||S.max){f.className='';a.classList.remove('mz-walled');return}
+  if(!S||S.max){f.className='';a.classList.remove('mz-walled');document.body.classList.remove('mz-walled');return}
   var r=S.free.remaining,l=S.free.limit;
   if(r===0){
-    a.classList.add('mz-walled');f.className='';
+    a.classList.add('mz-walled');f.className='';document.body.classList.add('mz-walled');
     w.innerHTML='<p>خلصت ردودك المجانية النهاردة ('+ar(l)+' من '+ar(l)+')</p><small>بتتجدد الساعة 12 بالليل بتوقيت القاهرة. اشترك في Modrek Max وكمّل من غير حد.</small><button class="mzb" type="button">اشترك وكمّل</button>';
     w.querySelector('button').onclick=function(){open()};
   }else{
-    a.classList.remove('mz-walled');
+    a.classList.remove('mz-walled');document.body.classList.remove('mz-walled');
     f.className='on';
     f.innerHTML='باقي <b>'+ar(r)+'</b> من '+ar(l)+' ردود مجانية النهاردة · <u>اشترك</u>';
   }
