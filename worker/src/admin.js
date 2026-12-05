@@ -2,6 +2,7 @@
 // Exposes account metadata and usage counts only. Never chat content, memory facts, or connection tokens.
 import { adminListPayments, adminDecide, liftSubmitBlock, setSubmitBlock, accountBlock, accountBlockMessage, REJECT_BLOCK_DAYS, REJECT_PERMANENT_AT, BILLING_CONFIG } from './billing.js';
 import { sharedCooldowns } from './router.js';
+import { drainEmailOutbox, ensureEmailSchema } from './notify_email.js';
 let adminSchemaOk = false;
 export async function ensureAdminSchema(env) {
   if (adminSchemaOk) return;
@@ -350,6 +351,13 @@ export async function handleAdmin(request, env, origin, deps, path) {
     const rows = (await env.DB.prepare('SELECT admin_email, action, target, created_at FROM admin_audit ORDER BY id DESC LIMIT 50').all()).results || [];
     return jsonOk({ audit: rows }, origin);
   }
+  // Did the email actually leave? The outbox row carries the provider's message id once it did.
+  if (path === '/admin/email-outbox' && request.method === 'GET') {
+    await ensureEmailSchema(env);
+    const lim = Math.min(100, Math.max(1, Number(url.searchParams.get('limit')) || 20));
+    const rows = (await env.DB.prepare('SELECT id, user_id, to_email, kind, plan, amount, status, attempts, provider_id, last_error, created_at, sent_at FROM email_outbox ORDER BY id DESC LIMIT ?').bind(lim).all()).results || [];
+    return jsonOk({ count: rows.length, rows }, origin);
+  }
   // What the chat gate would answer for this account right now: same function, same status, same line.
   if (path === '/admin/account-block-state' && request.method === 'GET') {
     const uid = String(url.searchParams.get('user_id') || '');
@@ -385,6 +393,26 @@ export async function handleAdmin(request, env, origin, deps, path) {
     const r = await liftSubmitBlock(env, uid);
     await audit(env, me, 'submit_block_lift', uid);
     return jsonOk({ ok: true, lifted: r.lifted }, origin);
+  }
+  // Cancel a queued email that should never go out (a dead test address, a duplicate): the row stays for the record.
+  if (path === '/admin/email-cancel') {
+    const ids = Array.isArray(body.ids) ? body.ids.map((x) => Number(x)).filter((n) => Number.isFinite(n) && n > 0) : (Number(body.id) ? [Number(body.id)] : []);
+    if (!ids.length) return jsonError(400, 'bad request', origin, 'invalid_request_error');
+    let canceled = 0;
+    for (const id of ids.slice(0, 50)) {
+      const r = await env.DB.prepare("UPDATE email_outbox SET status = 'canceled', last_error = 'canceled_by_admin' WHERE id = ? AND status = 'queued'").bind(id).run();
+      if (r.meta && r.meta.changes > 0) canceled++;
+    }
+    await audit(env, me, 'email_cancel', ids.join(',') + ' (' + canceled + ')');
+    return jsonOk({ ok: true, canceled, ids }, origin);
+  }
+  // Force a drain now instead of waiting for the cron, and say what happened row by row.
+  if (path === '/admin/email-drain') {
+    const r = await drainEmailOutbox(env, Math.min(50, Math.max(1, Number(body.limit) || 20)));
+    await audit(env, me, 'email_drain', JSON.stringify(r).slice(0, 120));
+    await ensureEmailSchema(env);
+    const rows = (await env.DB.prepare('SELECT id, to_email, kind, status, attempts, provider_id, last_error, sent_at FROM email_outbox ORDER BY id DESC LIMIT 20').all()).results || [];
+    return jsonOk({ drain: r, rows }, origin);
   }
   // A timed block in minutes, for a short live test: it expires on its own, no second admin action.
   if (path === '/admin/account-block') {

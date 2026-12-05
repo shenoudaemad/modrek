@@ -178,8 +178,11 @@ export async function drainEmailOutbox(env, limit = 20) {
         }
         continue;
       }
+      if (!String(row.to_email || '').trim()) { await env.DB.prepare("UPDATE email_outbox SET status = 'failed', last_error = 'no_address' WHERE id = ?").bind(row.id).run(); out.failed++; continue; }
       if (!String(env.BREVO_API_KEY || env.RESEND_API_KEY || '')) { out.skipped++; continue; }
       const res = await sendOne(env, row);
+      // One line per attempt in the worker log: which row, to whom, what the provider said. No content.
+      try { console.log(JSON.stringify({ mz_email: { row: row.id, kind: row.kind, to: row.to_email, ok: !!res.ok, provider_id: res.id || null, error: res.error || null } })); } catch (e) {}
       const attempts = Number(row.attempts || 0) + 1;
       if (res.ok) {
         await env.DB.prepare("UPDATE email_outbox SET status = 'sent', attempts = ?, sent_at = ?, provider_id = ?, last_error = NULL WHERE id = ?").bind(attempts, Date.now(), res.id, row.id).run();
