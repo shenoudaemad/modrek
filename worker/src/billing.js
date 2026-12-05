@@ -36,9 +36,10 @@ export async function submitBlockState(env, uid) {
   const count = Number(row.reject_count) || 0;
   const until = Number(row.until) || 0;
   if (Number(row.permanent) === 1) return { until: 0, days_left: null, permanent: true, reject_count: count, reason: String(row.reason || '') };
-  if (until <= Date.now()) return null; // expired on its own; the count stays on the account
-  const days = Math.max(1, Math.ceil((until - Date.now()) / DAY_MS));
-  return { until, days_left: days, permanent: false, reject_count: count, reason: String(row.reason || '') };
+  const msLeft = until - Date.now();
+  if (msLeft <= 0) return null; // expired on its own; the count stays on the account
+  const days = Math.max(1, Math.ceil(msLeft / DAY_MS));
+  return { until, days_left: days, ms_left: msLeft, permanent: false, reject_count: count, reason: String(row.reason || '') };
 }
 export async function liftSubmitBlock(env, uid) {
   await ensureBillingSchema(env);
@@ -58,6 +59,23 @@ async function startSubmitBlock(env, uid, reason, by) {
   await env.DB.prepare('INSERT INTO payment_submit_blocks (user_id, until, reason, created_at, by, reject_count, permanent) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT(user_id) DO UPDATE SET until = excluded.until, reason = excluded.reason, created_at = excluded.created_at, by = excluded.by, reject_count = excluded.reject_count, permanent = excluded.permanent').bind(String(uid), until, String(reason || '').slice(0, 200), now, String(by || 'reject'), count, permanent).run();
   return { until, days_left: permanent ? null : REJECT_BLOCK_DAYS, permanent: !!permanent, reject_count: count };
 }
+// A block set by an admin for a stated number of minutes: same table and the same gate as a rejection block,
+// so a short test block lifts by itself with no cron and no second admin action.
+export async function setSubmitBlock(env, uid, minutes, reason, by) {
+  await ensureBillingSchema(env);
+  try { const u = await env.DB.prepare('SELECT email FROM users WHERE id = ?').bind(String(uid)).first(); if (u && isAdminUser(env, u.email)) return { error: 'admin account cannot be blocked' }; } catch (e) {}
+  const prev = await env.DB.prepare('SELECT reject_count, permanent FROM payment_submit_blocks WHERE user_id = ?').bind(String(uid)).first();
+  if (prev && Number(prev.permanent) === 1) return { error: 'account is permanently blocked; lift it first' };
+  const mins = Math.max(1, Math.min(10080, Math.round(Number(minutes) || 0)));
+  if (!mins) return { error: 'minutes required' };
+  const now = Date.now();
+  const until = now + mins * 60000;
+  const count = Number(prev && prev.reject_count) || 0;
+  await env.DB.prepare('INSERT INTO payment_submit_blocks (user_id, until, reason, created_at, by, reject_count, permanent) VALUES (?, ?, ?, ?, ?, ?, 0) ON CONFLICT(user_id) DO UPDATE SET until = excluded.until, reason = excluded.reason, created_at = excluded.created_at, by = excluded.by, permanent = 0')
+    .bind(String(uid), until, String(reason || '').slice(0, 200), now, String(by || 'admin'), count).run();
+  return { until, minutes: mins, ms_left: until - now, reject_count: count };
+}
+
 // The account-wide block: every model refuses while it lasts. Returns null when the account may use the product.
 export async function accountBlock(env, uid) {
   try {
@@ -70,6 +88,15 @@ export async function accountBlock(env, uid) {
 }
 export function accountBlockMessage(block) {
   if (block && block.permanent) return 'الحساب ده محجوب نهائيًا — مش هتقدر تستخدم Modrek. لو ده غلط، كلّمنا من صفحة الدعم.';
+  // A short block (minutes, not days) says the clock time and the minutes left instead of a date and days.
+  const msLeft = Number(block && block.ms_left) || (Number(block && block.until) - Date.now());
+  if (msLeft > 0 && msLeft < DAY_MS) {
+    let t = '';
+    try { t = new Date(Number(block.until)).toLocaleTimeString('ar-EG', { timeZone: 'Africa/Cairo', hour: '2-digit', minute: '2-digit' }); } catch (e) {}
+    const mins = Math.max(1, Math.ceil(msLeft / 60000));
+    const mn = mins === 1 ? 'دقيقة واحدة' : (mins.toLocaleString('ar-EG') + ' دقيقة');
+    return 'الحساب ده محجوب — مش هتقدر تستخدم Modrek قبل ' + t + ' (باقي ' + mn + ').';
+  }
   let d = '';
   try { d = new Date(Number(block.until)).toLocaleDateString('ar-EG', { timeZone: 'Africa/Cairo', day: 'numeric', month: 'long', year: 'numeric' }); } catch (e) {}
   const days = Number(block.days_left) || 1;
@@ -291,7 +318,7 @@ export async function adminListPayments(env, status) {
       (SELECT p.ref FROM payment_requests p WHERE p.user_id = b.user_id AND p.status = 'rejected' ORDER BY p.decided_at DESC LIMIT 1) last_ref,
       (SELECT p.decided_at FROM payment_requests p WHERE p.user_id = b.user_id AND p.status = 'rejected' ORDER BY p.decided_at DESC LIMIT 1) last_decided_at
      FROM payment_submit_blocks b LEFT JOIN users u ON u.id = b.user_id WHERE b.permanent = 1 OR b.until > ? ORDER BY b.permanent DESC, b.until ASC LIMIT 100`).bind(now).all()).results || [];
-  const blocks = bl.map((b) => ({ user_id: b.user_id, email: b.email || '', name: b.name || '', reason: b.reason || '', created_at: Number(b.created_at) || 0, until: Number(b.until) || 0, permanent: Number(b.permanent) === 1, reject_count: Number(b.reject_count) || 0, days_left: Number(b.permanent) === 1 ? null : Math.max(1, Math.ceil((Number(b.until) - now) / DAY_MS)), last_plan: b.last_plan || '', last_amount: Number(b.last_amount) || 0, last_ref: b.last_ref || '', last_decided_at: Number(b.last_decided_at) || 0 }));
+  const blocks = bl.map((b) => ({ user_id: b.user_id, email: b.email || '', name: b.name || '', reason: b.reason || '', created_at: Number(b.created_at) || 0, until: Number(b.until) || 0, permanent: Number(b.permanent) === 1, reject_count: Number(b.reject_count) || 0, days_left: Number(b.permanent) === 1 ? null : Math.max(1, Math.ceil((Number(b.until) - now) / DAY_MS)), minutes_left: Number(b.permanent) === 1 ? null : Math.max(1, Math.ceil((Number(b.until) - now) / 60000)), last_plan: b.last_plan || '', last_amount: Number(b.last_amount) || 0, last_ref: b.last_ref || '', last_decided_at: Number(b.last_decided_at) || 0 }));
   const counts = { pending: Number(agg && agg.p) || 0, approved: Number(agg && agg.a) || 0, rejected: Number(agg && agg.r) || 0, total_collected: Number(agg && agg.total) || 0 };
   return { payments: rows, pending: pend ? pend.n : 0, counts, submit_blocks: blocks, reject_block_days: REJECT_BLOCK_DAYS, reject_permanent_at: REJECT_PERMANENT_AT };
 }

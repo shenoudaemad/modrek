@@ -1,6 +1,6 @@
 // modrek-ai: admin API. Admin identity = verified Google email in ADMIN_EMAILS, checked on every request.
 // Exposes account metadata and usage counts only. Never chat content, memory facts, or connection tokens.
-import { adminListPayments, adminDecide, liftSubmitBlock, REJECT_BLOCK_DAYS, REJECT_PERMANENT_AT, BILLING_CONFIG } from './billing.js';
+import { adminListPayments, adminDecide, liftSubmitBlock, setSubmitBlock, accountBlock, accountBlockMessage, REJECT_BLOCK_DAYS, REJECT_PERMANENT_AT, BILLING_CONFIG } from './billing.js';
 import { sharedCooldowns } from './router.js';
 let adminSchemaOk = false;
 export async function ensureAdminSchema(env) {
@@ -111,7 +111,7 @@ function get(u){return fetch(EP+u,{headers:hdrs(),cache:'no-store'}).then(functi
 function sbRow(x){
   var nm=x.name&&String(x.name).trim()?x.name:(x.email||x.user_id);
   var perm=!!x.permanent;
-  var tag=perm?'دائم':'باقي '+esc(x.days_left)+' يوم';
+  var tag=perm?'دائم':(Number(x.minutes_left)>0?('باقي '+esc(x.minutes_left)+' دقيقة'):('باقي '+esc(x.days_left)+' يوم'));
   return '<div class="row" style="border-color:'+(perm?'rgba(224,108,108,.55)':'rgba(224,179,77,.45)')+'"><div class="hd"><div class="who"><b dir="auto">'+esc(nm)+'</b><span dir="ltr">'+esc(x.email||'')+'</span></div><span class="st '+(perm?'rejected':'pending')+'">ممنوع من طلبات الدفع · '+tag+'</span></div>'
     +'<div class="grid"><div><div class="k">عدد الرفض</div><div class="v">'+esc(x.reject_count)+' مرة</div></div><div><div class="k">السبب</div><div class="v">'+esc(x.reason||'-')+'</div></div><div><div class="k">'+(perm?'الحالة':'بينتهي')+'</div><div class="v">'+(perm?'دائم — مش بينتهي لوحده':fmt(x.until))+'</div></div><div><div class="k">محجوب من</div><div class="v">'+fmt(x.created_at)+'</div></div></div>'
     +((x.last_ref||x.last_decided_at)?('<div class="note">الرفض اللي سببه: '+esc(LBL[x.last_plan]||x.last_plan||'')+' · '+esc(x.last_amount)+' جنيه · رقم العملية '+esc(x.last_ref||'-')+' · '+fmt(x.last_decided_at)+'</div>'):'')
@@ -324,6 +324,7 @@ export async function handleAdmin(request, env, origin, deps, path) {
         reject_count: Number(x.reject_count) || 0, rejected_total: Number(x.rejected_total) || 0, pending_total: Number(x.pending_total) || 0,
         blocked: permanent || until > now, permanent, block_until: until, block_reason: x.block_reason || '',
         days_left: (permanent || until <= now) ? null : Math.max(1, Math.ceil((until - now) / 86400000)),
+        minutes_left: (permanent || until <= now) ? null : Math.max(1, Math.ceil((until - now) / 60000)),
       };
     });
     return jsonOk({ accounts, count: accounts.length }, origin);
@@ -348,6 +349,13 @@ export async function handleAdmin(request, env, origin, deps, path) {
   if (path === '/admin/audit' && request.method === 'GET') {
     const rows = (await env.DB.prepare('SELECT admin_email, action, target, created_at FROM admin_audit ORDER BY id DESC LIMIT 50').all()).results || [];
     return jsonOk({ audit: rows }, origin);
+  }
+  // What the chat gate would answer for this account right now: same function, same status, same line.
+  if (path === '/admin/account-block-state' && request.method === 'GET') {
+    const uid = String(url.searchParams.get('user_id') || '');
+    if (!uid) return jsonError(400, 'bad request', origin, 'invalid_request_error');
+    const b = await accountBlock(env, uid);
+    return jsonOk({ user_id: uid, blocked: !!b, status: b ? 403 : 200, message: b ? accountBlockMessage(b) : '', block: b || null }, origin);
   }
   if (path === '/admin/payments' && request.method === 'GET') return jsonOk(await adminListPayments(env, url.searchParams.get('status')), origin);
   // Server-rendered admin page: the admin check above runs first, so a normal account gets 403 here, not the page.
@@ -377,6 +385,16 @@ export async function handleAdmin(request, env, origin, deps, path) {
     const r = await liftSubmitBlock(env, uid);
     await audit(env, me, 'submit_block_lift', uid);
     return jsonOk({ ok: true, lifted: r.lifted }, origin);
+  }
+  // A timed block in minutes, for a short live test: it expires on its own, no second admin action.
+  if (path === '/admin/account-block') {
+    const uid = String(body.user_id || '');
+    const mins = Number(body.minutes) || 0;
+    if (!uid || !mins) return jsonError(400, 'bad request', origin, 'invalid_request_error');
+    const r = await setSubmitBlock(env, uid, mins, String(body.reason || 'اختبار حجب مؤقت'), me);
+    if (r.error) return jsonError(400, r.error, origin, 'invalid_request_error');
+    await audit(env, me, 'block_minutes', uid + ' ' + r.minutes + 'm');
+    return jsonOk({ ok: true, user_id: uid, minutes: r.minutes, until: r.until, ms_left: r.ms_left }, origin);
   }
   if (path === '/admin/payment') {
     const act = String(body.action || '');
