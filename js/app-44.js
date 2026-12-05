@@ -52,7 +52,7 @@ document.head.appendChild(css);
 
 function canMax(){return !!(S&&S.max)}
 function canPro(){return !!(S&&(S.pro||S.max))}
-function blocked(){return !!(S&&!S.max&&S.free&&S.free.remaining===0)}
+function blocked(){return !!(S&&S.free&&S.free.remaining===0)}
 function dateAr(ms){try{return new Date(ms).toLocaleDateString('ar-EG',{day:'numeric',month:'long',year:'numeric'})}catch(e){return ''}}
 function area(){return document.querySelector('.input-area')}
 
@@ -66,7 +66,7 @@ function drawFree(){
   var r=S.free.remaining,l=S.free.limit;
   if(r===0){
     a.classList.add('mz-walled');f.className='';document.body.classList.add('mz-walled');
-    w.innerHTML='<p>خلصت ردودك المجانية النهاردة ('+l+' من '+l+')</p><small>بتتجدد الساعة 12 بالليل بتوقيت القاهرة. اشترك في Modrek Max وكمّل من غير حد.</small><button class="mzb" type="button">اشترك وكمّل</button>';
+    w.innerHTML='<p>خلصت ردودك المجانية النهاردة ('+l+' من '+l+')</p><small>بتتجدد الساعة 12 بالليل بتوقيت القاهرة. Max بيكمّل من غير حد، وPro بيفتح الصور والصوت والملفات.</small><button class="mzb" type="button">اشترك وكمّل</button>';
     w.querySelector('button').onclick=function(){open()};
   }else{
     a.classList.remove('mz-walled');document.body.classList.remove('mz-walled');
@@ -78,8 +78,8 @@ function pull(){
   if(!tok())return Promise.resolve();
   return api('/billing/status').then(function(s){
     S=s;window.mzSyncMax&&window.mzSyncMax();drawFree();
-    if(s.approved){toast('اتفعّل اشتراك Max عندك 🎉');api('/billing/ack',{}).catch(function(){})}
-    if(s.expired&&!sessionStorage.getItem('mz_exp_seen')){sessionStorage.setItem('mz_exp_seen','1');toast('اشتراك Max خلص. رجعت للباقة المجانية.')}
+    if(s.approved){toast('اتفعّل اشتراكك ('+planName(s.plan)+') 🎉');api('/billing/ack',{}).catch(function(){})}
+    if(s.expired&&!sessionStorage.getItem('mz_exp_seen')){sessionStorage.setItem('mz_exp_seen','1');toast('اشتراكك خلص. رجعت للباقة المجانية.')}
     if(pw&&pw.classList.contains('on'))render();
     clearTimeout(tmr);if(s.pending)tmr=setTimeout(pull,60000);
     return s;
