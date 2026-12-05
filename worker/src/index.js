@@ -1401,7 +1401,7 @@ function sniffImgMime(b64) {
 }
 
 const IMG_DAILY_CAP = 0; // 0 = no per-user cap; only real provider capacity limits. Counting continues.
-const IMG_RESET_TXT = 'بيتجدد الساعة ٢ الفجر بتوقيت القاهرة';
+const IMG_RESET_TXT = 'هيرجع تلقائياً خلال اليوم'; // measured: CF allocation did not reset at 02:00 Cairo and the Gemini image quota resets at midnight PT, so no fixed hour is honest
 function imgLimitResponse(origin, msg) {
   return new Response(JSON.stringify({ type: 'error', error: { type: 'daily_limit_error', message: msg } }), { status: 429, headers: { 'Content-Type': 'application/json', ...corsHeaders(origin) } });
 }
