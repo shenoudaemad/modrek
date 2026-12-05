@@ -255,7 +255,7 @@ var index_default = {
       await handleUpdate(update, env, ctx);
     } catch (e) {
       const chatId = update && update.message && update.message.chat && update.message.chat.id;
-      if (chatId) await tg(env, "sendMessage", { chat_id: chatId, text: "\u062D\u0635\u0644\u062A \u0645\u0634\u0643\u0644\u0629: " + String(e && e.message || e).slice(0, 300) }).catch(() => {
+      if (chatId) await tg(env, "sendMessage", { chat_id: chatId, text: "\u062D\u0635\u0644\u062A \u0645\u0634\u0643\u0644\u0629 \u0645\u0624\u0642\u062A\u0629\u060C \u062C\u0631\u0651\u0628 \u062A\u0627\u0646\u064A \u0628\u0639\u062F \u0634\u0648\u064A\u0629." }).catch(() => {
       });
     }
     return json({ ok: true });
@@ -379,7 +379,7 @@ async function handleCallback(cq, env, ctx) {
     await save(env, chatId, messages.concat([{ role: "assistant", content: clean }]));
     await sendLong(env, chatId, clean, buttonsFor(clean));
   } catch (e) {
-    await tg(env, "sendMessage", { chat_id: chatId, text: "\u062D\u0635\u0644\u062A \u0645\u0634\u0643\u0644\u0629: " + String(e && e.message || e).slice(0, 200) }).catch(() => {
+    await tg(env, "sendMessage", { chat_id: chatId, text: "\u062D\u0635\u0644\u062A \u0645\u0634\u0643\u0644\u0629 \u0645\u0624\u0642\u062A\u0629\u060C \u062C\u0631\u0651\u0628 \u062A\u0627\u0646\u064A \u0628\u0639\u062F \u0634\u0648\u064A\u0629." }).catch(() => {
     });
   } finally {
     stopTyping();
@@ -705,7 +705,7 @@ async function command(env, chatId, text) {
       const reply = await ask(env, [{ role: "user", content: q }], "deep", TIERS[tier].id, mem, { deep: true });
       await sendLong(env, chatId, stripMarkers(reply));
     } catch (e) {
-      await tg(env, "sendMessage", { chat_id: chatId, text: "حصلت مشكلة في البحث: " + String(e && e.message || e).slice(0, 160) });
+      await tg(env, "sendMessage", { chat_id: chatId, text: "مش قادر أبحث دلوقتي، جرّب تاني بعد شوية." });
     } finally { stopR(); }
     return;
   }
