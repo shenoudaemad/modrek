@@ -118,6 +118,8 @@ export async function ensureBillingSchema(env) {
   if (schemaOk) return;
   await env.DB.prepare('CREATE TABLE IF NOT EXISTS subscriptions (user_id TEXT PRIMARY KEY, plan TEXT NOT NULL, expires_at INTEGER NOT NULL, updated_at INTEGER NOT NULL)').run();
   await env.DB.prepare("CREATE TABLE IF NOT EXISTS payment_requests (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id TEXT NOT NULL, plan TEXT NOT NULL, amount INTEGER NOT NULL, sender TEXT NOT NULL, ref TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'pending', note TEXT, created_at INTEGER NOT NULL, decided_at INTEGER, decided_by TEXT, seen INTEGER NOT NULL DEFAULT 0)").run();
+  // note = the internal reason (admin eyes only). note_customer = the only reason a customer may ever read.
+  { const nc = await env.DB.prepare("SELECT 1 AS x FROM pragma_table_info('payment_requests') WHERE name = 'note_customer'").first(); if (!nc) await env.DB.prepare('ALTER TABLE payment_requests ADD COLUMN note_customer TEXT').run(); }
   await env.DB.prepare('CREATE TABLE IF NOT EXISTS free_usage (key TEXT NOT NULL, day TEXT NOT NULL, n INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (key, day))').run();
   // A rejected payment request stops new requests for a fixed number of days, with an explicit expiry.
   // Nothing sweeps the table: an expired row is simply not a block any more, and the next check deletes it.
@@ -206,7 +208,7 @@ export async function statusFor(env, uid) {
   const lim = dailyLimit(ent);
   const used = lim === null ? 0 : await freeUsed(env, 'u:' + uid);
   const pend = await env.DB.prepare("SELECT id, plan, amount, created_at FROM payment_requests WHERE user_id = ? AND status = 'pending' ORDER BY id DESC LIMIT 1").bind(uid).first();
-  const rej = await env.DB.prepare("SELECT id, note, decided_at FROM payment_requests WHERE user_id = ? AND status = 'rejected' AND seen = 0 ORDER BY id DESC LIMIT 1").bind(uid).first();
+  const rej = await env.DB.prepare("SELECT id, note_customer AS note, decided_at FROM payment_requests WHERE user_id = ? AND status = 'rejected' AND seen = 0 ORDER BY id DESC LIMIT 1").bind(uid).first();
   const appr = await env.DB.prepare("SELECT id, plan FROM payment_requests WHERE user_id = ? AND status = 'approved' AND seen = 0 ORDER BY id DESC LIMIT 1").bind(uid).first();
   let blocked = null;
   try { const b = await env.DB.prepare('SELECT reason FROM security_blocks WHERE user_id = ? AND active = 1 LIMIT 1').bind(uid).first(); if (b) blocked = b.reason; } catch (e) {}
@@ -232,13 +234,13 @@ function noticeOf(row) {
   const kind = NOTICE_KIND[row.status] || 'submitted';
   let text = '';
   if (kind === 'approved') text = 'اشتراكك اتفعّل: ' + planAr + ' · ' + amt + ' جنيه';
-  else if (kind === 'rejected') text = 'طلب ' + planAr + ' ما اتموافقش عليه · ' + amt + ' جنيه' + (row.note ? ' — ' + row.note : '');
+  else if (kind === 'rejected') text = 'طلب ' + planAr + ' ما اتموافقش عليه · ' + amt + ' جنيه' + (row.note_customer ? ' — ' + row.note_customer : '');
   else text = 'طلب ' + planAr + ' وصلنا · ' + amt + ' جنيه · قيد المراجعة';
-  return { id: Number(row.id), kind, plan: String(row.plan || ''), plan_label: planAr, amount, text, note: row.note || null, at: Number(row.decided_at || row.created_at) || 0, seen: !!row.seen };
+  return { id: Number(row.id), kind, plan: String(row.plan || ''), plan_label: planAr, amount, text, note: row.note_customer || null, at: Number(row.decided_at || row.created_at) || 0, seen: !!row.seen };
 }
 export async function listNotices(env, uid) {
   await ensureBillingSchema(env);
-  const rows = (await env.DB.prepare('SELECT id, plan, amount, status, note, created_at, decided_at, seen FROM payment_requests WHERE user_id = ? ORDER BY id DESC LIMIT 30').bind(String(uid)).all()).results || [];
+  const rows = (await env.DB.prepare('SELECT id, plan, amount, status, note_customer, created_at, decided_at, seen FROM payment_requests WHERE user_id = ? ORDER BY id DESC LIMIT 30').bind(String(uid)).all()).results || [];
   const items = rows.map(noticeOf);
   return { unseen: items.filter((i) => !i.seen).length, items };
 }
@@ -322,7 +324,7 @@ export async function adminListPayments(env, status) {
   const counts = { pending: Number(agg && agg.p) || 0, approved: Number(agg && agg.a) || 0, rejected: Number(agg && agg.r) || 0, total_collected: Number(agg && agg.total) || 0 };
   return { payments: rows, pending: pend ? pend.n : 0, counts, submit_blocks: blocks, reject_block_days: REJECT_BLOCK_DAYS, reject_permanent_at: REJECT_PERMANENT_AT };
 }
-export async function adminDecide(env, adminEmail, id, action, note) {
+export async function adminDecide(env, adminEmail, id, action, note, customerNote) {
   await ensureBillingSchema(env);
   const p = await env.DB.prepare('SELECT * FROM payment_requests WHERE id = ?').bind(id).first();
   if (!p) return { error: 'الطلب مش موجود', code: 404 };
@@ -348,9 +350,12 @@ export async function adminDecide(env, adminEmail, id, action, note) {
     return { ok: true, expires_at: exp, plan: finalPlan, kept_higher_tier: finalPlan !== p.plan, email: mail };
   }
   const why = String(note || '').slice(0, 200) || '';
-  await env.DB.prepare("UPDATE payment_requests SET status = 'rejected', note = ?, decided_at = ?, decided_by = ?, seen = 0 WHERE id = ?").bind(why || null, now, adminEmail, id).run();
+  // The customer-facing reason is a separate field and the only one that can reach the customer. Empty means
+  // the customer gets the fixed polite line, never the internal note.
+  const cust = String(customerNote || '').slice(0, 200).trim();
+  await env.DB.prepare("UPDATE payment_requests SET status = 'rejected', note = ?, note_customer = ?, decided_at = ?, decided_by = ?, seen = 0 WHERE id = ?").bind(why || null, cust || null, now, adminEmail, id).run();
   // The 10-day window starts here and expires on its own: an explicit timestamp, never a permanent flag.
   const sblock = await startSubmitBlock(env, p.user_id, why || 'الطلب اترفض', adminEmail);
-  const mail = await queueDecisionEmail(env, { userId: p.user_id, kind: 'rejected', plan: p.plan, amount: p.amount, reason: why });
+  const mail = await queueDecisionEmail(env, { userId: p.user_id, kind: 'rejected', plan: p.plan, amount: p.amount, reason: cust });
   return { ok: true, email: mail, submit_block: sblock };
 }

@@ -149,9 +149,10 @@ document.querySelectorAll('.tab').forEach(function(t){t.onclick=function(){docum
 document.addEventListener('click',function(e){
   var b=e.target.closest('button.act');if(!b)return;
   var id=Number(b.getAttribute('data-i')),act=b.getAttribute('data-a');
-  var note=act==='reject'?(prompt('سبب الرفض (اختياري)')||''):'';
+  var note='',cust='';
+  if(act==='reject'){note=prompt('سبب الرفض الداخلي (مش بيوصل للعميل)')||'';cust=prompt('السبب للعميل (اختياري — لو سايبه فاضي هيتبعت رد مهذب ثابت)')||'';}
   b.disabled=true;b.textContent='…';
-  fetch(EP+'/admin/payment',{method:'POST',headers:Object.assign({'Content-Type':'application/json'},hdrs()),body:JSON.stringify({id:id,action:act,note:note})})
+  fetch(EP+'/admin/payment',{method:'POST',headers:Object.assign({'Content-Type':'application/json'},hdrs()),body:JSON.stringify({id:id,action:act,note:note,note_customer:cust})})
    .then(function(r){return r.json().then(function(j){if(!r.ok)throw new Error((j.error&&j.error.message)||('HTTP '+r.status));return j})})
    .then(function(){load()}).catch(function(err){alert('فشل: '+err.message);b.disabled=false;b.textContent=act==='approve'?'موافقة':'رفض'});
 });
@@ -355,7 +356,7 @@ export async function handleAdmin(request, env, origin, deps, path) {
   if (path === '/admin/email-outbox' && request.method === 'GET') {
     await ensureEmailSchema(env);
     const lim = Math.min(100, Math.max(1, Number(url.searchParams.get('limit')) || 20));
-    const rows = (await env.DB.prepare('SELECT id, user_id, to_email, kind, plan, amount, status, attempts, provider_id, last_error, created_at, sent_at FROM email_outbox ORDER BY id DESC LIMIT ?').bind(lim).all()).results || [];
+    const rows = (await env.DB.prepare('SELECT id, user_id, to_email, kind, plan, amount, reason, status, attempts, provider_id, last_error, created_at, sent_at FROM email_outbox ORDER BY id DESC LIMIT ?').bind(lim).all()).results || [];
     return jsonOk({ count: rows.length, rows }, origin);
   }
   // What the chat gate would answer for this account right now: same function, same status, same line.
@@ -393,6 +394,15 @@ export async function handleAdmin(request, env, origin, deps, path) {
     const r = await liftSubmitBlock(env, uid);
     await audit(env, me, 'submit_block_lift', uid);
     return jsonOk({ ok: true, lifted: r.lifted }, origin);
+  }
+  // Fix the customer-facing reason on a queued email before it goes out ('' means the fixed polite line).
+  if (path === '/admin/email-reason') {
+    const id = Number(body.id) || 0;
+    if (!id) return jsonError(400, 'bad request', origin, 'invalid_request_error');
+    const why = String(body.reason == null ? '' : body.reason).slice(0, 300).trim();
+    const r = await env.DB.prepare("UPDATE email_outbox SET reason = ? WHERE id = ? AND status = 'queued'").bind(why, id).run();
+    await audit(env, me, 'email_reason', '#' + id);
+    return jsonOk({ ok: true, id, reason: why, changed: !!(r.meta && r.meta.changes > 0) }, origin);
   }
   // Cancel a queued email that should never go out (a dead test address, a duplicate): the row stays for the record.
   if (path === '/admin/email-cancel') {
@@ -435,7 +445,7 @@ export async function handleAdmin(request, env, origin, deps, path) {
       await audit(env, me, 'payment_delete', '#' + did + ' ' + row.plan + ' ' + row.status);
       return jsonOk({ ok: true, deleted: did }, origin);
     }
-    const r = await adminDecide(env, me, Number(body.id), act, body.note);
+    const r = await adminDecide(env, me, Number(body.id), act, body.note, body.note_customer);
     if (r.error) return jsonError(r.code || 400, r.error, origin, 'invalid_request_error');
     await audit(env, me, 'payment_' + act, '#' + Number(body.id));
     return jsonOk(r, origin);

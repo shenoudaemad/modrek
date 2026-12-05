@@ -213,9 +213,10 @@ window.mzAdminRequests=function(){
     LIST.querySelectorAll('button[data-a]').forEach(function(b){b.onclick=function(){
       var id=Number(b.getAttribute('data-i')),act=b.getAttribute('data-a');
       if(act==='reject'&&!confirm('رفض الطلب ده؟ الحساب هيتوقف عن طلبات الدفع ١٠ أيام.'))return;
-      var note=act==='reject'?(prompt('سبب الرفض (اختياري)')||''):'';
+      var note='',cust='';
+      if(act==='reject'){note=prompt('سبب الرفض الداخلي (مش بيوصل للعميل)')||'';cust=prompt('السبب للعميل (اختياري — لو سايبه فاضي هيتبعت رد مهذب ثابت)')||'';}
       b.disabled=true;b.textContent='…';
-      post('/admin/payment',{id:id,action:act,note:note}).then(load).catch(function(e){alert('فشل: '+e.message);b.disabled=false;b.textContent=act==='approve'?'موافقة':'رفض'});
+      post('/admin/payment',{id:id,action:act,note:note,note_customer:cust}).then(load).catch(function(e){alert('فشل: '+e.message);b.disabled=false;b.textContent=act==='approve'?'موافقة':'رفض'});
     }});
     LIST.querySelectorAll('button[data-sb]').forEach(function(b){b.onclick=function(){
       if(!confirm('فك الحجب عن الحساب ده؟ عدد الرفض هيفضل زي ما هو.'))return;

@@ -64,15 +64,19 @@ export function decisionEmail({ kind, plan, amount, reason, name, at }) {
       + '<p style="color:#6b6480;font-size:13px;margin-bottom:0">Modrek</p></div>';
     return { subject, text, html };
   }
-  const why = String(reason || '').trim() || 'مقدرناش نتأكد من التحويل.';
+  // reason here is ONLY the admin's customer-facing reason. With none, the customer gets one fixed polite line;
+  // the internal rejection note never reaches this function.
+  const why = String(reason || '').trim();
+  const fixed = 'طلب الاشتراك ما اتموافقش عليه. لو عندك استفسار كلّمنا.';
   const subject = 'طلب الاشتراك في Modrek ما اتموافقش عليه — ' + planAr;
-  const text = [hi, '', 'راجعنا طلب الاشتراك بتاعك، وما قدرناش نوافق عليه.', 'الباقة: ' + planAr, 'المبلغ: ' + amount + ' جنيه', 'السبب: ' + why, '', 'الاشتراك ما اتفعّلش، وما اتخصمش منك أي حاجة عن طريقنا.', 'لو التحويل اتبعت فعلًا، ابعت الطلب تاني من التطبيق وتأكد إن رقم المحفظة ورقم العملية صح، وهنراجعه من جديد.', '', 'لو في حاجة مش واضحة، رد على الإيميل ده.', 'Modrek'].join('\n');
+  const text = [hi, '', 'راجعنا طلب الاشتراك بتاعك، وما قدرناش نوافق عليه.', 'الباقة: ' + planAr, 'المبلغ: ' + amount + ' جنيه', why ? 'السبب: ' + why : fixed, '', 'الاشتراك ما اتفعّلش، وما اتخصمش منك أي حاجة عن طريقنا.', 'لو التحويل اتبعت فعلًا، ابعت الطلب تاني من التطبيق وتأكد إن رقم المحفظة ورقم العملية صح، وهنراجعه من جديد.', '', 'لو في حاجة مش واضحة، رد على الإيميل ده.', 'Modrek'].join('\n');
   const html = '<div dir="rtl" style="font-family:Tahoma,Arial,sans-serif;font-size:15px;line-height:1.9;color:#1b1530;max-width:560px;margin:0 auto">'
     + '<p>' + esc(hi) + '</p>'
     + '<p>راجعنا طلب الاشتراك بتاعك، وما قدرناش نوافق عليه.</p>'
     + '<table dir="rtl" style="border-collapse:collapse;margin:12px 0"><tr><td style="padding:4px 12px;color:#6b6480">الباقة</td><td style="padding:4px 12px;font-weight:700">' + esc(planAr) + '</td></tr>'
     + '<tr><td style="padding:4px 12px;color:#6b6480">المبلغ</td><td style="padding:4px 12px;font-weight:700">' + esc(amount) + ' جنيه</td></tr>'
-    + '<tr><td style="padding:4px 12px;color:#6b6480">السبب</td><td style="padding:4px 12px">' + esc(why) + '</td></tr></table>'
+    + (why ? '<tr><td style="padding:4px 12px;color:#6b6480">السبب</td><td style="padding:4px 12px">' + esc(why) + '</td></tr>' : '') + '</table>'
+    + (why ? '' : '<p>' + esc(fixed) + '</p>')
     + '<p>الاشتراك ما اتفعّلش، وما اتخصمش منك أي حاجة عن طريقنا.</p>'
     + '<p>لو التحويل اتبعت فعلًا، ابعت الطلب تاني من التطبيق وتأكد إن رقم المحفظة ورقم العملية صح، وهنراجعه من جديد.</p>'
     + '<p style="color:#6b6480;font-size:13px">لو في حاجة مش واضحة، رد على الإيميل ده.</p>'
