@@ -9,6 +9,8 @@ export async function ensureEmailSchema(env) {
   try {
     await env.DB.prepare("CREATE TABLE IF NOT EXISTS email_outbox (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id TEXT, to_email TEXT, kind TEXT, plan TEXT, amount INTEGER, reason TEXT, status TEXT NOT NULL DEFAULT 'queued', attempts INTEGER NOT NULL DEFAULT 0, next_at INTEGER, last_error TEXT, created_at INTEGER, sent_at INTEGER, provider_id TEXT)").run();
     await env.DB.prepare('CREATE INDEX IF NOT EXISTS idx_email_outbox_due ON email_outbox(status, next_at)').run();
+    const ch = await env.DB.prepare("SELECT 1 AS x FROM pragma_table_info('email_outbox') WHERE name = 'channel'").first();
+    if (!ch) await env.DB.prepare("ALTER TABLE email_outbox ADD COLUMN channel TEXT NOT NULL DEFAULT 'email'").run();
     schemaOk = true;
   } catch (e) { /* concurrent isolate */ }
 }
@@ -86,9 +88,20 @@ export async function queueDecisionEmail(env, { userId, kind, plan, amount, reas
     const to = u && String(u.email || '').trim();
     if (!to) return { queued: false, reason: 'no_email' };
     const stamp = Number(at) || Date.now();
-    const r = await env.DB.prepare('INSERT INTO email_outbox (user_id, to_email, kind, plan, amount, reason, status, attempts, next_at, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, ?)')
-      .bind(String(userId), to, String(kind), String(plan || ''), Number(amount) || 0, String(reason || '').slice(0, 300), 'queued', Date.now(), stamp).run();
-    return { queued: true, id: (r.meta && r.meta.last_row_id) || null, to };
+    const r = await env.DB.prepare('INSERT INTO email_outbox (user_id, to_email, kind, plan, amount, reason, status, attempts, next_at, created_at, channel) VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?)')
+      .bind(String(userId), to, String(kind), String(plan || ''), Number(amount) || 0, String(reason || '').slice(0, 300), 'queued', Date.now(), stamp, 'email').run();
+    // WhatsApp is queued alongside the email whether or not a number exists yet: with no number or no
+    // token it simply stays queued, so nothing fails and nothing is lost.
+    let wa = null;
+    try {
+      const waPhone = await env.DB.prepare("SELECT 1 AS x FROM pragma_table_info('users') WHERE name = 'wa_phone'").first();
+      const phone = waPhone ? (await env.DB.prepare('SELECT wa_phone FROM users WHERE id = ?').bind(String(userId)).first()) : null;
+      const toPhone = phone && phone.wa_phone ? String(phone.wa_phone) : '';
+      const w = await env.DB.prepare('INSERT INTO email_outbox (user_id, to_email, kind, plan, amount, reason, status, attempts, next_at, created_at, channel) VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?)')
+        .bind(String(userId), toPhone, String(kind), String(plan || ''), Number(amount) || 0, String(reason || '').slice(0, 300), 'queued', Date.now(), stamp, 'whatsapp').run();
+      wa = { id: (w.meta && w.meta.last_row_id) || null, to: toPhone || null };
+    } catch (e) {}
+    return { queued: true, id: (r.meta && r.meta.last_row_id) || null, to, whatsapp: wa };
   } catch (e) { return { queued: false, error: String(e).slice(0, 120) }; }
 }
 
@@ -125,13 +138,56 @@ async function sendOne(env, row) {
   return { ok: false, id: null, error: 'no_provider_configured', skip: true };
 }
 
+// WhatsApp Business Cloud API, template messages only: business-initiated messages must use a template
+// approved in Meta, so each event maps to a template name and four body parameters.
+const WA_TEMPLATE = { submitted: 'modrek_payment_submitted', approved: 'modrek_payment_approved', rejected: 'modrek_payment_rejected' };
+function waParams(row) {
+  let when = '';
+  try { when = new Date(Number(row.created_at) || Date.now()).toLocaleString('ar-EG', { timeZone: 'Africa/Cairo', day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit' }); } catch (e) {}
+  const planAr = PLAN_AR[row.plan] || row.plan || '';
+  const who = String(row.name || '').trim() || 'عميل Modrek';
+  if (row.kind === 'rejected') return [who, planAr, String(row.amount || '') + ' جنيه', String(row.reason || '').trim() || 'مقدرناش نتأكد من التحويل'];
+  if (row.kind === 'submitted') return [who, planAr, String(row.amount || '') + ' جنيه', when];
+  return [who, planAr, String(row.amount || '') + ' جنيه', 'modrek.pages.dev/app'];
+}
+async function sendWhatsApp(env, row) {
+  const token = String(env.WHATSAPP_TOKEN || '');
+  const phoneId = String(env.WHATSAPP_PHONE_ID || '');
+  const to = String(row.to_email || '').replace(/[^0-9]/g, '');
+  if (!token || !phoneId) return { ok: false, skip: true, error: 'no_whatsapp_configured' };
+  if (!to) return { ok: false, skip: true, error: 'no_number' };
+  const tpl = String(env.WHATSAPP_TEMPLATE_PREFIX || '') + (WA_TEMPLATE[row.kind] || '');
+  const r = await fetch('https://graph.facebook.com/v21.0/' + phoneId + '/messages', {
+    method: 'POST',
+    headers: { authorization: 'Bearer ' + token, 'content-type': 'application/json' },
+    body: JSON.stringify({ messaging_product: 'whatsapp', to, type: 'template', template: { name: tpl, language: { code: String(env.WHATSAPP_TEMPLATE_LANG || 'ar') }, components: [{ type: 'body', parameters: waParams(row).map((t) => ({ type: 'text', text: String(t).slice(0, 200) })) }] } }),
+  });
+  const j = await r.json().catch(() => ({}));
+  const id = j && j.messages && j.messages[0] && j.messages[0].id;
+  return { ok: r.ok && !!id, id: id || null, error: r.ok ? null : String((j && j.error && j.error.message) || r.status).slice(0, 200) };
+}
+
 // Cron drain: a few retries with backoff, then the row is left as failed for a human to see.
 export async function drainEmailOutbox(env, limit = 20) {
   await ensureEmailSchema(env);
   const out = { sent: 0, failed: 0, skipped: 0 };
   try {
-    const rows = (await env.DB.prepare("SELECT o.id, o.user_id, o.to_email, o.kind, o.plan, o.amount, o.reason, o.attempts, o.created_at, u.name FROM email_outbox o LEFT JOIN users u ON u.id = o.user_id WHERE o.status = 'queued' AND (o.next_at IS NULL OR o.next_at <= ?) ORDER BY o.id LIMIT ?").bind(Date.now(), limit).all()).results || [];
+    const rows = (await env.DB.prepare("SELECT o.id, o.user_id, o.to_email, o.kind, o.plan, o.amount, o.reason, o.attempts, o.created_at, o.channel, u.name FROM email_outbox o LEFT JOIN users u ON u.id = o.user_id WHERE o.status = 'queued' AND (o.next_at IS NULL OR o.next_at <= ?) ORDER BY o.id LIMIT ?").bind(Date.now(), limit).all()).results || [];
     for (const row of rows) {
+      if (row.channel === 'whatsapp') {
+        const w = await sendWhatsApp(env, row);
+        if (w.skip) { out.skipped++; continue; }
+        const attemptsW = Number(row.attempts || 0) + 1;
+        if (w.ok) {
+          await env.DB.prepare("UPDATE email_outbox SET status = 'sent', attempts = ?, sent_at = ?, provider_id = ?, last_error = NULL WHERE id = ?").bind(attemptsW, Date.now(), w.id, row.id).run();
+          out.sent++;
+        } else {
+          const doneW = attemptsW >= 5;
+          await env.DB.prepare('UPDATE email_outbox SET status = ?, attempts = ?, next_at = ?, last_error = ? WHERE id = ?').bind(doneW ? 'failed' : 'queued', attemptsW, Date.now() + Math.min(3600000, 60000 * Math.pow(2, attemptsW)), String(w.error || '').slice(0, 200), row.id).run();
+          out.failed++;
+        }
+        continue;
+      }
       if (!String(env.BREVO_API_KEY || env.RESEND_API_KEY || '')) { out.skipped++; continue; }
       const res = await sendOne(env, row);
       const attempts = Number(row.attempts || 0) + 1;
