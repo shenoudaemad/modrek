@@ -184,7 +184,7 @@ function run(){
  if(!items.length){sheet('<p>مفيش محادثات في آخر ٧ أيام على الجهاز ده أستخلص منها ملخص.</p>');return}
  sheet('<p style="color:#a99fc8">بلخّص محادثاتك…</p>');
  var h={'Content-Type':'application/json'};try{h.Authorization='Bearer '+JSON.parse(localStorage.getItem('modrek_session')).token}catch(e){}
- fetch(API+'/v1/chat/completions',{method:'POST',headers:h,body:JSON.stringify({model:'claude-opus-5-5',max_tokens:900,stream:false,system:'لخّص أسبوع المستخدم من عناوين وأسئلة محادثاته بالعامية المصرية، قصير: 3 محاور رئيسية، أهم ما اشتغل عليه، وسطر متابعة مقترح. استخدم بس اللي في النص ومتألفش.',messages:[{role:'user',content:'محادثاتي آخر ٧ أيام:\n'+items.join('\n')}]})})
+ fetch(API+'/v1/chat/completions',{method:'POST',headers:h,body:JSON.stringify({model:'claude-sonnet-5-5',maxfeat:'weekly',max_tokens:900,stream:false,system:'لخّص أسبوع المستخدم من عناوين وأسئلة محادثاته بالعامية المصرية، قصير: 3 محاور رئيسية، أهم ما اشتغل عليه، وسطر متابعة مقترح. استخدم بس اللي في النص ومتألفش.',messages:[{role:'user',content:'محادثاتي آخر ٧ أيام:\n'+items.join('\n')}]})})
  .then(function(r){return r.json().then(function(j){if(r.status===402){var o=document.getElementById('mzWk');if(o)o.remove();open();return}
   var t=(j.content||[]).map(function(x){return x.text||''}).join('').trim();if(!r.ok||!t)throw 0;
   document.getElementById('mzWkB').innerHTML=(window.md?md(t):t.replace(/\n/g,'<br>'))})})

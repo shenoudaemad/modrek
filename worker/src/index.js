@@ -1944,11 +1944,11 @@ export default {
       const auxTitle = bm === 'claude-haiku-5-5' && reqMax <= 40 && lastU.startsWith('اكتب عنواناً');
       const auxImgPrompt = bm === 'claude-haiku-5-5' && reqMax <= 320 && sysTxt.startsWith('حوّل طلب المستخدم');
       const countable = !maxReq && !auxTitle && !auxImgPrompt && bm !== 'modrek-code' && body.strong !== true;
-      if (maxReq || countable || body.csagent === true) {
+      if (maxReq || countable || body.csagent === true || body.maxfeat) {
         const guid = await authOptional(request, env);
         let ent = null;
         if (guid) { try { ent = await entitlement(env, guid); } catch (e) { ent = null; } }
-        if (body.csagent === true && !hasMax(ent)) return jsonError(402, MAX_FEATURE_MSG, origin, 'max_locked');
+        if ((body.csagent === true || body.maxfeat) && !hasMax(ent)) return jsonError(402, MAX_FEATURE_MSG, origin, 'max_locked');
         request.__ctxBudget = hasMax(ent) ? BILLING_CONFIG.ctxMaxChars : BILLING_CONFIG.ctxFreeChars;
         if (maxReq && !hasMax(ent)) return jsonError(402, 'Modrek Max للمشتركين بس. اشترك عشان تفتحه.', origin, 'max_locked');
         if (countable && !hasMax(ent)) {
@@ -1988,9 +1988,9 @@ export default {
       // A message about how he feels is not a research question: searching first cost 6.7s of silence
       // on messages like "تعبان ومش عارف أبدأ منين". Only search when the message is actually about facts.
       const feeling = /(تعبان|تعبت|مضايق|زعلان|زهقان|حاسس|حاسسني|مبسوط|خايف|قلقان|مش عارف|مش قادر|محتار|فرحان|مكتئب|مليت|طفشت)/.test(lastUser);
-      const wantsDeep = !feeling && (body.deep === true || DEEP_RE.test(lastUser)) && !(body.agent === true && AGENT_RE.test(lastUser));
+      const wantsDeep = !feeling && !body.maxfeat && (body.deep === true || DEEP_RE.test(lastUser)) && !(body.agent === true && AGENT_RE.test(lastUser));
       if (wantsDeep) { try { const dr = await deepResearch(env, lastUser); webExtra = (dr && dr.notes) || ''; webSources = ASKED_SRC_RE.test(lastUser) ? ((dr && dr.sources) || []) : []; } catch {} }
-      else if (SEARCH_RE.test(lastUser) && !feeling && !(body.agent === true && AGENT_RE.test(lastUser))) { try { const gr = await groundedNotes(env, lastUser, msgs); webExtra = (gr && gr.notes) || ''; webSources = ASKED_SRC_RE.test(lastUser) ? ((gr && gr.sources) || []) : []; } catch {} }
+      else if (SEARCH_RE.test(lastUser) && !feeling && !body.maxfeat && !(body.agent === true && AGENT_RE.test(lastUser))) { try { const gr = await groundedNotes(env, lastUser, msgs); webExtra = (gr && gr.notes) || ''; webSources = ASKED_SRC_RE.test(lastUser) ? ((gr && gr.sources) || []) : []; } catch {} }
       if (String(webExtra || '').trim().length >= 80) webExtra += '\n[قاعدة الأرقام] انقل أي رقم من البيانات الحية زي ما هو بالظبط. ممنوع تألف نطاق أو تحسب متوسط من عندك، وممنوع تجمع رقمين مختلفين في جملة واحدة. لو مفيش رقم واضح في البيانات، قول إنك مش شايف سعر حديث دلوقتي. ولو البيانات الحية كلها بتواريخ أقدم من النهاردة، اذكر الرقم مع تاريخه وقل إنه آخر رقم متاح، وممنوع تقدّمه على إنه رقم النهاردة أو رقم دلوقتي.';
       if ((SEARCH_RE.test(lastUser) || wantsDeep) && String(webExtra || '').trim().length < 80) webExtra += '\n[مفيش نتائج مؤكدة] البحث مجابش نتايج موثوقة. قول إنك مش متأكد ومتألفش أسماء أو أرقام أو نتايج؛ ولو ينفع اسأله يوضح أكتر.';
       noLive = !feeling && (SEARCH_RE.test(lastUser) || wantsDeep) && String(webExtra || '').trim().length < 80;
@@ -2007,12 +2007,12 @@ export default {
       const au = await authOptional(request, env);
       const lastU = String(msgs[msgs.length - 1].content || '');
       const unsupported = UNSUPPORTED_RE.test(lastU);
-      if (au && unsupported) {
+      if (au && !body.maxfeat && unsupported) {
         const t = 'مفيش أداة لـ ده عندي لسه. اللي بشتغل عليه فعلاً: ' + SUPPORTED_LABEL + '. لو تحب أوصلك لحاجة منهم قولي.';
         if (wantsStream) return new Response(textSSE(t, model), { headers: { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-cache, no-transform', ...corsHeaders(origin) } });
         return new Response(JSON.stringify({ id: 'msg_modrek', type: 'message', role: 'assistant', model, content: [{ type: 'text', text: t }], stop_reason: 'end_turn', stop_sequence: null, usage: { input_tokens: 0, output_tokens: 0 } }), { headers: { 'Content-Type': 'application/json', ...corsHeaders(origin) } });
       }
-      if (au && (AGENT_RE.test(lastU) || REMINDER_RE.test(lastU))) {
+      if (au && !body.maxfeat && (AGENT_RE.test(lastU) || REMINDER_RE.test(lastU))) {
         const cat = toolCatalog(await listProviders(env, au));
         const accountTools = cat.filter((t) => t.provider !== 'public');
         if (!accountTools.length && ACCOUNT_RE.test(lastU)) {
