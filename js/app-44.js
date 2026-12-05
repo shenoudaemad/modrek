@@ -206,9 +206,22 @@ function render(){
     h+='<button class="mzb g" type="button" id="mzadm" style="width:100%;margin-top:10px">طلبات الدفع</button></div>';pw.innerHTML=h;wire();
     var ab=document.getElementById('mzadm');if(ab)ab.onclick=function(){window.mzAdminRequests&&window.mzAdminRequests()};
     return}
-  if(S.subscribed){
+  // A Pro subscriber can move up to Max; a Max subscriber sees only what they already have, with no way to
+  // pay for a lower tier. Nobody is offered a downgrade.
+  var tierNow=S.plan?(String(S.plan).indexOf('pro')===0?'pro':'max'):'free';
+  if(S.subscribed&&tierNow==='max'){
     h+='<div class="st ok"><b>اشتراكك شغال ✓</b>الباقة: '+esc(planName(S.plan))+' · لحد '+dateAr(S.expires_at)+'</div>';
-    h+='<p class="sub">لو عايز تجدد، ابعت تحويل جديد قبل ما يخلص ويتضاف على المدة الحالية.</p>';
+    h+='<p class="sub">أنت على أعلى باقة عندنا، مفيش ترقية فوق Max. التجديد بيبقى بتحويل جديد قبل ما يخلص ويتضاف على المدة الحالية.</p></div>';
+    pw.innerHTML=h;wire();return;
+  }
+  if(S.subscribed&&tierNow==='pro'){
+    h+='<div class="st ok"><b>اشتراكك شغال ✓</b>الباقة الحالية: '+esc(planName(S.plan))+' · لحد '+dateAr(S.expires_at)+'</div>';
+    h+='<p class="sub">تقدر ترقّي لـ Max في أي وقت. الأيام المتبقية بتتضاف على الاشتراك الجديد.</p>';
+    if(step===1){
+      h+='<div class="mzgrp">الترقية لـ Max</div><div class="mzp">'+planCard(c,'yearly','الأوفر')+planCard(c,'monthly','')+'</div>';
+      h+='<button class="mzb" type="button" id="mzgo" style="width:100%">كمّل للدفع بفودافون كاش</button></div>';
+      pw.innerHTML=h;wire();return;
+    }
   }
   if(S.rejected){h+='<div class="st no"><b>الطلب اترفض</b>'+(S.rejected.note?esc(S.rejected.note):'مقدرناش نتأكد من التحويل.')+' راجع الرقم ورقم العملية وابعت تاني.</div>'}
   if(S.expired&&!S.subscribed){h+='<div class="st no"><b>اشتراكك خلص</b>رجعت للباقة المجانية. جدّد عشان Max يرجع يشتغل.</div>'}
@@ -257,7 +270,10 @@ window.mzCanMax=canMax;
 window.mzPaywall=open;
 // One gate for every Max-only feature: allowed → true, else paywall + false.
 window.mzCanPro=canPro;
+// A gate only blocks what the plan does not include. Opening the plans screen itself is never gated:
+// a Pro account needs it to upgrade to Max, and a Max account needs it to renew.
 window.mzGate=function(need){if(need==='max'?canMax():canPro())return true;open();return false};
+window.mzPlans=function(){step=1;open()};
 document.addEventListener('visibilitychange',function(){if(!document.hidden)pull()});
 setTimeout(function(){drawFree();pull()},900);
 setTimeout(pull,4000);
