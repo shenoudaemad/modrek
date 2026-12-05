@@ -33,7 +33,7 @@ var css=document.createElement('style');css.textContent='\
 .mzp input{accent-color:#d9b866;width:18px;height:18px;margin:0}\
 .mzp .n{flex:1}.mzp .n b{display:block;font-size:15px}.mzp .n small{color:#a9a3bd;font-size:12.5px}\
 .mzp .pr{font-weight:700;font-size:17px;color:#f1d98f;white-space:nowrap}\
-.mzp .bd{position:absolute;top:-9px;inset-inline-start:14px;background:linear-gradient(135deg,#d9b866,#b79cff);color:#150f06;font-size:11px;font-weight:700;border-radius:999px;padding:2px 10px}\
+.mzp .bd{display:inline-block;margin-inline-start:6px;background:linear-gradient(135deg,#d9b866,#b79cff);color:#150f06;font-size:10.5px;font-weight:700;border-radius:999px;padding:1px 8px;vertical-align:middle;font-style:normal}\
 .mzn{border:1px dashed rgba(217,184,102,.5);border-radius:16px;padding:14px;text-align:center;margin:0 0 14px;background:rgba(217,184,102,.06)}\
 .mzn .a{font-size:13px;color:#a9a3bd}.mzn .v{font-size:26px;font-weight:700;letter-spacing:1.5px;color:#f1d98f;direction:ltr;margin:4px 0 10px;font-variant-numeric:tabular-nums}\
 .mzn .am{font-size:15px;margin-bottom:10px}\
@@ -108,8 +108,8 @@ function planCard(c,k,badge){
   if(k==='pro_yearly')sm='≈ '+ar(perM)+' جنيه في الشهر · وفّر '+ar(c.plans.pro_monthly.price*12-p.price)+' جنيه';
   else if(k==='yearly')sm='≈ '+ar(perM)+' جنيه في الشهر · وفّر '+ar(c.plans.monthly.price*12-p.price)+' جنيه';
   else sm='تجدّده بنفسك كل شهر';
-  return '<label class="'+(plan===k?'on':'')+'" data-p="'+k+'">'+(badge?'<span class="bd">'+badge+'</span>':'')
-   +'<input type="radio" name="mzplan" '+(plan===k?'checked':'')+'><span class="n"><b>'+esc(p.label)+'</b><small>'+sm+'</small></span><span class="pr">'+ar(p.price)+' ج</span></label>';
+  return '<label class="'+(plan===k?'on':'')+'" data-p="'+k+'">'
+   +'<input type="radio" name="mzplan" '+(plan===k?'checked':'')+'><span class="n"><b>'+esc(p.label)+(badge?'<i class="bd">'+badge+'</i>':'')+'</b><small>'+sm+'</small></span><span class="pr">'+ar(p.price)+' ج</span></label>';
 }
 function planCards(c){
   return '<div class="mzgrp">Pro — للمميزات</div><div class="mzp">'+planCard(c,'pro_yearly','الأوفر')+planCard(c,'pro_monthly','')+'</div>'
