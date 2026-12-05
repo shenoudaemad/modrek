@@ -11,7 +11,7 @@ import { sharedCooldowns, markCool, isCool, describe as describeProviders, bucke
 const replyCache = new Map(); // short-lived answers for identical short questions
 import { toolCatalog, execTool, handleActionDecision, runPendingAction, listActionLog, agentLoop, blockedByScope, SCOPE_MSG, REAUTH_MSG, reauthProviders } from './agent.js';
 import { verifyBot, issueLinkCode, claimLinkCode, userIdForChat, unlinkChat } from './bot.js';
-import { handleBilling, entitlement, hasMax, takeFree, refundFree, cairoDay, lanePass, MAX_MODEL, BILLING_CONFIG, MAX_FEATURE_MSG } from './billing.js';
+import { handleBilling, entitlement, hasMax, hasPro, dailyLimit, takeFree, refundFree, cairoDay, lanePass, MAX_MODEL, BILLING_CONFIG, MAX_FEATURE_MSG, PRO_FEATURE_MSG } from './billing.js';
 import { handleAdmin, ensureAdminSchema, bumpUsage, isAdminEmail, getFlags } from './admin.js';
 import { fireDue, takeDueForUser, takeDueForBot, markBotDelivered, listReminders, deleteReminder, cairoLocalNow } from './reminders.js';
 // modrek-ai: Modrek AI server. Chat and image generation, no API keys needed.
@@ -73,7 +73,10 @@ function stripMetaLines(t) {
   return t.split('\n').filter((l) => !META_LINE_RE.test(l)).join('\n').replace(/\n{3,}/g, '\n\n').trim();
 }
 const STRAY_RE = /[\u00C0-\u024F\u1E00-\u1EFF\u0400-\u052F\u0590-\u05FF\u0900-\u0DFF\u0E00-\u0EFF\u1100-\u11FF\u3040-\u30FF\u3400-\u4DBF\u4E00-\u9FFF\uAC00-\uD7AF\uFF66-\uFF9F]/g;
-const RATE_LIMIT = 30; // requests per minute per IP, best-effort per isolate
+// Per-IP ceiling, best effort per isolate. Mobile carriers in Egypt put many users behind one NAT address, so this
+// must be high enough that a shared building does not look like an attacker; the real per-person limit is the
+// signed-in bucket below (40/min) plus the 5 free replies a day.
+const RATE_LIMIT = 150; // requests per minute per IP
 const rateBuckets = new Map();
 
 function srcHeader(list) {
@@ -1834,7 +1837,7 @@ export default {
     if (reqUrl.pathname === '/account/delete') return handleAccountDelete(request, env, origin);
     // Vision: read a photo or screenshot the user sends. Gemini handles images on the free tier.
     if (reqUrl.pathname === '/v1/vision' && request.method === 'POST') {
-      if (!hasMax(await maxEnt(request, env))) return jsonError(402, MAX_FEATURE_MSG, origin, 'max_locked');
+      if (!hasPro(await maxEnt(request, env))) return jsonError(402, PRO_FEATURE_MSG, origin, 'pro_locked');
       const b = await request.json().catch(() => ({}));
       let img = String(b.image || '');
       let mime = String(b.mime || 'image/jpeg');
@@ -1862,7 +1865,7 @@ export default {
     }
     // Documents: read a PDF or text file the user sends. Gemini reads PDFs natively on the free tier.
     if (reqUrl.pathname === '/v1/doc' && request.method === 'POST') {
-      if (!hasMax(await maxEnt(request, env))) return jsonError(402, MAX_FEATURE_MSG, origin, 'max_locked');
+      if (!hasPro(await maxEnt(request, env))) return jsonError(402, PRO_FEATURE_MSG, origin, 'pro_locked');
       const b = await request.json().catch(() => ({}));
       let data = String(b.file || b.image || '');
       let mime = String(b.mime || 'application/pdf');
@@ -1908,13 +1911,22 @@ export default {
       try { ib = await request.json(); } catch { return jsonError(400, 'Invalid JSON body', origin, 'invalid_request_error'); }
       const prompt = String((ib && ib.prompt) || '').slice(0, 1000).trim();
       if (!prompt) return jsonError(400, 'prompt is required', origin, 'invalid_request_error');
-      if (['pro', 'ultra', 'high', 'best'].includes(String((ib && ib.quality) || '').toLowerCase()) && !hasMax(await maxEnt(request, env))) return jsonError(402, MAX_FEATURE_MSG, origin, 'max_locked');
+      {
+        const q = String((ib && ib.quality) || '').toLowerCase();
+        const wantsUltra = ['ultra', 'best'].includes(q);
+        const wantsPro = ['pro', 'high'].includes(q);
+        if (wantsUltra || wantsPro) {
+          const ent = await maxEnt(request, env);
+          if (wantsUltra && !hasMax(ent)) return jsonError(402, MAX_FEATURE_MSG, origin, 'max_locked');
+          if (!wantsUltra && !hasPro(ent)) return jsonError(402, PRO_FEATURE_MSG, origin, 'pro_locked');
+        }
+      }
       let capId = 'ip:' + ipi;
       try { const au = await authOptional(request, env); if (au) capId = 'u:' + (typeof au === 'object' ? (au.id || au.user_id || JSON.stringify(au).slice(0, 40)) : au); } catch (e) { /* ip fallback */ }
       return handleImage(env, prompt, ib, origin, capId);
     }
     if (reqUrl.pathname === '/v1/tts') {
-      if (!hasMax(await maxEnt(request, env))) return jsonError(402, MAX_FEATURE_MSG, origin, 'max_locked');
+      if (!hasPro(await maxEnt(request, env))) return jsonError(402, PRO_FEATURE_MSG, origin, 'pro_locked');
       const ipt = request.headers.get('CF-Connecting-IP') || 'unknown';
       if (rateHit('tts:' + ipt, 90)) return jsonError(429, 'تم تجاوز حد الطلبات — انتظر دقيقة ثم أعد المحاولة', origin, 'rate_limit_error');
       let tb;
@@ -1983,16 +1995,24 @@ export default {
         const guid = await authOptional(request, env);
         let ent = null;
         if (guid) { try { ent = await entitlement(env, guid); } catch (e) { ent = null; } }
-        if ((body.csagent === true || body.maxfeat) && !hasMax(ent)) return jsonError(402, MAX_FEATURE_MSG, origin, 'max_locked');
-        request.__ctxBudget = hasMax(ent) ? BILLING_CONFIG.ctxMaxChars : BILLING_CONFIG.ctxFreeChars;
-        if (maxReq && !hasMax(ent)) return jsonError(402, 'Modrek Max للمشتركين بس. اشترك عشان تفتحه.', origin, 'max_locked');
-        if (countable && !hasMax(ent)) {
-          if (!(await lanePass(env))) return jsonError(429, 'ضغط عالي دلوقتي — جرّب بعد ثواني. مشتركين Max بيعدّوا الطابور دايمًا.', origin, 'rate_limit_error');
-          const key = guid ? 'u:' + guid : 'ip:' + ip;
-          let ok = true;
-          try { ok = await takeFree(env, key); } catch (e) { ok = true; }
-          if (!ok) return jsonError(402, 'خلصت الـ ' + BILLING_CONFIG.freeRepliesPerDay + ' ردود المجانية النهاردة. اشترك عشان تكمل.', origin, 'free_limit');
-          request.__bill = { key, day: cairoDay() };
+        const tier = (ent && ent.tier) || 'free';
+        // Per-person limit: keyed on the account, not the IP, so a shared carrier NAT never throttles a whole building.
+        if (guid && rateHit('u:' + guid, 40)) return jsonError(429, 'تم تجاوز حد الطلبات — انتظر دقيقة ثم أعد المحاولة', origin, 'rate_limit_error');
+        request.__ctxBudget = tier === 'max' ? BILLING_CONFIG.ctxMaxChars : tier === 'pro' ? BILLING_CONFIG.ctxProChars : BILLING_CONFIG.ctxFreeChars;
+        if (maxReq && tier !== 'max') return jsonError(402, 'Modrek Max للمشتركين بس. اشترك عشان تفتحه.', origin, 'max_locked');
+        if ((body.csagent === true || body.maxfeat) && tier !== 'max') return jsonError(402, MAX_FEATURE_MSG, origin, 'max_locked');
+        if (countable) {
+          const lim = dailyLimit(ent); // null = unlimited (Max and admin)
+          if (lim !== null) {
+            if (tier === 'free' && !(await lanePass(env))) return jsonError(429, 'ضغط عالي دلوقتي — جرّب بعد ثواني. مشتركين Pro و Max بيعدّوا الطابور دايمًا.', origin, 'rate_limit_error');
+            const key = guid ? 'u:' + guid : 'ip:' + ip;
+            let ok = true;
+            try { ok = await takeFree(env, key, lim); } catch (e) { ok = true; }
+            if (!ok) return jsonError(402, tier === 'pro'
+              ? 'خلصت الـ ' + lim + ' رد بتوعك النهاردة. هترجع بكرة، أو اشترك في Max وتكلم من غير حد.'
+              : 'خلصت الـ ' + lim + ' ردود المجانية النهاردة. اشترك في Pro أو Max عشان تكمل.', origin, 'free_limit');
+            request.__bill = { key, day: cairoDay() };
+          }
         }
       }
     }

@@ -75,7 +75,7 @@
   }
   async function sendDoc(file) {
     if (isTyping) return;
-    if (window.mzGate && !mzGate()) return;
+    if (window.mzGate && !mzGate('pro')) return;
     if (!getApiKey()) { showApiKeyModal(); return; }
     if (file.size > 8 * 1024 * 1024) { showToast('الملف كبير أوي — أقصى حجم ٨ ميجا'); return; }
     const welcome = document.getElementById('welcomeScreen');
@@ -116,7 +116,7 @@
   }
   async function sendImage(file) {
     if (isTyping) return;
-    if (window.mzGate && !mzGate()) return;
+    if (window.mzGate && !mzGate('pro')) return;
     if (!getApiKey()) { showApiKeyModal(); return; }
     if (file.size > 4 * 1024 * 1024) { showToast('الصورة كبيرة أوي — أقصى حجم ٤ ميجا'); return; }
     const welcome = document.getElementById('welcomeScreen');

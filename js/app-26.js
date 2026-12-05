@@ -73,7 +73,7 @@ if(done&&t.charAt(0)==='⚠'){clearInterval(timer);msg(t,1);if(canMic)setTimeout
 var rest=t.slice(spoken),cut=done?rest.length:cutAt(rest);
 if(cut>0){var seg=rest.slice(0,cut).trim();spoken+=cut;if(seg)say(seg)}
 if(done&&pending===0&&spoken>=t.length){clearInterval(timer);setTimeout(function(){if(on&&(state==='speak'||state==='think')){if(canMic)listen();else set('idle')}},350)}}
-function open(){if(window.mzGate&&!mzGate())return
+function open(){if(window.mzGate&&!mzGate('max'))return
 if(!getApiKey()){return}
 on=true;window.__mvoice=1;muted=false;canMic=false;idleN=0;mu.classList.remove('off');vm.classList.add('on');loadVoices();msg('');set('idle');
 var hint=' تقدر تكتب في الخانة تحت وهسمّعك الرد.';

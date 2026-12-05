@@ -1,6 +1,6 @@
 /* Modrek billing UI: Max paywall, Vodafone Cash manual payment, free-reply counter and wall. */
 (function(){
-var B='https://modrek-ai.shenoudaemadofficialpage.workers.dev',S=null,plan='yearly',step=1,pw=null,busy=false,tmr=0;
+var B='https://modrek-ai.shenoudaemadofficialpage.workers.dev',S=null,plan='pro_yearly',step=1,pw=null,busy=false,tmr=0;
 var MAX='claude-opus-5-5';
 function tok(){try{return JSON.parse(localStorage.getItem('modrek_session')).token}catch(e){return ''}}
 function api(path,body){var o={headers:{Authorization:'Bearer '+tok()}};if(body){o.method='POST';o.headers['Content-Type']='application/json';o.body=JSON.stringify(body)}
@@ -12,7 +12,7 @@ var css=document.createElement('style');css.textContent='\
 #mzFree{display:none;margin:0 auto 6px;max-width:760px;text-align:center;font-size:12px;color:#8f8f95;cursor:pointer}\
 #mzFree b{color:#d9b866;font-weight:600}#mzFree u{color:#b79cff;text-underline-offset:3px}\
 #mzFree.on{display:block}\
-#mzWall{display:none;margin:0 auto;max-width:760px;border:1px solid rgba(217,184,102,.35);border-radius:20px;background:linear-gradient(160deg,rgba(124,92,219,.16),rgba(217,184,102,.08));padding:16px 18px;text-align:center;direction:rtl;color:#ece7fb}\
+.mzgrp{margin:14px 0 6px;font-size:12px;font-weight:700;letter-spacing:.3px;color:#b79cff;text-align:start}#mzWall{display:none;margin:0 auto;max-width:760px;border:1px solid rgba(217,184,102,.35);border-radius:20px;background:linear-gradient(160deg,rgba(124,92,219,.16),rgba(217,184,102,.08));padding:16px 18px;text-align:center;direction:rtl;color:#ece7fb}\
 #mzWall p{margin:0 0 4px;font-size:15px;font-weight:600}#mzWall small{display:block;color:#a9a3bd;margin-bottom:12px;font-size:12.5px}\
 .input-area.mz-walled .input-box{display:none}.input-area.mz-walled #mzWall{display:block}\
 .mzb{border:0;border-radius:999px;padding:12px 22px;font-size:15px;font-weight:700;cursor:pointer;color:#150f06;background:linear-gradient(135deg,#d9b866,#b79cff);font-family:inherit}\
@@ -51,6 +51,7 @@ var css=document.createElement('style');css.textContent='\
 document.head.appendChild(css);
 
 function canMax(){return !!(S&&S.max)}
+function canPro(){return !!(S&&(S.pro||S.max))}
 function blocked(){return !!(S&&!S.max&&S.free&&S.free.remaining===0)}
 function dateAr(ms){try{return new Date(ms).toLocaleDateString('ar-EG',{day:'numeric',month:'long',year:'numeric'})}catch(e){return ''}}
 function area(){return document.querySelector('.input-area')}
@@ -61,7 +62,7 @@ function drawFree(){
   if(!f){f=document.createElement('div');f.id='mzFree';f.onclick=function(){open()};a.insertBefore(f,a.firstChild)}
   var w=document.getElementById('mzWall');
   if(!w){w=document.createElement('div');w.id='mzWall';a.appendChild(w)}
-  if(!S||S.max){f.className='';a.classList.remove('mz-walled');document.body.classList.remove('mz-walled');return}
+  if(!S||S.free.remaining===null){f.className='';a.classList.remove('mz-walled');document.body.classList.remove('mz-walled');return}
   var r=S.free.remaining,l=S.free.limit;
   if(r===0){
     a.classList.add('mz-walled');f.className='';document.body.classList.add('mz-walled');
@@ -98,21 +99,30 @@ function close(){
 function open(reason){
   ensure();step=1;pw.classList.add('on');render();pull();
 }
-var LIST=['ردود بلا حد يوميًا، مش 5 بس','ذكاء Max: تفكير أعمق وردود مفصّلة','توليد الصور بأعلى جودة','مساعد الكود للمهام الطويلة متعددة الخطوات','القراءة بصوت عالي والوضع الصوتي','أولوية في الطابور، من غير انتظار','ذاكرة محادثة أطول','تحليل الملفات والصور والإجابة منها بالعربي'];
+var PRO_LIST=['صور بجودة Pro','تحليل الملفات والصور والإجابة منها بالعربي','القراءة بصوت عالي','ذاكرة محادثة أطول من المجاني'];
+var MAX_LIST=['ردود بلا حد يوميًا','توليد الصور بأعلى جودة (Ultra)','مساعد الكود للمهام الطويلة متعددة الخطوات','الوضع الصوتي الكامل مع تحويل الكلام','أولوية في الطابور، من غير انتظار','ملخصك الأسبوعي'];
+function planName(k){var c=S&&S.config;var p=c&&c.plans&&c.plans[k];return p?p.label:(k==='yearly'?'Max سنوي':k==='monthly'?'Max شهري':'')}
+function planCard(c,k,badge){
+  var p=c.plans[k];if(!p)return'';
+  var perM=Math.round(p.price/12),sm;
+  if(k==='pro_yearly')sm='≈ '+ar(perM)+' جنيه في الشهر · وفّر '+ar(c.plans.pro_monthly.price*12-p.price)+' جنيه';
+  else if(k==='yearly')sm='≈ '+ar(perM)+' جنيه في الشهر · وفّر '+ar(c.plans.monthly.price*12-p.price)+' جنيه';
+  else sm='تجدّده بنفسك كل شهر';
+  return '<label class="'+(plan===k?'on':'')+'" data-p="'+k+'">'+(badge?'<span class="bd">'+badge+'</span>':'')
+   +'<input type="radio" name="mzplan" '+(plan===k?'checked':'')+'><span class="n"><b>'+esc(p.label)+'</b><small>'+sm+'</small></span><span class="pr">'+ar(p.price)+' ج</span></label>';
+}
 function planCards(c){
-  var m=c.plans.monthly,y=c.plans.yearly,perM=Math.round(y.price/12),save=m.price*12-y.price;
-  return '<div class="mzp">'
-   +'<label class="'+(plan==='yearly'?'on':'')+'" data-p="yearly"><span class="bd">الأوفر</span><input type="radio" name="mzplan" '+(plan==='yearly'?'checked':'')+'><span class="n"><b>سنوي</b><small>≈ '+ar(perM)+' جنيه في الشهر · وفّر '+ar(save)+' جنيه</small></span><span class="pr">'+ar(y.price)+' ج</span></label>'
-   +'<label class="'+(plan==='monthly'?'on':'')+'" data-p="monthly"><input type="radio" name="mzplan" '+(plan==='monthly'?'checked':'')+'><span class="n"><b>شهري</b><small>تجدّده بنفسك كل شهر</small></span><span class="pr">'+ar(m.price)+' ج</span></label></div>';
+  return '<div class="mzgrp">Pro — للمميزات</div><div class="mzp">'+planCard(c,'pro_yearly','الأوفر')+planCard(c,'pro_monthly','')+'</div>'
+   +'<div class="mzgrp">Max — كل حاجة في Pro وأكتر</div><div class="mzp">'+planCard(c,'yearly','')+planCard(c,'monthly','')+'</div>';
 }
 function render(){
   if(!pw)return;
   var c=(S&&S.config)||null;
-  var h='<div class="sh"><div class="hd"><h2>Modrek Max</h2><button class="x" type="button" aria-label="إغلاق">×</button></div>';
+  var h='<div class="sh"><div class="hd"><h2>اشتراكات Modrek</h2><button class="x" type="button" aria-label="إغلاق">×</button></div>';
   if(!S||!c){h+='<p class="sub">جاري التحميل…</p></div>';pw.innerHTML=h;wire();return}
   if(S.admin){h+='<div class="st ok"><b>حساب مدير</b>Max شغال عندك دايمًا، من غير اشتراك.</div></div>';pw.innerHTML=h;wire();return}
   if(S.subscribed){
-    h+='<div class="st ok"><b>اشتراكك شغال ✓</b>الباقة: '+(S.plan==='yearly'?'سنوي':'شهري')+' · لحد '+dateAr(S.expires_at)+'</div>';
+    h+='<div class="st ok"><b>اشتراكك شغال ✓</b>الباقة: '+esc(planName(S.plan))+' · لحد '+dateAr(S.expires_at)+'</div>';
     h+='<p class="sub">لو عايز تجدد، ابعت تحويل جديد قبل ما يخلص ويتضاف على المدة الحالية.</p>';
   }
   if(S.rejected){h+='<div class="st no"><b>الطلب اترفض</b>'+(S.rejected.note?esc(S.rejected.note):'مقدرناش نتأكد من التحويل.')+' راجع الرقم ورقم العملية وابعت تاني.</div>'}
@@ -122,7 +132,8 @@ function render(){
     pw.innerHTML=h;wire();return;
   }
   if(step===1){
-    h+='<p class="sub">افتح كل مميزات Max. اختار الخطة اللي تناسبك:</p><ul>'+LIST.map(function(x){return'<li>'+x+'</li>'}).join('')+'</ul>'+planCards(c);
+    h+='<p class="sub">اختار الباقة اللي تناسبك. الدفع بفودافون كاش والتحويل بيتراجع يدوي.</p>'
+     +'<ul>'+PRO_LIST.map(function(x){return'<li>'+x+'</li>'}).join('')+'</ul>'+planCards(c);
     h+='<button class="mzb" type="button" id="mzgo" style="width:100%">كمّل للدفع بفودافون كاش</button></div>';
   }else{
     var p=c.plans[plan];
@@ -156,11 +167,12 @@ function wire(){
 function fb(t){try{var a=document.createElement('textarea');a.value=t;a.style.cssText='position:fixed;opacity:0';document.body.appendChild(a);a.select();document.execCommand('copy');a.remove()}catch(e){}}
 
 window.mzBill={refresh:pull,state:function(){return S},blocked:blocked,wall:function(){drawFree()},paywall:open,
-  hit402:function(err){pull().then(function(){if(err&&err.code==='max_locked'){open()}else if(blocked()){drawFree()}else open()})}};
+  hit402:function(err){pull().then(function(){if(err&&(err.code==='max_locked'||err.code==='pro_locked')){open()}else if(blocked()){drawFree()}else open()})}};
 window.mzCanMax=canMax;
 window.mzPaywall=open;
 // One gate for every Max-only feature: allowed → true, else paywall + false.
-window.mzGate=function(){if(canMax())return true;open();return false};
+window.mzCanPro=canPro;
+window.mzGate=function(need){if(need==='max'?canMax():canPro())return true;open();return false};
 document.addEventListener('visibilitychange',function(){if(!document.hidden)pull()});
 setTimeout(function(){drawFree();pull()},900);
 setTimeout(pull,4000);
@@ -179,7 +191,7 @@ function sheet(html){var o=document.getElementById('mzWk');if(o)o.remove();o=doc
  o.innerHTML='<div style="width:min(560px,100%);max-height:80vh;overflow:auto;background:linear-gradient(180deg,#1b1530,#0f0b1d);border:1px solid rgba(217,184,102,.3);border-radius:22px 22px 0 0;padding:18px;direction:rtl;color:#ece7fb;line-height:1.9;font-size:15px"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px"><b style="color:#f1d98f;font-size:17px">ملخصك الأسبوعي <span style="font-size:11px;border:1px solid rgba(217,184,102,.5);border-radius:6px;padding:1px 6px">MAX</span></b><button id="mzWkX" style="background:none;border:0;color:#ece7fb;font-size:20px;cursor:pointer">✕</button></div><div id="mzWkB">'+html+'</div></div>';
  document.body.appendChild(o);o.onclick=function(e){if(e.target===o)o.remove()};o.querySelector('#mzWkX').onclick=function(){o.remove()}}
 function run(){
- if(!window.mzGate||!mzGate())return;
+ if(!window.mzGate||!mzGate('max'))return;
  var items=collect();
  if(!items.length){sheet('<p>مفيش محادثات في آخر ٧ أيام على الجهاز ده أستخلص منها ملخص.</p>');return}
  sheet('<p style="color:#a99fc8">بلخّص محادثاتك…</p>');

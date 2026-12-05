@@ -645,7 +645,7 @@
     b.textContent = 'الوكيل · MAX';
     b.style.cssText = 'background:#f0d9a0;color:#151517;border:0;border-radius:8px;padding:6px 12px;font-family:inherit;font-weight:600;cursor:pointer';
     b.onclick = function () {
-      if (window.mzGate && !mzGate()) return;
+      if (window.mzGate && !mzGate('max')) return;
       if (loadResume()) { start(''); return }
       var p = prompt('عايز تبني إيه؟');
       if (p) start(p);

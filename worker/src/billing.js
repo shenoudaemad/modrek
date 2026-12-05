@@ -1,15 +1,21 @@
 // modrek-ai: Max subscription, free daily replies, Vodafone Cash manual payments.
 // All money/limit settings live in BILLING_CONFIG so they change in one place.
 export const BILLING_CONFIG = {
+  // plan key -> price and which tier it unlocks. The key is what gets stored on the account, so an existing
+  // 'monthly'/'yearly' row keeps meaning Max forever; 'pro_*' rows mean Pro. Nothing is recomputed from the UI.
   plans: {
-    monthly: { label: 'شهري', price: 200, days: 30 },
-    yearly: { label: 'سنوي', price: 1000, days: 365 },
+    pro_monthly: { label: 'Pro شهري', price: 100, days: 30, tier: 'pro' },
+    pro_yearly: { label: 'Pro سنوي', price: 700, days: 365, tier: 'pro' },
+    monthly: { label: 'Max شهري', price: 200, days: 30, tier: 'max' },
+    yearly: { label: 'Max سنوي', price: 1000, days: 365, tier: 'max' },
   },
   currency: 'EGP',
-  freeRepliesPerDay: 5,
-  freeLanePerMinute: 40, // priority lane: above this, free traffic waits; Max and admin never queue
-  ctxFreeChars: 30000,   // conversation memory sent to the model: free tier
-  ctxMaxChars: 150000,   // Max tier
+  freeRepliesPerDay: 50,
+  proRepliesPerDay: 50,
+  freeLanePerMinute: 40, // priority lane: above this, free traffic waits; Pro, Max and admin never queue
+  ctxFreeChars: 30000,   // conversation memory sent to the model, per tier
+  ctxProChars: 70000,
+  ctxMaxChars: 150000,
   // The Vodafone Cash number is NOT in this file: set the secret VODAFONE_CASH_NUMBER (wrangler secret put).
 };
 export const MAX_MODEL = 'claude-opus-5-5';
@@ -36,13 +42,24 @@ export function isAdminUser(env, email) { return !!email && adminList(env).inclu
 export async function entitlement(env, uid) {
   await ensureBillingSchema(env);
   const row = await env.DB.prepare('SELECT u.email AS email, s.plan AS plan, s.expires_at AS exp FROM users u LEFT JOIN subscriptions s ON s.user_id = u.id WHERE u.id = ?').bind(uid).first();
-  if (!row) return { admin: false, subscribed: false, plan: null, expires_at: 0, expired: false, email: '' };
+  if (!row) return { admin: false, subscribed: false, plan: null, tier: 'free', expires_at: 0, expired: false, email: '' };
   const admin = isAdminUser(env, row.email);
   const exp = Number(row.exp || 0);
   const active = exp > Date.now();
-  return { admin, subscribed: active, plan: row.plan || null, expires_at: exp, expired: !!row.exp && !active, email: row.email };
+  const cfg = row.plan ? BILLING_CONFIG.plans[row.plan] : null;
+  // Unknown legacy plan keys fall back to Max so an old subscriber is never downgraded by a config change.
+  const tier = admin ? 'max' : (active ? ((cfg && cfg.tier) || 'max') : 'free');
+  return { admin, subscribed: active, plan: row.plan || null, tier, expires_at: exp, expired: !!row.exp && !active, email: row.email };
 }
-export function hasMax(ent) { return !!(ent && (ent.admin || ent.subscribed)); }
+export function hasMax(ent) { return !!(ent && ent.tier === 'max'); }
+export function hasPro(ent) { return !!(ent && (ent.tier === 'pro' || ent.tier === 'max')); }
+// Replies a tier may send per Cairo day; null means unlimited.
+export function dailyLimit(ent) {
+  const tier = (ent && ent.tier) || 'free';
+  if (tier === 'max') return null;
+  if (tier === 'pro') return BILLING_CONFIG.proRepliesPerDay;
+  return BILLING_CONFIG.freeRepliesPerDay;
+}
 
 // Priority lane: free traffic shares one global per-minute bucket. Max and admin skip it.
 // When free traffic saturates the lane, free requests wait politely instead of slowing subscribers.
@@ -57,8 +74,9 @@ export async function lanePass(env) {
   } catch (e) { return true; } // metering failure never blocks a user
 }
 
-// Shared 402 for Max-only surfaces (voice, file/photo analysis, pro images).
+// Shared 402s. Pro surfaces unlock for Pro and Max; Max surfaces stay Max-only.
 export const MAX_FEATURE_MSG = 'الميزة دي لمشتركين Modrek Max بس. اشترك عشان تفتحها.';
+export const PRO_FEATURE_MSG = 'الميزة دي لمشتركين Modrek Pro أو Max. اشترك عشان تفتحها.';
 
 export async function freeUsed(env, key) {
   await ensureBillingSchema(env);
@@ -66,10 +84,10 @@ export async function freeUsed(env, key) {
   return r ? Number(r.n) : 0;
 }
 // Atomically take one free reply. Returns true when one was available.
-export async function takeFree(env, key) {
+export async function takeFree(env, key, lim) {
   await ensureBillingSchema(env);
   const day = cairoDay();
-  const lim = BILLING_CONFIG.freeRepliesPerDay;
+  lim = Number(lim) || BILLING_CONFIG.freeRepliesPerDay;
   await env.DB.prepare('INSERT OR IGNORE INTO free_usage (key, day, n) VALUES (?, ?, 0)').bind(key, day).run();
   const r = await env.DB.prepare('UPDATE free_usage SET n = n + 1 WHERE key = ? AND day = ? AND n < ?').bind(key, day, lim).run();
   return !!(r.meta && r.meta.changes > 0);
@@ -84,13 +102,14 @@ function pubConfig(env) {
 
 export async function statusFor(env, uid) {
   const ent = await entitlement(env, uid);
-  const used = ent.admin || ent.subscribed ? 0 : await freeUsed(env, 'u:' + uid);
+  const lim = dailyLimit(ent);
+  const used = lim === null ? 0 : await freeUsed(env, 'u:' + uid);
   const pend = await env.DB.prepare("SELECT id, plan, amount, created_at FROM payment_requests WHERE user_id = ? AND status = 'pending' ORDER BY id DESC LIMIT 1").bind(uid).first();
   const rej = await env.DB.prepare("SELECT id, note, decided_at FROM payment_requests WHERE user_id = ? AND status = 'rejected' AND seen = 0 ORDER BY id DESC LIMIT 1").bind(uid).first();
   const appr = await env.DB.prepare("SELECT id, plan FROM payment_requests WHERE user_id = ? AND status = 'approved' AND seen = 0 ORDER BY id DESC LIMIT 1").bind(uid).first();
   return {
-    max: hasMax(ent), admin: ent.admin, subscribed: ent.subscribed, plan: ent.plan, expires_at: ent.expires_at, expired: ent.expired,
-    free: { limit: BILLING_CONFIG.freeRepliesPerDay, used, remaining: ent.admin || ent.subscribed ? null : Math.max(0, BILLING_CONFIG.freeRepliesPerDay - used) },
+    max: hasMax(ent), pro: hasPro(ent), tier: ent.tier, admin: ent.admin, subscribed: ent.subscribed, plan: ent.plan, expires_at: ent.expires_at, expired: ent.expired,
+    free: { limit: lim, used, remaining: lim === null ? null : Math.max(0, lim - used) },
     pending: pend || null, rejected: rej || null, approved: appr || null,
     config: pubConfig(env),
   };
