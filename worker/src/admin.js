@@ -1,6 +1,7 @@
 // modrek-ai: admin API. Admin identity = verified Google email in ADMIN_EMAILS, checked on every request.
 // Exposes account metadata and usage counts only. Never chat content, memory facts, or connection tokens.
 import { adminListPayments, adminDecide, liftSubmitBlock, REJECT_BLOCK_DAYS, REJECT_PERMANENT_AT, BILLING_CONFIG } from './billing.js';
+import { sharedCooldowns } from './router.js';
 let adminSchemaOk = false;
 export async function ensureAdminSchema(env) {
   if (adminSchemaOk) return;
@@ -260,6 +261,42 @@ export async function handleAdmin(request, env, origin, deps, path) {
     return jsonOk({ users: rows }, origin);
   }
   // Every account with what the admin needs at a glance: tier, when it ends, how many rejections, block state.
+  // Health surface: what is running, what is cooling down, what broke today, and what is waiting for him.
+  if (path === '/admin/health' && request.method === 'GET') {
+    const now = Date.now();
+    const day = new Date().toISOString().slice(0, 10);
+    let cool = {};
+    try { cool = await sharedCooldowns(env); } catch (e) {}
+    const buckets = Object.keys(cool || {}).map((k) => ({ bucket: k, seconds_left: Math.max(0, Math.round((Number(cool[k]) - now) / 1000)) })).filter((b) => b.seconds_left > 0).sort((a, b) => b.seconds_left - a.seconds_left);
+    const q = async (sql) => (await env.DB.prepare(sql).first()) || {};
+    const usage = await q("SELECT COALESCE(SUM(requests),0) req_today, COUNT(DISTINCT user_id) users_today FROM usage_daily WHERE day = date('now')");
+    const usage7 = await q("SELECT COALESCE(SUM(requests),0) req_week, COUNT(DISTINCT user_id) users_week FROM usage_daily WHERE day >= date('now','-6 day')");
+    const people = await q("SELECT COUNT(*) total, SUM(created_at >= datetime('now','-1 day')) new1, SUM(last_login_at >= datetime('now','-1 day')) act1 FROM users");
+    const pay = await q("SELECT SUM(CASE WHEN status = 'pending' THEN 1 ELSE 0 END) pending, SUM(CASE WHEN status = 'approved' THEN 1 ELSE 0 END) approved, SUM(CASE WHEN status = 'rejected' THEN 1 ELSE 0 END) rejected, SUM(CASE WHEN status = 'approved' THEN amount ELSE 0 END) total FROM payment_requests");
+    let blocks = 0;
+    try { blocks = Number((await env.DB.prepare('SELECT COUNT(*) n FROM payment_submit_blocks WHERE permanent = 1 OR until > ?').bind(now).first()).n) || 0; } catch (e) {}
+    // "Today" is the Cairo day, the same day the customer sees in the app. Egypt is UTC+2 in winter.
+    let dayStart = now - 86400000;
+    try { const d = new Intl.DateTimeFormat('en-CA', { timeZone: 'Africa/Cairo', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date()); dayStart = Date.parse(d + 'T00:00:00+02:00'); } catch (e) {}
+    let rejectedToday = 0, blocksToday = 0;
+    try { rejectedToday = Number((await env.DB.prepare("SELECT COUNT(*) n FROM payment_requests WHERE status = 'rejected' AND decided_at >= ?").bind(dayStart).first()).n) || 0; } catch (e) {}
+    try { blocksToday = Number((await env.DB.prepare('SELECT COUNT(*) n FROM payment_submit_blocks WHERE created_at >= ?').bind(dayStart).first()).n) || 0; } catch (e) {}
+    let errorsToday = 0, cfExhausted = false;
+    try { errorsToday = Number(await env.NEWS.get('errs:' + day)) || 0; cfExhausted = (await env.NEWS.get('cf_exhausted')) === '1'; } catch (e) {}
+    let flags = {};
+    try { flags = await getFlags(env); } catch (e) {}
+    return jsonOk({
+      at: now,
+      ok: errorsToday < 20 && !cfExhausted,
+      errors_today: errorsToday,
+      cf_exhausted: cfExhausted,
+      providers: { cooling: buckets, cooling_count: buckets.length },
+      usage: { today: Number(usage.req_today) || 0, users_today: Number(usage.users_today) || 0, week: Number(usage7.req_week) || 0, users_week: Number(usage7.users_week) || 0 },
+      people: { total: Number(people.total) || 0, new_today: Number(people.new1) || 0, active_today: Number(people.act1) || 0 },
+      payments: { pending: Number(pay.pending) || 0, approved: Number(pay.approved) || 0, rejected: Number(pay.rejected) || 0, collected: Number(pay.total) || 0, blocks, rejected_today: rejectedToday, blocks_today: blocksToday },
+      flags,
+    }, origin);
+  }
   if (path === '/admin/accounts' && request.method === 'GET') {
     const now = Date.now();
     const rows = (await env.DB.prepare(

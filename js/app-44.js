@@ -154,7 +154,7 @@ window.mzAdminRequests=function(){
     STATS.innerHTML=box('مستني المراجعة',ar(COUNT.pending),'#e0b34d')+box('مقبول',ar(COUNT.approved),'#4ec98a')+box('مرفوض',ar(COUNT.rejected),'#e06c6c')+box('إجمالي المحصل',ar(COUNT.total_collected)+' جنيه','#f1d98f');
   }
   function drawNav(){
-    var t=[['req','الطلبات'],['users','المستخدمين'],['log','السجل']];
+    var t=[['req','الطلبات'],['users','المستخدمين'],['log','السجل'],['health','الحالة']];
     NAV.innerHTML=t.map(function(x){var on=section===x[0];return '<button type="button" data-n="'+x[0]+'" style="flex:1;border:1px solid '+(on?'#b79cff':'rgba(183,156,255,.25)')+';background:'+(on?'rgba(183,156,255,.22)':'rgba(20,17,34,.9)')+';color:#ece7fb;border-radius:12px;padding:9px 0;font-size:13.5px;font-weight:700">'+x[1]+'</button>'}).join('');
     NAV.querySelectorAll('button').forEach(function(b){b.onclick=function(){section=b.getAttribute('data-n');show()}});
   }
@@ -222,6 +222,28 @@ window.mzAdminRequests=function(){
       post('/admin/submit-block',{user_id:b.getAttribute('data-sb')}).then(load).catch(function(e){alert('فشل: '+e.message);b.disabled=false;b.textContent='فك الحجب'});
     }});
   }
+  // Health: the numbers that say whether the thing is working, in one screen.
+  function healthCard(h){
+    var ok=!!h.ok;
+    var line='<div style="background:'+(ok?'rgba(78,201,138,.14)':'rgba(224,108,108,.16)')+';border:1px solid '+(ok?'rgba(78,201,138,.45)':'rgba(224,108,108,.5)')+';border-radius:16px;padding:14px;margin-bottom:10px">'
+      +'<div style="font-size:16px;font-weight:800;color:'+(ok?'#8fe0b4':'#ffb4b3')+'">'+(ok?'كله شغال':'في مشكلة محتاجة نظرة')+'</div>'
+      +'<div style="font-size:12.5px;color:#d6d0e8;margin-top:4px">أخطاء السيرفر النهاردة: '+ar(h.errors_today||0)+(h.cf_exhausted?' · حصة Cloudflare خلصت':'')+' · مزودين متعطلين دلوقتي: '+ar((h.providers&&h.providers.cooling_count)||0)+'</div></div>';
+    var box=function(t,v,col){return '<div style="background:#141122;border:1px solid rgba(183,156,255,.18);border-radius:14px;padding:10px 12px"><div style="font-size:11px;color:#a99fc8">'+t+'</div><div style="font-size:17px;font-weight:800;color:'+(col||'#ece7fb')+';margin-top:2px">'+v+'</div></div>'};
+    var u=h.usage||{},pp=h.people||{},pa=h.payments||{};
+    var grid='<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px">'
+      +box('طلبات النهاردة',ar(u.today||0))+box('مستخدمين النهاردة',ar(u.users_today||0))
+      +box('طلبات الأسبوع',ar(u.week||0))+box('مستخدمين الأسبوع',ar(u.users_week||0))
+      +box('إجمالي المستخدمين',ar(pp.total||0))+box('جدد النهاردة',ar(pp.new_today||0))
+      +box('داخلين النهاردة',ar(pp.active_today||0))+box('حسابات ممنوعة من الدفع',ar(pa.blocks||0),'#f1d98f')
+      +box('مرفوض النهاردة',ar(pa.rejected_today||0),'#e06c6c')+box('حجب النهاردة',ar(pa.blocks_today||0),'#e0b34d')
+      +box('مستني المراجعة',ar(pa.pending||0),'#e0b34d')+box('إجمالي المحصل',ar(pa.collected||0)+' جنيه','#f1d98f')
+      +'</div>';
+    var cool=(h.providers&&h.providers.cooling)||[];
+    var coolHtml=cool.length?('<div style="font-size:12px;color:#a99fc8;margin:2px 0 8px">مزودين في فترة تهدئة</div>'+cool.slice(0,8).map(function(b){return card('<div style="display:flex;justify-content:space-between;gap:8px"><span dir="ltr" style="font-size:12.5px;font-family:ui-monospace,Menlo,monospace;overflow:hidden;text-overflow:ellipsis">'+esc(b.bucket)+'</span><span style="font-size:12px;color:#f1d98f;white-space:nowrap">'+ar(b.seconds_left)+' ثانية</span></div>')}).join('')):'';
+    var flags=h.flags||{};
+    var flagHtml=card('<div style="font-size:12.5px;color:#d6d0e8">التسجيل: <b>'+(flags.signups_open===false?'مقفول':'مفتوح')+'</b>'+(flags.announcement?' · إعلان ظاهر: '+esc(String(flags.announcement).slice(0,80)):'')+'</div>');
+    return line+grid+coolHtml+flagHtml;
+  }
   function busy(){LIST.innerHTML='<div style="text-align:center;color:#a99fc8;padding:26px;font-size:13.5px">جاري التحميل…</div>'}
   function fail(e){LIST.innerHTML='<div style="text-align:center;color:#a99fc8;padding:26px;font-size:13.5px">مش قادر أجيب البيانات ('+esc(e&&e.message||'')+')</div>'}
   function load(){
@@ -231,6 +253,13 @@ window.mzAdminRequests=function(){
         var as=j.accounts||[];
         if(!as.length){LIST.innerHTML='<div style="text-align:center;color:#a99fc8;padding:26px;font-size:13.5px">مفيش مستخدمين.</div>';return}
         LIST.innerHTML=as.map(userCard).join('');wireActions();
+      }).catch(fail);
+      return;
+    }
+    if(section==='health'){
+      get('/admin/health').then(function(h){
+        if(h&&h.payments&&h.payments.pending!==undefined){COUNT.pending=h.payments.pending;COUNT.approved=h.payments.approved;COUNT.rejected=h.payments.rejected;COUNT.total_collected=h.payments.collected;drawStats()}
+        LIST.innerHTML=healthCard(h||{});
       }).catch(fail);
       return;
     }

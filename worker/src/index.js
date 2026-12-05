@@ -1733,6 +1733,16 @@ export default {
     const res = await this._fetch(request, env, ctx);
     const bill = request.__bill;
     if (bill && res.status >= 400) ctx.waitUntil(refundFree(env, bill.key, bill.day));
+    // A daily counter of server-side failures, so the health surface can show something real instead of a guess.
+    if (res.status >= 500) {
+      ctx.waitUntil((async () => {
+        try {
+          const k = 'errs:' + new Date().toISOString().slice(0, 10);
+          const cur = Number(await env.NEWS.get(k)) || 0;
+          await env.NEWS.put(k, String(cur + 1), { expirationTtl: 172800 });
+        } catch (e) {}
+      })());
+    }
     return res;
   },
 

@@ -385,7 +385,7 @@ var SETHTML='<div class="mz-panel" role="dialog" aria-label="الإعدادات"
 +'<div class="mz-sec"><h4>حجم الخط</h4><div class="mz-seg" data-k="fs"><button data-v="15">صغير</button><button data-v="16">متوسط</button><button data-v="18">كبير</button></div></div>'
 +'<div class="mz-sec"><h4>تعليمات مخصصة</h4><p>تُرسل مع كل محادثة جديدة وقديمة لتخصيص الردود.</p><label>ماذا تحب أن يعرف مُدرِك عنك؟</label><textarea id="mzAbout" maxlength="1500" rows="3" placeholder="مثال: أنا طالب هندسة في القاهرة وأحب الشرح بأمثلة عملية"></textarea><label>كيف تفضّل أن يكون الرد؟</label><textarea id="mzStyle" maxlength="1500" rows="3" placeholder="مثال: ردود مختصرة ومباشرة بالعامية المصرية"></textarea><button class="mz-btn" data-a="ci">حفظ التعليمات</button></div>'
 +'<div class="mz-sec"><h4>البيانات</h4><div class="mz-row"><button class="mz-btn" data-a="exp">تصدير نسخة احتياطية</button><button class="mz-btn" data-a="imp">استيراد نسخة</button><button class="mz-btn bad" data-a="clr">حذف كل المحادثات</button></div><input type="file" accept="application/json,.json" hidden id="mzImp"></div>'
-+'<div class="mz-sec"><h4>الحساب</h4><div class="mz-row"><button class="mz-btn" data-a="out">تسجيل الخروج</button></div></div>'
++'<div class="mz-sec"><h4>الحساب</h4><div class="mz-row"><button class="mz-btn" data-a="out">تسجيل الخروج</button><button class="mz-btn bad" data-a="outall">تسجيل الخروج من كل الأجهزة</button></div><p class="mz-kb">لو حسّيت إن حد تاني داخل حسابك، ده بيقفل كل الجلسات فورًا — على الموبايل والكمبيوتر وأي جهاز تاني.</p></div>'
 +'<div class="mz-sec"><h4>اختصارات</h4><p class="mz-kb"><span>Ctrl+K</span> بحث في المحادثات &nbsp; <span>Ctrl+Shift+O</span> محادثة جديدة &nbsp; <span>Ctrl+,</span> الإعدادات &nbsp; <span>Esc</span> إيقاف الرد</p></div></div>';
 function segMark(o){var th=localStorage.getItem(THK)||'dark',fs=localStorage.getItem(FSK)||'16';o.querySelectorAll('.mz-seg').forEach(function(g){var cur2=g.dataset.k==='theme'?th:fs;g.querySelectorAll('button').forEach(function(b){b.classList.toggle('on',b.dataset.v===cur2)})})}
 window.openSettings=function(){var o=$('#mzSet');if(!o){o=document.createElement('div');o.id='mzSet';o.className='mz-ov';o.innerHTML=SETHTML;document.body.appendChild(o);
@@ -397,7 +397,12 @@ else if(a==='exp'){dl('modrek-backup-'+new Date().toISOString().slice(0,10)+'.js
 else if(a==='imp')$('#mzImp').click();
 else if(a==='clr'){if(isTyping){showToast('استنى لما الرد الحالي يخلص');return}if(!confirm('حذف كل المحادثات في جميع النماذج؟ لا يمكن التراجع.'))return;if(window.__tombAll)window.__tombAll();MODELS.forEach(function(m){localStorage.removeItem(K+'_'+m[0])});chats=[];window.newChat();side();showToast('اتمسحت المحادثات')}
 
-else if(a==='out'){if(typeof modrekLogout==='function')modrekLogout()}});
+else if(a==='out'){if(typeof modrekLogout==='function')modrekLogout()}
+else if(a==='outall'){if(!confirm('تسجيل الخروج من كل الأجهزة؟ أي جلسة تانية هتتقفل فورًا.'))return;
+ var tk='';try{tk=JSON.parse(localStorage.getItem('modrek_session')||'{}').token||''}catch(x){}
+ var fin=function(){try{localStorage.removeItem('modrek_session')}catch(x){};location.reload()};
+ if(!tk)return fin();
+ fetch('https://modrek-ai.shenoudaemadofficialpage.workers.dev/account/logout-all',{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+tk},body:'{}'}).then(fin,fin)}});
 $('#mzImp').addEventListener('change',function(e){var f=e.target.files[0];e.target.value='';if(!f)return;if(f.size>8e6){showToast('الملف كبير أوي');return}var r=new FileReader();r.onload=function(){importData(String(r.result))};r.readAsText(f)})}
 var c=ciGet();$('#mzAbout').value=c.about||'';$('#mzStyle').value=c.style||'';segMark(o);o.classList.add('open')};
 document.addEventListener('keydown',function(e){if((e.ctrlKey||e.metaKey)&&e.key===','){e.preventDefault();openSettings()}else if(e.key==='Escape'){var o=$('#mzSet');if(o&&o.classList.contains('open'))o.classList.remove('open');closeMz()}});
