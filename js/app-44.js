@@ -62,7 +62,7 @@ function drawFree(){
   if(!f){f=document.createElement('div');f.id='mzFree';f.onclick=function(){open()};a.insertBefore(f,a.firstChild)}
   var w=document.getElementById('mzWall');
   if(!w){w=document.createElement('div');w.id='mzWall';a.appendChild(w)}
-  if(!S||S.free.remaining===null){f.className='';a.classList.remove('mz-walled');document.body.classList.remove('mz-walled');return}
+  if(!S||S.tier!=='free'||!S.free||S.free.remaining===null){f.className='';a.classList.remove('mz-walled');document.body.classList.remove('mz-walled');return}
   var r=S.free.remaining,l=S.free.limit;
   if(r===0){
     a.classList.add('mz-walled');f.className='';document.body.classList.add('mz-walled');
