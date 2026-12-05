@@ -8,12 +8,24 @@ window.mzTierName=function(name){
   if(/opus|max|large|120b|70b/i.test(n)) return 'Modrek Max';
   return 'Modrek Pro';
 };
+// The header pill follows the account tier, never the model that answered: a free account must not wear a paid badge.
+window.mzSetTier=function(t){
+  try{
+    window.__mzTier=t||'free';
+    var pill=document.getElementById('mzTierPill'); if(!pill) return;
+    if(window.__mzTier==='free'){pill.style.display='none';return}
+    pill.style.display='';
+    pill.textContent=window.__mzTier==='max'?'MAX':'PRO';
+    pill.className='mz-tier-pill'+(window.__mzTier==='max'?'':' t-pro');
+  }catch(e){}
+};
 window.mzSetModel=function(name){
   try{var el=document.getElementById('mzModelName'); if(!el) return;
     var n=String(name||'').trim(); if(!n) return;
     el.textContent=window.mzTierName(n);
     var pill=document.getElementById('mzTierPill');
-    if(pill){var t=el.textContent.replace(/^Modrek\s*/i,'').trim()||'Pro';
+    if(pill&&window.__mzTier){window.mzSetTier(window.__mzTier);}
+    else if(pill){var t=el.textContent.replace(/^Modrek\s*/i,'').trim()||'Pro';
       pill.textContent=t.toUpperCase();
       pill.className='mz-tier-pill'+(/max/i.test(t)?'':/lite/i.test(t)?' t-lite':/code/i.test(t)?' t-code':' t-pro');}
     window.__mzModelName=el.textContent;

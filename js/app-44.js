@@ -77,7 +77,7 @@ function drawFree(){
 function pull(){
   if(!tok())return Promise.resolve();
   return api('/billing/status').then(function(s){
-    S=s;window.mzSyncMax&&window.mzSyncMax();drawFree();
+    S=s;window.mzSetTier&&window.mzSetTier(s.tier);window.mzSyncMax&&window.mzSyncMax();drawFree();
     if(s.approved){toast('اتفعّل اشتراكك ('+planName(s.plan)+') 🎉');api('/billing/ack',{}).catch(function(){})}
     if(s.expired&&!sessionStorage.getItem('mz_exp_seen')){sessionStorage.setItem('mz_exp_seen','1');toast('اشتراكك خلص. رجعت للباقة المجانية.')}
     if(pw&&pw.classList.contains('on'))render();
