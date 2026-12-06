@@ -486,12 +486,12 @@ const OWNER_CHAT = "8337947068";
 
 // The Mini App is the same site the browser opens, with Telegram's theme on top.
 var MINI_APP = "https://modrek.pages.dev/app";
-var MINI_LABEL = "\u0627\u0641\u062a\u062d \u0645\u0648\u062f\u0631\u0643";
+var MINI_LABEL = "\u0627\u0641\u062a\u062d \u0645\u064f\u062f\u0631\u0650\u0643";
 
 // One menu button for every chat: it replaces the command list, so the app is always one tap away.
 async function setMiniApp(env, chatId) {
-  var r = await tg(env, "setChatMenuButton", { menu_button: { type: "web_app", text: "\u0645\u0648\u062f\u0631\u0643", web_app: { url: MINI_APP } } }).catch(function (e) { return { error: String(e) }; });
-  if (chatId) await tg(env, "setChatMenuButton", { chat_id: chatId, menu_button: { type: "web_app", text: "\u0645\u0648\u062f\u0631\u0643", web_app: { url: MINI_APP } } }).catch(function () {});
+  var r = await tg(env, "setChatMenuButton", { menu_button: { type: "web_app", text: "\u0645\u064f\u062f\u0631\u0650\u0643", web_app: { url: MINI_APP } } }).catch(function (e) { return { error: String(e) }; });
+  if (chatId) await tg(env, "setChatMenuButton", { chat_id: chatId, menu_button: { type: "web_app", text: "\u0645\u064f\u062f\u0631\u0650\u0643", web_app: { url: MINI_APP } } }).catch(function () {});
   return r;
 }
 
@@ -501,7 +501,7 @@ function miniKeyboard() {
     keyboard: [[{ text: MINI_LABEL, web_app: { url: MINI_APP } }]],
     resize_keyboard: true,
     is_persistent: true,
-    input_field_placeholder: "\u0627\u0643\u062a\u0628 \u0633\u0624\u0627\u0644\u0643 \u0623\u0648 \u0627\u0641\u062a\u062d \u0645\u0648\u062f\u0631\u0643"
+    input_field_placeholder: "\u0627\u0643\u062a\u0628 \u0633\u0624\u0627\u0644\u0643 \u0623\u0648 \u0627\u0641\u062a\u062d \u0645\u064f\u062f\u0631\u0650\u0643"
   };
 }
 
