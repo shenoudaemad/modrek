@@ -437,7 +437,7 @@ async function geminiChatOnce(env, msgs, maxTokens, stream, attempt, hard) {
 const FOREIGN_SCRIPT = /[\u0400-\u04FF\u0370-\u03FF\u0590-\u05FF\u0900-\u097F\u4E00-\u9FFF\u3040-\u30FF\uAC00-\uD7AF]+/g;
 function stripForeign(t) { return String(t).replace(FOREIGN_SCRIPT, ' ').replace(/[ \t]{2,}/g, ' '); }
 function stripMarks(t) { return String(t).split(/(```[\s\S]*?(?:```|$)|`[^`\n]*`)/).map((x, i) => (i % 2 ? x : x.replace(/={2,}/g, ''))).join(''); }
-function liveSSE(aiStream, model, clean) {
+function liveSSE(aiStream, model, clean, userText) {
   const enc = new TextEncoder();
   const dec = new TextDecoder();
   const send = (c, o) => c.enqueue(enc.encode(sseEvent(o)));
@@ -452,6 +452,7 @@ function liveSSE(aiStream, model, clean) {
   // A delta that could start such a line is held until its newline arrives, then the line is dropped if it is one.
   let metaHold = null;
   let lineStart = true;
+  let emitted = ''; // what the person actually received, so a wrong price can be corrected after the fact
   const handle = (c, line) => {
     if (!line.startsWith('data:')) return;
     const d = line.slice(5).trim();
@@ -527,6 +528,7 @@ function liveSSE(aiStream, model, clean) {
       t = out;
       if (!t) return;
     }
+    emitted += t;
     send(c, { type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: t } });
   };
   return new ReadableStream({
@@ -554,6 +556,12 @@ function liveSSE(aiStream, model, clean) {
         }
       } catch (e) {
         send(c, { type: 'error', error: { type: 'api_error', message: 'AI stream error: ' + ((e && e.message) || 'unknown') } });
+      }
+      // A currency figure that slipped through mid-stream never stands alone: follow it with the fixed answer.
+      const fix = guardAnswer(emitted, userText);
+      if (fix && fix !== emitted) {
+        console.log(JSON.stringify({ mz_price_correction: { chars: emitted.length } }));
+        send(c, { type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: '\n\n' + fix } });
       }
       send(c, { type: 'content_block_stop', index: 0 });
       send(c, {
@@ -2279,7 +2287,7 @@ export default {
           const ut = String(msgs[msgs.length - 1].content || '');
           ctx.waitUntil(extractMemory(env, memUid, ut).catch(() => {}));
         }
-        return new Response(liveSSE(st, model, false), {
+        return new Response(liveSSE(st, model, false, lastQ), {
           headers: {
             'X-Modrek-Model': tierLabel(model), 'X-Modrek-First-Ms': String(lastGem.ms), 'X-Modrek-Attempt': String(lastAttempt), 'X-Modrek-Lane': 'race:' + lastLane, 'X-Modrek-CFErr': lastCfErr, ...srcHeader(webSources),
             'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-cache, no-transform', 'X-Accel-Buffering': 'no',
@@ -2350,7 +2358,7 @@ export default {
     if (wantsStream) {
       const badStream = guardAnswer(String((result && result.response) || ''), lastQ);
       if (badStream) return new Response(textSSE(badStream, model), { headers: { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-cache, no-transform', ...corsHeaders(origin) } });
-      return new Response(liveSSE(result, model, cleanStray), {
+      return new Response(liveSSE(result, model, cleanStray, lastQ), {
         headers: {
           'X-Modrek-Model': tierLabel(model), 'X-Modrek-First-Ms': String(lastGem.ms), 'X-Modrek-Attempt': String(lastAttempt), ...srcHeader(webSources),
           'Content-Type': 'text/event-stream; charset=utf-8',
