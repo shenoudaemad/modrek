@@ -400,10 +400,18 @@ async function handleUpdate(update, env, ctx) {
   const chatId = msg.chat.id;
   let text = typeof msg.text === "string" ? msg.text.trim() : "";
   const wasVoice = !text && !!msg.voice;
-  if (!text && msg.voice) {
-    text = (await transcribe(env, msg.voice.file_id)).trim();
+  const note = msg.voice || msg.audio || null;
+  if (!text && note && note.file_id) {
+    const tr = await transcribe(env, note.file_id, note.duration);
+    text = String(tr.text || "").trim();
     if (!text) {
-      await tg(env, "sendMessage", { chat_id: chatId, text: "\u0645\u0634 \u0633\u0627\u0645\u0639 \u0627\u0644\u062A\u0633\u062C\u064A\u0644 \u0643\u0648\u064A\u0633. \u0627\u0628\u0639\u062A\u064A\u0647 \u062A\u0627\u0646\u064A \u0623\u0648 \u0627\u0643\u062A\u0628 \u0627\u0644\u0644\u064A \u0639\u0627\u064A\u0632\u0647." });
+      // Say what actually went wrong: a silent note, a provider outage and a quota are three different things.
+      const line = tr.reason === "quota"
+        ? "التحويل الصوتي واقف دلوقتي (حد الاستخدام). اكتب اللي عايزه وأنا أرد."
+        : (tr.reason === "download" || tr.reason === "engine" || tr.reason === "providers_failed")
+          ? "مش قادر أفتح التسجيل دلوقتي — ابعته تاني أو اكتب اللي عايزه."
+          : "مش سامع كلام في التسجيل — ابعته تاني أو اكتب اللي عايزه.";
+      await tg(env, "sendMessage", { chat_id: chatId, text: line });
       return;
     }
   }
@@ -621,18 +629,49 @@ async function engineFetch(env, path, body) {
 __name(engineFetch, "engineFetch");
 __name2(engineFetch, "engineFetch");
 __name22(engineFetch, "engineFetch");
-async function transcribe(env, fileId) {
+async function sha256Hex(str) {
+  const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(str));
+  return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+async function hmacHex(secret, msg) {
+  const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(String(secret || "")), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const sig = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(msg));
+  return [...new Uint8Array(sig)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+function sttLog(o) {
+  try { console.log(JSON.stringify({ mz_stt: o })); } catch (e) {}
+}
+async function transcribe(env, fileId, duration) {
   const g = await tg(env, "getFile", { file_id: fileId });
   const path = g && g.result && g.result.file_path;
-  if (!path) return "";
+  if (!path) { sttLog({ stage: "getFile", ok: false, error: String((g && g.description) || "no_file_path").slice(0, 120) }); return { text: "", reason: "download" }; }
   const r = await fetch(`${TG_API}/file/bot${env.TG_TOKEN}/${path}`);
-  if (!r.ok) return "";
-  const audio = toBase64(await r.arrayBuffer());
-  if (audio.length < 200) return "";
-  const t = await engineFetch(env, "/v1/transcribe", { audio, lang: "ar" });
-  if (!t.ok) return "";
-  const j = await t.json().catch(() => ({}));
-  return String(j.text || "");
+  if (!r.ok) { sttLog({ stage: "download", ok: false, status: r.status }); return { text: "", reason: "download" }; }
+  const bytes = await r.arrayBuffer();
+  const audio = toBase64(bytes);
+  if (audio.length < 200) { sttLog({ stage: "download", ok: false, error: "too_small", bytes: bytes.byteLength }); return { text: "", reason: "download" }; }
+  const body = JSON.stringify({ audio, lang: "ar", duration: Number(duration) || 0, short: Number(duration) > 0 && Number(duration) <= 3 });
+  const init = { method: "POST", headers: { "content-type": "application/json" }, body };
+  // No user session on this side: the engine accepts a bot-signed call for transcription.
+  const ts = String(Math.floor(Date.now() / 1000));
+  init.headers["x-mz-bot"] = ts + "." + await hmacHex(env.BOT_SECRET, ts + "." + await sha256Hex(body));
+  let t;
+  try {
+    t = env.ENGINE && typeof env.ENGINE.fetch === "function"
+      ? await env.ENGINE.fetch("https://modrek-ai/v1/transcribe", init)
+      : await fetch((env.ENGINE_URL || ENGINE_DEFAULT) + "/v1/transcribe", init);
+  } catch (e) {
+    sttLog({ stage: "engine", ok: false, error: String((e && e.message) || e).slice(0, 120) });
+    return { text: "", reason: "engine" };
+  }
+  const raw = await t.text();
+  let j = {};
+  try { j = JSON.parse(raw); } catch (e) {}
+  const text = String(j.text || "").trim();
+  sttLog({ stage: "engine", ok: t.ok, status: t.status, bytes: bytes.byteLength, secs: Number(duration) || 0, chars: text.length, provider: j.provider || null, reason: j.reason || null, error: t.ok ? null : String((j && j.error && (j.error.message || j.error.type)) || raw.slice(0, 120)) });
+  if (!t.ok) return { text: "", reason: (t.status === 402 || t.status === 429) ? "quota" : "engine" };
+  if (!text) return { text: "", reason: String(j.reason || "silent") };
+  return { text, reason: "" };
 }
 __name(transcribe, "transcribe");
 __name2(transcribe, "transcribe");

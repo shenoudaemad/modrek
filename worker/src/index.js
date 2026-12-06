@@ -1536,6 +1536,19 @@ async function handleImage(env, prompt, ib, origin, capId) {
 }
 
 // ── Speech to text (Whisper) ──────────────────────────────────────
+// Silence does not come back empty from these models: they invent subtitle credits, a timestamp or the prompt
+// hint. One filter for every provider, so a 1-second note that is really silent cannot become a fake question.
+function cleanStt(text) {
+  const t = String(text == null ? '' : text).trim();
+  if (!t) return '';
+  if (/^[\[(]?\d{1,2}:\d{2}(:\d{2})?[\])]?$/.test(t)) return ''; // "00:00"
+  if (/اشترك|ترجمة|نانسي|subtitles|thanks for watching|amara\.org/i.test(t) && t.length < 60) return '';
+  const bare = t.replace(/[\u064B-\u0652\u0670\u0640]/g, '').replace(/[\s.!،؟]+$/g, '').trim().toLowerCase();
+  if (bare.length < 20 && /^(مدرك|modrek|شكرا|شكرًا|thanks|thank ?you)$/.test(bare)) return '';
+  if (!/[A-Za-z\u0600-\u06FF]/.test(t)) return ''; // digits or punctuation only: no speech in it
+  return t;
+}
+
 async function groqStt(env, audio, lang) {
   if (!env.GROQ_API_KEY) return null;
   try {
@@ -1551,12 +1564,7 @@ async function groqStt(env, audio, lang) {
     const r = await fetch('https://api.groq.com/openai/v1/audio/transcriptions', { method: 'POST', headers: { Authorization: 'Bearer ' + env.GROQ_API_KEY }, body: fd, signal: AbortSignal.timeout(20000) });
     if (!r.ok) return null;
     const j = await r.json();
-    let text = String((j && j.text) || '').trim();
-    if (/اشترك|ترجمة|نانسي|subtitles|thanks for watching|amara\.org/i.test(text) && text.length < 60) text = '';
-    // near-silence often echoes the prompt hint instead of staying empty
-    { const bare = text.replace(/[\u064B-\u0652\u0670\u0640]/g, '').replace(/[\s.!،؟]+$/g, '').trim().toLowerCase();
-      if (bare.length < 20 && /^(مدرك|modrek|شكرا|thanks|thank ?you)$/.test(bare)) text = ''; }
-    return text;
+    return cleanStt(String((j && j.text) || ''));
   } catch { return null; }
 }
 async function geminiStt(env, audio, lang) {
@@ -1576,47 +1584,80 @@ async function geminiStt(env, audio, lang) {
       if (!r.ok) continue;
       const j = await r.json();
       const t = j && j.candidates && j.candidates[0] && j.candidates[0].content && j.candidates[0].content.parts && j.candidates[0].content.parts[0] && j.candidates[0].content.parts[0].text;
-      return String(t || '').trim();
+      return cleanStt(t);
     } catch {}
   }
   return null;
 }
 
-async function handleTranscribe(request, env, origin) {
+async function handleTranscribe(request, env, origin, preBody) {
   const ip = request.headers.get('CF-Connecting-IP') || 'unknown';
   if (rateHit('stt:' + ip, 40)) return jsonError(429, 'تم تجاوز حد الطلبات — انتظر دقيقة ثم أعد المحاولة', origin, 'rate_limit_error');
   const len = Number(request.headers.get('Content-Length') || 0);
   if (len > 6 * 1024 * 1024) return jsonError(413, 'التسجيل كبير جداً', origin, 'request_too_large');
-  let b;
-  try { b = await request.json(); } catch { return jsonError(400, 'Invalid JSON body', origin, 'invalid_request_error'); }
+  let b = preBody;
+  if (!b) { try { b = await request.json(); } catch { return jsonError(400, 'Invalid JSON body', origin, 'invalid_request_error'); } }
   const audio = String((b && b.audio) || '');
   if (audio.length < 200) return jsonError(400, 'audio is required', origin, 'invalid_request_error');
   const lang = b.lang === 'en' ? 'en' : 'ar';
-  { const t = await groqStt(env, audio, lang); if (t !== null) return jsonOk({ text: t }, origin); }
+  // A 1-3 second note is the case that used to come back empty: VAD drops short speech, so short clips skip it
+  // and go to the next provider when the first one hears nothing.
+  const short = b.short === true || (Number(b.duration) > 0 && Number(b.duration) <= 3);
+  const tried = [];
+  const gRaw = await groqStt(env, audio, lang);
+  const g = cleanStt(gRaw);
+  tried.push({ p: 'groq', answered: gRaw !== null, chars: g.length });
+  if (g) return jsonOk({ text: g, provider: 'groq' }, origin);
+  let w = null, werr = null;
   try {
     const r = await env.AI.run('@cf/openai/whisper-large-v3-turbo', {
       audio,
       language: lang,
       initial_prompt: lang === 'ar' ? 'محادثة صوتية بالعامية المصرية مع مساعد ذكي اسمه مُدرِك.' : 'A casual voice conversation with an AI assistant.',
-      vad_filter: true,
+      vad_filter: !short,
     });
-    let text = String((r && r.text) || '').trim();
-    // Whisper sometimes hallucinates subtitle credits on near-silence
-    if (/اشترك|ترجمة|نانسي|subtitles|thanks for watching|amara\.org/i.test(text) && text.length < 60) text = '';
-    // near-silence often echoes the prompt hint instead of staying empty
-    { const bare = text.replace(/[\u064B-\u0652\u0670\u0640]/g, '').replace(/[\s.!،؟]+$/g, '').trim().toLowerCase();
-      if (bare.length < 20 && /^(مدرك|modrek|شكرا|thanks|thank ?you)$/.test(bare)) text = ''; }
-    return jsonOk({ text }, origin);
-  } catch (e) {
-    if (/limit|quota|exceed|usage|allocation|neurons/i.test((e && e.message) || '')) {
-      const t = await geminiStt(env, audio, lang);
-      if (t !== null) return jsonOk({ text: t }, origin);
-      return jsonError(429, 'خلص الحد اليومي المجاني — بيتجدد الساعة 00:00 UTC (٢ الفجر بتوقيت القاهرة)', origin, 'daily_limit_error');
-    }
-    return jsonError(500, 'تعذّر التعرف على الصوت', origin);
-  }
+    w = cleanStt((r && r.text) || '');
+    if (w) return jsonOk({ text: w, provider: 'workers-ai' }, origin);
+  } catch (e) { werr = e; }
+  tried.push({ p: 'workers-ai', answered: !werr, chars: String(w || '').length, err: werr ? String((werr && werr.message) || werr).slice(0, 120) : null });
+  // Third door: Gemini reads audio too, and it is the one that still works when the whisper quotas are gone.
+  const gmRaw = await geminiStt(env, audio, lang);
+  const gm = cleanStt(gmRaw);
+  tried.push({ p: 'gemini', answered: gmRaw !== null, chars: gm.length });
+  if (gm) return jsonOk({ text: gm, provider: 'gemini' }, origin);
+  const quota = /limit|quota|exceed|usage|allocation|neurons/i.test((werr && werr.message) || '');
+  // Every provider that answered said "no speech" -> the note really is silent. Anything else is a provider failure.
+  const heard = tried.some((t) => t.answered);
+  const reason = heard ? 'silent' : 'providers_failed';
+  try { console.log(JSON.stringify({ mz_stt: { short, lang, bytes: audio.length, reason, quota: !!quota, tried } })); } catch (e) {}
+  if (quota && !heard) return jsonError(429, 'خلص الحد اليومي المجاني للتحويل الصوتي — بيتجدد الساعة 00:00 UTC', origin, 'daily_limit_error');
+  if (!heard) return jsonError(503, 'تعذّر التعرف على الصوت', origin, 'api_error');
+  return jsonOk({ text: '', reason: 'silent' }, origin);
 }
 
+// The Telegram bot has no user session. It proves itself with the shared bot secret instead: an HMAC over
+// the timestamp and a digest of the exact body it sent, valid for five minutes.
+async function sha256Hex(str) {
+  const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(str));
+  return [...new Uint8Array(buf)].map((x) => x.toString(16).padStart(2, '0')).join('');
+}
+async function hmacHex(secret, msg) {
+  const key = await crypto.subtle.importKey('raw', new TextEncoder().encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  const sig = await crypto.subtle.sign('HMAC', key, new TextEncoder().encode(msg));
+  return [...new Uint8Array(sig)].map((x) => x.toString(16).padStart(2, '0')).join('');
+}
+async function botCallOk(request, env, rawBody) {
+  try {
+    const secret = String(env.BOT_SECRET || '');
+    if (!secret) return false;
+    const m = String(request.headers.get('x-mz-bot') || '').match(/^(\d{9,12})\.([0-9a-f]{64})$/);
+    if (!m) return false;
+    const ts = Number(m[1]);
+    if (!Number.isFinite(ts) || Math.abs(Math.floor(Date.now() / 1000) - ts) > 300) return false;
+    const want = await hmacHex(secret, m[1] + '.' + await sha256Hex(rawBody));
+    return want === m[2];
+  } catch (e) { return false; }
+}
 
 // ── Agent mode (executive model with connected accounts) ──
 const AGENT_RE = /(طقس|الجو |weather|ويكيبيديا|wikipedia|حوّل|حول لي|تحويل عملة|convert|إشعار|اشعار|notify|ntfy|بريد|ايميل|إيميل|جيميل|gmail|mail|رسالة|ميعاد|موعد|اجتماع|تقويم|calendar|درايف|drive|ملف|github|جيت|repo|issue|ابعت|ارسل|أرسل|اعمل لي|اعملي|دوّر في|لخص ايميل|اقرا ايميلي|اقرأ ايميلي|نضّف|رتب لي)/i;
@@ -1985,8 +2026,15 @@ export default {
       });
     }
     if (reqUrl.pathname === '/v1/transcribe') {
-      if (!hasMax(await maxEnt(request, env))) return jsonError(402, MAX_FEATURE_MSG, origin, 'max_locked');
-      return handleTranscribe(request, env, origin);
+      if (hasMax(await maxEnt(request, env))) return handleTranscribe(request, env, origin);
+      // The Telegram bot calls this with no user session: it signs the call instead of sending a token.
+      const rawBody = await request.clone().text();
+      if (await botCallOk(request, env, rawBody)) {
+        let pre = null;
+        try { pre = JSON.parse(rawBody); } catch (e) { pre = null; }
+        return handleTranscribe(request, env, origin, pre);
+      }
+      return jsonError(402, MAX_FEATURE_MSG, origin, 'max_locked');
     }
 
     // basic per-IP rate limit (per isolate, best effort)
