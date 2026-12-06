@@ -144,15 +144,24 @@ export function isAdminUser(env, email) { return !!email && adminList(env).inclu
 // Entitlement for one user id: { admin, subscribed, plan, expires_at, expired }
 export async function entitlement(env, uid) {
   await ensureBillingSchema(env);
-  const row = await env.DB.prepare('SELECT u.email AS email, s.plan AS plan, s.expires_at AS exp FROM users u LEFT JOIN subscriptions s ON s.user_id = u.id WHERE u.id = ?').bind(uid).first();
-  if (!row) return { admin: false, subscribed: false, plan: null, tier: 'free', expires_at: 0, expired: false, email: '' };
+  let row = null;
+  try {
+    row = await env.DB.prepare('SELECT u.email AS email, s.plan AS plan, s.expires_at AS exp, u.tg_id AS tg FROM users u LEFT JOIN subscriptions s ON s.user_id = u.id WHERE u.id = ?').bind(uid).first();
+  } catch (e) {
+    // tg_id only exists once a Telegram sign-in has happened; until then the plain row is the truth.
+    row = await env.DB.prepare('SELECT u.email AS email, s.plan AS plan, s.expires_at AS exp FROM users u LEFT JOIN subscriptions s ON s.user_id = u.id WHERE u.id = ?').bind(uid).first();
+  }
+  if (!row) return { admin: false, subscribed: false, plan: null, tier: 'free', expires_at: 0, expired: false, email: '', telegram: false };
+  // The Telegram identity is the entitlement: anyone who signed in from the Mini App gets every model and
+  // feature without a plan. Accounts that never came through Telegram keep the normal free and paid tiers.
+  const tg = !!(row.tg || row.tg_id);
   const admin = isAdminUser(env, row.email);
   const exp = Number(row.exp || 0);
   const active = exp > Date.now();
   const cfg = row.plan ? BILLING_CONFIG.plans[row.plan] : null;
   // Unknown legacy plan keys fall back to Max so an old subscriber is never downgraded by a config change.
-  const tier = admin ? 'max' : (active ? ((cfg && cfg.tier) || 'max') : 'free');
-  return { admin, subscribed: active, plan: row.plan || null, tier, expires_at: exp, expired: !!row.exp && !active, email: row.email };
+  const tier = (admin || tg) ? 'max' : (active ? ((cfg && cfg.tier) || 'max') : 'free');
+  return { admin, telegram: tg, subscribed: active, plan: row.plan || null, tier, expires_at: exp, expired: !!row.exp && !active, email: row.email };
 }
 export function hasMax(ent) { return !!(ent && ent.tier === 'max'); }
 export function hasPro(ent) { return !!(ent && (ent.tier === 'pro' || ent.tier === 'max')); }

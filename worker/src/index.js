@@ -2223,6 +2223,22 @@ export default {
         if (guid && rateHit('u:' + guid, 40)) return jsonError(429, 'تم تجاوز حد الطلبات — انتظر دقيقة ثم أعد المحاولة', origin, 'rate_limit_error');
         request.__ctxBudget = tier === 'max' ? BILLING_CONFIG.ctxMaxChars : tier === 'pro' ? BILLING_CONFIG.ctxProChars : BILLING_CONFIG.ctxFreeChars;
         if (guid) { const blk = await isBlocked(env, guid); if (blk.blocked) return jsonError(403, 'الحساب ده محجوب: ' + blk.reason, origin, 'account_blocked'); }
+        // Telegram accounts have every model, so the only ceiling is the provider budget: a per-minute
+        // rate limit for everything and a daily cap on the expensive tiers (Max and Code).
+        if (guid) console.log(JSON.stringify({ mz_tg_chk: { tg: !!(ent && ent.telegram), tier, maxReq, min: Number(env.TG_MIN_LIMIT || 0), day: Number(env.TG_MAX_DAY || 0) } }));
+        if (ent && ent.telegram && guid) {
+          const minLimit = Number(env.TG_MIN_LIMIT || 12) || 12;
+          if (rateHit('tgu:' + guid, minLimit)) return jsonError(429, 'هدّي شوية — بعتّ رسايل كتير في الدقيقة. استنى دقيقة وجرّب تاني.', origin, 'rate_limit_error');
+          if (maxReq || bm === 'modrek-code') {
+            const dayCap = Number(env.TG_MAX_DAY || 40) || 40;
+            let okCap = true;
+            try { okCap = await takeFree(env, 'tgmax:' + guid, dayCap); } catch (e) { okCap = true; }
+            if (!okCap) {
+              console.log(JSON.stringify({ mz_tg_cap: { window: 'day', max: dayCap, uid: String(guid).slice(0, 8) } }));
+              return jsonError(429, 'خلصت حد موديل Max والكود النهاردة (' + dayCap + ' طلب). هيرجع بكرة، والموديلات التانية شغالة عادي.', origin, 'tg_daily_cap');
+            }
+          }
+        }
         if (maxReq && tier !== 'max') return jsonError(402, 'Modrek Max للمشتركين بس. اشترك عشان تفتحه.', origin, 'max_locked');
         if ((body.csagent === true || body.maxfeat) && tier !== 'max') return jsonError(402, MAX_FEATURE_MSG, origin, 'max_locked');
         if (countable) {

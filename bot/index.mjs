@@ -275,9 +275,34 @@ var index_default = {
       if (await hmacHex(env.BOT_SECRET, ts + "." + await sha256Hex(raw)) !== sig) return new Response("forbidden", { status: 403 });
       let b = {}; try { b = JSON.parse(raw || "{}"); } catch (e) { b = {}; }
       const q = String(b.text || "\u0627\u0634\u0631\u062d \u0641\u064a \u062b\u0644\u0627\u062b \u062c\u0645\u0644 \u0625\u0632\u0627\u064a \u0623\u0639\u0645\u0644 \u0642\u0647\u0648\u0629.");
+      if (b.via === "update") {
+        await handleUpdate({ message: { message_id: 900 + Math.floor(Math.random() * 90), date: Math.floor(Date.now() / 1e3), chat: { id: Number(OWNER_CHAT), type: "private" }, from: { id: Number(OWNER_CHAT), first_name: "T" }, text: q } }, env, { waitUntil: function () {} });
+        return json({ ok: true, via: "update", identity: IDENT_RE.test(q) });
+      }
       const st = await streamReply(env, OWNER_CHAT, [{ role: "user", content: q }], "pro", TIERS.pro.id, []);
       await tg(env, "editMessageText", { chat_id: OWNER_CHAT, message_id: st.msgId, text: toTelegramHtml(st.reply.slice(0, 3900)), parse_mode: "HTML", reply_markup: buttonsFor(st.reply) }).catch(function () {});
       return json({ ok: true, message_id: st.msgId, edits: st.edits, chars: st.reply.length, head: st.reply.slice(0, 120) });
+    }
+    if (url.pathname === "/selftest/kbremove") {
+      const raw = await request.text();
+      const [ts, sig] = String(request.headers.get("x-mz-bot") || "").split(".");
+      if (!env.BOT_SECRET || !ts || !sig) return new Response("forbidden", { status: 403 });
+      if (Math.abs(Math.floor(Date.now() / 1e3) - Number(ts)) > 300) return new Response("stale", { status: 403 });
+      if (await hmacHex(env.BOT_SECRET, ts + "." + await sha256Hex(raw)) !== sig) return new Response("forbidden", { status: 403 });
+      const r = await tg(env, "sendMessage", {
+        chat_id: OWNER_CHAT,
+        text: "\u062a\u0645 \u0625\u0632\u0627\u0644\u0629 \u0634\u0631\u064a\u0637 \u0627\u0644\u0623\u0632\u0631\u0627\u0631. \u0627\u0644\u062a\u0637\u0628\u064a\u0642 \u0644\u0633\u0647 \u0641\u064a \u0627\u0644\u0632\u0631 \u0627\u0644\u062c\u0627\u0646\u0628\u064a.",
+        reply_markup: { remove_keyboard: true, selective: false }
+      }).catch(function (e) { return { error: String(e) }; });
+      var mr = (r && r.result) || {};
+      return json({
+        ok: !!(r && r.ok),
+        message_id: mr.message_id,
+        returned_reply_markup: mr.reply_markup || null,
+        sent_reply_markup: { remove_keyboard: true, selective: false },
+        date: mr.date,
+        chat_id: mr.chat && mr.chat.id
+      });
     }
     if (url.pathname === "/selftest/miniapp") {
       const raw = await request.text();
@@ -285,14 +310,13 @@ var index_default = {
       if (!env.BOT_SECRET || !ts || !sig) return new Response("forbidden", { status: 403 });
       if (Math.abs(Math.floor(Date.now() / 1e3) - Number(ts)) > 300) return new Response("stale", { status: 403 });
       if (await hmacHex(env.BOT_SECRET, ts + "." + await sha256Hex(raw)) !== sig) return new Response("forbidden", { status: 403 });
-      const set = await setMiniApp(env, OWNER_CHAT);
-      const got = await tg(env, "getChatMenuButton", { chat_id: OWNER_CHAT }).catch(function (e) { return { error: String(e) }; });
-      const kb = await tg(env, "sendMessage", {
-        chat_id: OWNER_CHAT,
-        text: "\u0627\u0644\u062a\u0637\u0628\u064a\u0642 \u0628\u0642\u0649 \u062c\u0627\u0647\u0632: \u0627\u0636\u063a\u0637 \u0627\u0644\u0632\u0631 \u0627\u0644\u0644\u064a \u062a\u062d\u062a \u0648\u0644\u0627 \u0627\u0644\u0632\u0631 \u0627\u0644\u062c\u0627\u0646\u0628\u064a.",
-        reply_markup: miniKeyboard()
-      }).catch(function (e) { return { error: String(e) }; });
-      return json({ set, got, keyboard_ok: !!(kb && kb.ok), message_id: kb && kb.result && kb.result.message_id });
+      const set = await clearMenuButton(env, OWNER_CHAT);
+      const gotChat = await tg(env, "getChatMenuButton", { chat_id: OWNER_CHAT }).catch(function (e) { return { error: String(e) }; });
+      const gotGlobal = await tg(env, "getChatMenuButton", {}).catch(function (e) { return { error: String(e) }; });
+      const setGlobalAgain = await tg(env, "setChatMenuButton", { menu_button: { type: "default" } }).catch(function (e) { return { error: String(e) }; });
+      await new Promise(function (r) { setTimeout(r, 800); });
+      const gotGlobal2 = await tg(env, "getChatMenuButton", {}).catch(function (e) { return { error: String(e) }; });
+      return json({ set_ok: !!(set && set.ok), set_raw: set, set_global_again: setGlobalAgain, chat_button: gotChat && gotChat.result, global_button: gotGlobal && gotGlobal.result, global_after: gotGlobal2 && gotGlobal2.result });
     }
     if (url.pathname === "/notify/security") {
       const raw = await request.text();
@@ -399,19 +423,10 @@ async function condense(env, messages, reply) {
 __name(condense, "condense");
 __name2(condense, "condense");
 __name22(condense, "condense");
-function buttonsFor(text) {
-  var t = String(text || "").trim();
-  var rows = [];
-  var row = [];
-  if (t.length > 700) row.push({ text: "\u0643\u0645\u0651\u0644", callback_data: "a:more" });
-  if (t.length >= 250) {
-    row.push({ text: "\u0627\u062e\u062a\u0635\u0631", callback_data: "a:short" });
-    row.push({ text: "\u0645\u062b\u0627\u0644", callback_data: "a:ex" });
-  }
-  if (row.length) rows.push(row);
-  if (t.length > 700) rows.push([{ text: "\u0627\u0628\u062f\u0623 \u0645\u0646 \u0627\u0644\u0623\u0648\u0644", callback_data: "a:reset" }]);
-  rows = rows.concat(actionRows());
-  return { inline_keyboard: rows };
+function buttonsFor() {
+  // Buttons are not a default. The one place they appear is an answer about who مُدرِك is and what it can do,
+  // decided from the person's question in handleUpdate.
+  return null;
 }
 __name(buttonsFor, "buttonsFor");
 __name2(buttonsFor, "buttonsFor");
@@ -488,10 +503,10 @@ const OWNER_CHAT = "8337947068";
 var MINI_APP = "https://modrek.pages.dev/app";
 var MINI_LABEL = "\u0627\u0641\u062a\u062d \u0645\u064f\u062f\u0631\u0650\u0643";
 
-// One menu button for every chat: it replaces the command list, so the app is always one tap away.
-async function setMiniApp(env, chatId) {
-  var r = await tg(env, "setChatMenuButton", { menu_button: { type: "web_app", text: "\u0645\u064f\u062f\u0631\u0650\u0643", web_app: { url: MINI_APP } } }).catch(function (e) { return { error: String(e) }; });
-  if (chatId) await tg(env, "setChatMenuButton", { chat_id: chatId, menu_button: { type: "web_app", text: "\u0645\u064f\u062f\u0631\u0650\u0643", web_app: { url: MINI_APP } } }).catch(function () {});
+// No menu button and no persistent bar: the app opens from /app, from the welcome message, or from a link.
+async function clearMenuButton(env, chatId) {
+  var r = await tg(env, "setChatMenuButton", { menu_button: { type: "default" } }).catch(function (e) { return { error: String(e) }; });
+  if (chatId) await tg(env, "setChatMenuButton", { chat_id: chatId, menu_button: { type: "default" } }).catch(function () {});
   return r;
 }
 
@@ -505,6 +520,7 @@ function miniKeyboard() {
   };
 }
 
+var IDENT_RE = /(\u0627\u0646\u062a \u0645\u064a\u0646|\u0625\u0646\u062a \u0645\u064a\u0646|\u0645\u064a\u0646 \u0627\u0646\u062a|\u0645\u064a\u0646 \u0625\u0646\u062a|\u0628\u062a\u0639\u0645\u0644 \u0627\u064a\u0647|\u0628\u062a\u0639\u0645\u0644 \u0625\u064a\u0647|\u062a\u0642\u062f\u0631 \u062a\u0639\u0645\u0644 \u0627\u064a\u0647|\u062a\u0642\u062f\u0631 \u062a\u0639\u0645\u0644 \u0625\u064a\u0647|\u0645\u0648\u062f\u0631\u0643 \u062f\u0647 \u0627\u064a\u0647|\u0645\u064f\u062f\u0631\u0650\u0643 \u062f\u0647 \u0627\u064a\u0647|\u0627\u064a\u0647 \u0645\u0648\u062f\u0631\u0643|\u0625\u064a\u0647 \u0645\u064f\u062f\u0631\u0650\u0643|\u0628\u062a\u0639\u0645\u0644 \u0627\u064a\u0647 \u064a\u0627|\u0627\u0646\u062a \u0627\u064a\u0647|who are you|what can you do)/i;
 var SITE_URL = "https://modrek.pages.dev";
 var SITE_APP = "https://modrek.pages.dev/app";
 // Telegram takes about one edit a second per chat; faster than this and the API starts refusing edits.
@@ -734,6 +750,9 @@ async function handleUpdate(update, env, ctx) {
     return;
   }
   const stopTyping = keepTyping(env, chatId);
+  const wantsButtons = IDENT_RE.test(text);
+  console.log(JSON.stringify({ mz_kb: { identity: wantsButtons } }));
+  const kb = wantsButtons ? { inline_keyboard: actionRows() } : null;
   try {
     const mode = await modeOf(env, chatId);
     const tier = await modelOf(env, chatId);
@@ -763,7 +782,7 @@ async function handleUpdate(update, env, ctx) {
         await tg(env, "editMessageText", {
           chat_id: chatId, message_id: streamedId,
           text: toTelegramHtml(clean.slice(0, 3900)), parse_mode: "HTML",
-          disable_web_page_preview: true, reply_markup: buttonsFor(clean)
+          disable_web_page_preview: true, reply_markup: kb
         }).catch(function () {});
       }
     }
@@ -778,9 +797,9 @@ async function handleUpdate(update, env, ctx) {
     const needsText = clean.length > 280 || /```|\d/.test(clean) || /https?:\/\//.test(clean);
     if (withVoice && !needsText) {
       const said = await sendVoiceReply(env, chatId, clean);
-      if (!said) await sendLong(env, chatId, clean, buttonsFor(clean));
+      if (!said) await sendLong(env, chatId, clean, kb);
     } else {
-      await sendLong(env, chatId, clean, buttonsFor(clean));
+      await sendLong(env, chatId, clean, kb);
       if (withVoice) await sendVoiceReply(env, chatId, clean);
     }
   } finally {
@@ -1076,6 +1095,14 @@ async function command(env, chatId, text) {
     } finally { stopR(); }
     return;
   }
+  if (c === "app" || c === "\u062a\u0637\u0628\u064a\u0642") {
+    await tg(env, "sendMessage", {
+      chat_id: chatId,
+      text: "\u0627\u0644\u062a\u0637\u0628\u064a\u0642 \u0627\u0647\u0648:",
+      reply_markup: { inline_keyboard: [[{ text: "\u0627\u0641\u062a\u062d \u0645\u064f\u062f\u0631\u0650\u0643", web_app: { url: MINI_APP } }]] }
+    });
+    return;
+  }
   if (c === "voice") {
     if (!await allowed(env, chatId)) { await tg(env, "sendMessage", { chat_id: chatId, text: REFUSAL }); return; }
     const v = String(arg || "").toLowerCase();
@@ -1130,8 +1157,9 @@ async function command(env, chatId, text) {
       await tg(env, "sendMessage", { chat_id: chatId, text: REFUSAL });
       return;
     }
-    await setMiniApp(env, chatId);
-    await tg(env, "sendMessage", { chat_id: chatId, text: welcome(await modeOf(env, chatId)), reply_markup: miniKeyboard() });
+    await clearMenuButton(env, chatId);
+    // No reply keyboard: the menu button beside the message field is the way into the Mini App.
+    await tg(env, "sendMessage", { chat_id: chatId, text: welcome(await modeOf(env, chatId)) });
     return;
   }
   if (c === "help") {

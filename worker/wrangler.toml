@@ -32,3 +32,5 @@ EMAIL_FROM_ADDRESS = "shenoudaemadofficialpage@gmail.com"
 EMAIL_FROM_NAME = "Modrek"
 # The product voice, one line to change. Default stays Salma (female Egyptian) until he picks.
 TTS_VOICE_AR = "ar-EG-SalmaNeural"
+TG_MAX_DAY = "3"
+TG_MIN_LIMIT = "6"
