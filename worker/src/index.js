@@ -1659,6 +1659,50 @@ async function botCallOk(request, env, rawBody) {
   } catch (e) { return false; }
 }
 
+// ── Signed bot calls: the owner's own access, no account and no subscription ──
+// Same HMAC and five-minute window as the transcription call. The caps exist so a loop or a bad prompt
+// cannot drain a free provider's quota; a tripped cap answers with the reason instead of failing quietly.
+const BOT_CAP_MIN = Number(0) || 40;
+const BOT_CAP_DAY = Number(0) || 800;
+const botDayCount = new Map(); // per-isolate mirror of the D1 day counter, so the common path stays cheap
+
+async function botCapTrip(env, origin) {
+  const capMin = Number(env.BOT_CAP_MIN || BOT_CAP_MIN) || BOT_CAP_MIN;
+  const capDay = Number(env.BOT_CAP_DAY || BOT_CAP_DAY) || BOT_CAP_DAY;
+  const now = Date.now();
+  let b = rateBuckets.get('botcap:min');
+  if (!b || now - b.start > 60000) { b = { start: now, count: 0 }; rateBuckets.set('botcap:min', b); }
+  if (++b.count > capMin) {
+    console.log(JSON.stringify({ mz_bot_cap: { window: 'minute', max: capMin, source: 'isolate' } }));
+    return jsonError(429, 'البوت وصل لحد الطلبات في الدقيقة — استنى شوية وجرّب تاني.', origin, 'bot_cap');
+  }
+  // Isolates come and go, so D1 holds the real counters: one key per minute, one per day.
+  try {
+    const minuteKey = 'bot:m:' + Math.floor(now / 60000);
+    if (!(await takeFree(env, minuteKey, capMin))) {
+      console.log(JSON.stringify({ mz_bot_cap: { window: 'minute', max: capMin, source: 'd1' } }));
+      return jsonError(429, 'البوت وصل لحد الطلبات في الدقيقة — استنى شوية وجرّب تاني.', origin, 'bot_cap');
+    }
+    if (!(await takeFree(env, 'bot:d', capDay))) {
+      console.log(JSON.stringify({ mz_bot_cap: { window: 'day', max: capDay, source: 'd1' } }));
+      return jsonError(429, 'البوت وصل لحد طلبات النهاردة — هيرجع بكرة.', origin, 'bot_cap');
+    }
+  } catch (e) { /* D1 unavailable: the in-isolate guard above still applies */ }
+  return null;
+}
+
+// Paid-feature gate: the signed bot passes, everyone else needs the plan. Returns null when allowed.
+async function gatePaid(request, env, origin, rawBody, msg) {
+  let raw = rawBody;
+  if (raw == null) { try { raw = await request.clone().text(); } catch (e) { raw = ''; } }
+  if (raw && await botCallOk(request, env, raw)) {
+    request.__bot = true;
+    return await botCapTrip(env, origin);
+  }
+  if (!hasPro(await maxEnt(request, env))) return jsonError(402, msg || PRO_FEATURE_MSG, origin, 'pro_locked');
+  return null;
+}
+
 // ── Agent mode (executive model with connected accounts) ──
 const AGENT_RE = /(طقس|الجو |weather|ويكيبيديا|wikipedia|حوّل|حول لي|تحويل عملة|convert|إشعار|اشعار|notify|ntfy|بريد|ايميل|إيميل|جيميل|gmail|mail|رسالة|ميعاد|موعد|اجتماع|تقويم|calendar|درايف|drive|ملف|github|جيت|repo|issue|ابعت|ارسل|أرسل|اعمل لي|اعملي|دوّر في|لخص ايميل|اقرا ايميلي|اقرأ ايميلي|نضّف|رتب لي)/i;
 // Providers that appear in the product UI or in people's requests but have no tools behind them.
@@ -1921,7 +1965,7 @@ export default {
     if (reqUrl.pathname === '/account/logout-all') return handleLogoutAll(request, env, origin);
     // Vision: read a photo or screenshot the user sends. Gemini handles images on the free tier.
     if (reqUrl.pathname === '/v1/vision' && request.method === 'POST') {
-      if (!hasPro(await maxEnt(request, env))) return jsonError(402, PRO_FEATURE_MSG, origin, 'pro_locked');
+      { const g = await gatePaid(request, env, origin); if (g) return g; }
       const b = await request.json().catch(() => ({}));
       let img = String(b.image || '');
       let mime = String(b.mime || 'image/jpeg');
@@ -1949,7 +1993,7 @@ export default {
     }
     // Documents: read a PDF or text file the user sends. Gemini reads PDFs natively on the free tier.
     if (reqUrl.pathname === '/v1/doc' && request.method === 'POST') {
-      if (!hasPro(await maxEnt(request, env))) return jsonError(402, PRO_FEATURE_MSG, origin, 'pro_locked');
+      { const g = await gatePaid(request, env, origin); if (g) return g; }
       const b = await request.json().catch(() => ({}));
       let data = String(b.file || b.image || '');
       let mime = String(b.mime || 'application/pdf');
@@ -1991,15 +2035,23 @@ export default {
       let bi = rateBuckets.get('img:' + ipi);
       if (!bi || nowi - bi.start > 60000) { bi = { start: nowi, count: 0 }; rateBuckets.set('img:' + ipi, bi); }
       if (++bi.count > 10) return jsonError(429, 'تم تجاوز حد الطلبات — انتظر دقيقة ثم أعد المحاولة', origin, 'rate_limit_error');
+      const ibRaw = await request.clone().text();
+      let imgBot = false;
+      if (ibRaw && await botCallOk(request, env, ibRaw)) {
+        request.__bot = true;
+        const trip = await botCapTrip(env, origin);
+        if (trip) return trip;
+        imgBot = true;
+      }
       let ib;
-      try { ib = await request.json(); } catch { return jsonError(400, 'Invalid JSON body', origin, 'invalid_request_error'); }
+      try { ib = ibRaw ? JSON.parse(ibRaw) : {}; } catch { return jsonError(400, 'Invalid JSON body', origin, 'invalid_request_error'); }
       const prompt = String((ib && ib.prompt) || '').slice(0, 1000).trim();
       if (!prompt) return jsonError(400, 'prompt is required', origin, 'invalid_request_error');
       {
         const q = String((ib && ib.quality) || '').toLowerCase();
         const wantsUltra = ['ultra', 'best'].includes(q);
         const wantsPro = ['pro', 'high'].includes(q);
-        if (wantsUltra || wantsPro) {
+        if ((wantsUltra || wantsPro) && !imgBot) {
           const ent = await maxEnt(request, env);
           if (wantsUltra && !hasMax(ent)) return jsonError(402, MAX_FEATURE_MSG, origin, 'max_locked');
           if (!wantsUltra && !hasPro(ent)) return jsonError(402, PRO_FEATURE_MSG, origin, 'pro_locked');
@@ -2010,16 +2062,20 @@ export default {
       return handleImage(env, prompt, ib, origin, capId);
     }
     if (reqUrl.pathname === '/v1/tts') {
-      if (!hasPro(await maxEnt(request, env))) return jsonError(402, PRO_FEATURE_MSG, origin, 'pro_locked');
+      const ttsRaw = await request.clone().text();
+      const ttsGate = await gatePaid(request, env, origin, ttsRaw);
+      if (ttsGate) return ttsGate;
+      const ttsBot = request.__bot === true;
       const ipt = request.headers.get('CF-Connecting-IP') || 'unknown';
       if (rateHit('tts:' + ipt, 90)) return jsonError(429, 'تم تجاوز حد الطلبات — انتظر دقيقة ثم أعد المحاولة', origin, 'rate_limit_error');
       let tb;
-      try { tb = await request.json(); } catch { return jsonError(400, 'Invalid JSON body', origin, 'invalid_request_error'); }
+      try { tb = ttsBot ? JSON.parse(ttsRaw) : await request.json(); } catch { return jsonError(400, 'Invalid JSON body', origin, 'invalid_request_error'); }
       const ttext = String((tb && tb.text) || '').replace(/[\u{1F300}-\u{1FAFF}\u2600-\u27BF]/gu, '').slice(0, 600).trim();
       if (!ttext) return jsonError(400, 'text is required', origin, 'invalid_request_error');
       const tlang = tb && tb.lang === 'en' ? 'en' : 'ar';
       const tvoice = String((tb && tb.voice) || '').slice(0, 20).trim();
-      const speech = await synthSpeech(env, ttext, tlang, { voice: tvoice });
+      const tformat = String((tb && tb.format) || '').slice(0, 8).toLowerCase();
+      const speech = await synthSpeech(env, ttext, tlang, { voice: tvoice, format: tformat });
       if (!speech) return jsonError(503, 'النطق غير متاح الآن', origin, 'api_error');
       return new Response(speech.bytes, {
         headers: { 'Content-Type': speech.mime, 'X-TTS-Engine': speech.engine, 'Cache-Control': 'no-store', ...corsHeaders(origin) },
@@ -2030,6 +2086,9 @@ export default {
       // The Telegram bot calls this with no user session: it signs the call instead of sending a token.
       const rawBody = await request.clone().text();
       if (await botCallOk(request, env, rawBody)) {
+        request.__bot = true;
+        const trip = await botCapTrip(env, origin);
+        if (trip) return trip;
         let pre = null;
         try { pre = JSON.parse(rawBody); } catch (e) { pre = null; }
         return handleTranscribe(request, env, origin, pre);
@@ -2052,6 +2111,16 @@ export default {
     const len = Number(request.headers.get('Content-Length') || 0);
     if (len > MAX_BODY) return jsonError(413, 'الطلب كبير جداً', origin, 'request_too_large');
 
+    let chatBot = false;
+    {
+      const chatRaw = await request.clone().text();
+      if (chatRaw && await botCallOk(request, env, chatRaw)) {
+        request.__bot = true;
+        const trip = await botCapTrip(env, origin);
+        if (trip) return trip;
+        chatBot = true;
+      }
+    }
     let body;
     try {
       body = await request.json();
@@ -2082,7 +2151,10 @@ export default {
       const auxTitle = bm === 'claude-haiku-5-5' && reqMax <= 40 && lastU.startsWith('اكتب عنواناً');
       const auxImgPrompt = bm === 'claude-haiku-5-5' && reqMax <= 320 && sysTxt.startsWith('حوّل طلب المستخدم');
       const countable = !maxReq && !auxTitle && !auxImgPrompt && bm !== 'modrek-code' && body.strong !== true;
-      if (maxReq || countable || body.csagent === true || body.maxfeat) {
+      if (chatBot) {
+        // The bot speaks for the owner, so it gets the widest context and no reply quota.
+        request.__ctxBudget = BILLING_CONFIG.ctxMaxChars;
+      } else if (maxReq || countable || body.csagent === true || body.maxfeat) {
         const guid = await authOptional(request, env);
         let ent = null;
         if (guid) { try { ent = await entitlement(env, guid); } catch (e) { ent = null; } }

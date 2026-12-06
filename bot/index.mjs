@@ -215,6 +215,37 @@ var index_default = {
     if (request.method !== "POST") return new Response("method not allowed", { status: 405 });
     // engine -> bot: one short security notice the engine signed with the shared bot secret.
     // The bot holds the token and the owner's chat, so the engine never needs either.
+    // Signed self-test: build a voice reply and send it to the owner's chat, then report what Telegram said.
+    if (url.pathname === "/selftest/voice") {
+      const raw = await request.text();
+      const [ts, sig] = String(request.headers.get("x-mz-bot") || "").split(".");
+      if (!env.BOT_SECRET || !ts || !sig) return new Response("forbidden", { status: 403 });
+      if (Math.abs(Math.floor(Date.now() / 1e3) - Number(ts)) > 300) return new Response("stale", { status: 403 });
+      if (await hmacHex(env.BOT_SECRET, ts + "." + await sha256Hex(raw)) !== sig) return new Response("forbidden", { status: 403 });
+      let b = {}; try { b = JSON.parse(raw || "{}"); } catch (e) { b = {}; }
+      const text = String(b.text || "أهلاً بيك يا شينودة، دي رسالة صوتية من مودرك.");
+      if (b.mode === "mp3voice") {
+        // Does Telegram take mp3 on sendVoice? Ask it and report the answer verbatim.
+        const body = JSON.stringify({ text, lang: "ar" });
+        const t2 = String(Math.floor(Date.now() / 1e3));
+        const init = { method: "POST", headers: { "content-type": "application/json", "x-mz-bot": t2 + "." + await hmacHex(env.BOT_SECRET, t2 + "." + await sha256Hex(body)) }, body };
+        const ttsUrl = String(env.ENGINE_URL || ENGINE_DEFAULT).replace(/\/$/, "") + "/v1/tts";
+        // Same-zone fetch is blocked (Cloudflare 1042), so the service binding is the route that works.
+        let r = null;
+        if (env.ENGINE && typeof env.ENGINE.fetch === "function") { try { r = await env.ENGINE.fetch(new Request("https://engine/v1/tts", init)) } catch (e) { r = null } }
+        if (!r || !r.ok) r = await fetch(ttsUrl, init);
+        if (!r.ok) return json({ ok: false, stage: "tts", status: r.status, url: ttsUrl, body: (await r.text()).slice(0, 200) });
+        const buf = await r.arrayBuffer();
+        const fd = new FormData();
+        fd.append("chat_id", OWNER_CHAT);
+        fd.append("voice", new Blob([buf], { type: "audio/mpeg" }), "modrek.mp3");
+        const up = await fetch(TG_API + "/bot" + env.TG_TOKEN + "/sendVoice", { method: "POST", body: fd });
+        const uj = await up.json().catch(() => ({}));
+        return json({ ok: !!uj.ok, status: up.status, bytes: buf.byteLength, tg: uj && (uj.voice ? { voice: uj.voice, message_id: uj.message_id } : uj) });
+      }
+      const ok = await sendVoiceReply(env, OWNER_CHAT, text);
+      return json({ ok, chars: text.length });
+    }
     if (url.pathname === "/notify/security") {
       const raw = await request.text();
       const hdr = String(request.headers.get("x-mz-bot") || "");
@@ -399,7 +430,7 @@ async function handleUpdate(update, env, ctx) {
   if (!msg || !msg.chat) return;
   const chatId = msg.chat.id;
   let text = typeof msg.text === "string" ? msg.text.trim() : "";
-  const wasVoice = !text && !!msg.voice;
+  const wasVoice = !text && !!(msg.voice || msg.audio);
   const note = msg.voice || msg.audio || null;
   if (!text && note && note.file_id) {
     const tr = await transcribe(env, note.file_id, note.duration);
@@ -553,28 +584,35 @@ async function voiceOnOld(env, chatId) {
 }
 async function sendVoiceReply(env, chatId, text) {
   try {
-    const clean = String(text || "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim().slice(0, 600);
+    let clean = String(text || "").replace(/<[^>]+>/g, " ").replace(/https?:\/\/\S+/g, " ").replace(/[*_`#>|]+/g, " ").replace(/\s+/g, " ").trim();
     if (!clean) return false;
+    // Spoken answers stay under roughly twenty seconds: this voice runs near fifteen characters a second.
+    if (clean.length > 300) {
+      const cut = clean.slice(0, 300);
+      const stop = Math.max(cut.lastIndexOf("."), cut.lastIndexOf("؟"), cut.lastIndexOf("!"), cut.lastIndexOf("،"));
+      clean = (stop > 120 ? cut.slice(0, stop + 1) : cut.slice(0, Math.max(0, cut.lastIndexOf(" ")))).trim() + "…";
+    }
+    const body = JSON.stringify({ text: clean, lang: "ar" });
+    const init = { method: "POST", headers: { "content-type": "application/json" }, body };
+    // Same proof the transcription call uses: no user session here, so the call is signed.
+    const ts = String(Math.floor(Date.now() / 1000));
+    init.headers["x-mz-bot"] = ts + "." + await hmacHex(env.BOT_SECRET, ts + "." + await sha256Hex(body));
     const base = String(env.ENGINE_URL || ENGINE_DEFAULT).replace(/\/$/, "");
-    const payload = JSON.stringify({ text: clean, lang: "ar", voice: "Leda" });
-    // The engine answers /v1/tts fine from outside, but the same public URL 404s when the bot calls it from
-    // inside Cloudflare, so the voice reply silently fell back to text. The service binding reaches the same
-    // worker reliably; the public URL stays as a fallback for local runs.
     let r = null;
     if (env.ENGINE && typeof env.ENGINE.fetch === "function") {
-      try { r = await env.ENGINE.fetch(new Request("https://engine/v1/tts", { method: "POST", headers: { "content-type": "application/json" }, body: payload })) } catch (e) { r = null }
+      try { r = await env.ENGINE.fetch(new Request("https://engine/v1/tts", init)) } catch (e) { r = null }
     }
-    if (!r || !r.ok) r = await fetch(base + "/v1/tts", { method: "POST", headers: { "content-type": "application/json" }, body: payload });
-    if (!r.ok) return false;
+    if (!r || !r.ok) r = await fetch(base + "/v1/tts", init);
+    if (!r || !r.ok) { sttLog({ stage: "tts", ok: false, status: r ? r.status : null }); return false; }
     const buf = await r.arrayBuffer();
-    if (buf.byteLength < 800) return false;
-    const type = r.headers.get("content-type") || "audio/mpeg";
-    const ext = /ogg/i.test(type) ? "ogg" : /wav/i.test(type) ? "wav" : "mp3";
+    const type = r.headers.get("content-type") || "";
+    if (buf.byteLength < 800) { sttLog({ stage: "tts", ok: false, bytes: buf.byteLength, type }); return false; }
     const fd = new FormData();
     fd.append("chat_id", String(chatId));
-    fd.append("voice", new Blob([buf], { type }), "modrek." + ext);
+    fd.append("voice", new Blob([buf], { type: type || "audio/mpeg" }), /ogg/i.test(type) ? "modrek.ogg" : "modrek.mp3");
     const up = await fetch(TG_API + "/bot" + env.TG_TOKEN + "/sendVoice", { method: "POST", body: fd });
     const uj = await up.json().catch(() => ({}));
+    sttLog({ stage: "voice_sent", ok: !!(uj && uj.ok), bytes: buf.byteLength, chars: clean.length, status: up.status, error: uj && uj.ok ? null : String((uj && uj.description) || "").slice(0, 120) });
     return !!(uj && uj.ok);
   } catch (e) { return false; }
 }

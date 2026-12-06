@@ -188,7 +188,8 @@ function xmlEscape(s) {
   return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&apos;');
 }
 
-export async function edgeTts(text, voice) {
+export async function edgeTts(text, voice, format) {
+  const outFmt = String(format || 'audio-24khz-48kbitrate-mono-mp3');
   const gec = await edgeGec();
   const url = EDGE_WSS + encodeURIComponent(gec) + '&ConnectionId=' + uuidNoDash();
   const resp = await fetch(url, {
@@ -222,7 +223,7 @@ export async function edgeTts(text, voice) {
       'Content-Type:application/json; charset=utf-8\r\n' +
       'Path:speech.config\r\n\r\n' +
       '{"context":{"synthesis":{"audio":{"metadataoptions":{"sentenceBoundaryEnabled":"false","wordBoundaryEnabled":"false"},' +
-      '"outputFormat":"audio-24khz-48kbitrate-mono-mp3"}}}}';
+      '"outputFormat":"' + outFmt + '"}}}}';
     ws.send(cfg);
     const ssml = "<speak version='1.0' xmlns='http://www.w3.org/2001/10/synthesis' xml:lang='en-US'>" +
       "<voice name='" + voice + "'><prosody pitch='+0Hz' rate='+0%' volume='+0%'>" + xmlEscape(text) +
@@ -245,7 +246,7 @@ export async function edgeTts(text, voice) {
           const hlen = (buf[0] << 8) | buf[1];
           const head = new TextDecoder().decode(buf.slice(2, 2 + hlen));
           if (!/^Path:audio$/m.test(head)) return;
-          if (!/^Content-Type:audio\/mpeg$/m.test(head)) return;
+          if (!/^Content-Type:audio\/(mpeg|ogg|webm)$/m.test(head)) return;
           const body = buf.slice(2 + hlen);
           if (body.length) chunks.push(body);
         } catch (e) { /* ignore malformed frame */ }
@@ -260,7 +261,10 @@ export async function edgeTts(text, voice) {
     const out = new Uint8Array(total);
     let off = 0;
     for (const c of chunks) { out.set(c, off); off += c.length; }
-    return out;
+    const head = out.slice(0, 4);
+    const mime = head[0] === 0x4F && head[1] === 0x67 && head[2] === 0x67 && head[3] === 0x53 ? 'audio/ogg'
+      : (head[0] === 0x1A && head[1] === 0x45) ? 'audio/webm' : 'audio/mpeg';
+    return { bytes: out, mime };
   });
   return result;
 }
@@ -358,8 +362,8 @@ export async function synthSpeech(env, text, lang, opts) {
   // 1) Edge neural voices (free, no key, Egyptian Arabic available)
   const voice = lang === 'ar' ? TTS_VOICES.ar : TTS_VOICES.en;
   try {
-    const bytes = await edgeTts(text, voice);
-    if (bytes && bytes.length > 200) return { bytes, mime: 'audio/mpeg', engine: 'edge:' + voice };
+    const r = await edgeTts(text, voice);
+    if (r && r.bytes.length > 200) return { bytes: r.bytes, mime: r.mime, engine: 'edge:' + voice };
   } catch (e) { /* fall through to Gemini TTS */ }
   // 2) Gemini TTS on the free API key
   if (env.GEMINI_API_KEY) {
