@@ -97,6 +97,8 @@ Telegram bot: `cd bot && npx wrangler deploy`, then set `TG_TOKEN`, `TG_SECRET` 
 | Pro | 50 | 100 EGP / month · 700 EGP / year |
 | Max | no daily cap | 200 EGP / month · 1,000 EGP / year |
 
+Modrek Lite, Pro, Max and Code are the model tiers you pick inside the app. The Pro and Max plans are subscriptions. The two are separate: a plan decides how much you get, the model tier decides which model answers.
+
 Pro adds file and image analysis, speech, and longer conversation memory. Max adds the top image quality, the full voice mode, code agent for long tasks, queue priority and a weekly summary.
 
 Payment is a Vodafone Cash transfer: no card, no online checkout. Each transfer is reviewed by hand and the plan is activated on the account, with an email and an in-app notice when it is approved or rejected. A rejected request cannot be resubmitted for 10 days.
