@@ -11,6 +11,8 @@ crons = ["* * * * *"]
 ADMIN_CHAT = "8337947068"
 ALLOWED_CHATS = "8337947068"
 ENGINE_URL = "https://modrek-ai.shenoudaemadofficialpage.workers.dev"
+# Spoken spelling of the product name. Empty = read the written form (مُدرِك).
+TTS_NAME_SAY = ""
 
 [[services]]
 binding = "ENGINE"

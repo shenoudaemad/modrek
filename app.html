@@ -23,6 +23,63 @@
 <link rel="apple-touch-startup-image" href="/icons/splash-828x1792.png" media="(device-width:414px) and (device-height:896px) and (-webkit-device-pixel-ratio:2) and (orientation:portrait)">
 <link rel="apple-touch-startup-image" href="/icons/splash-750x1334.png" media="(device-width:375px) and (device-height:667px) and (-webkit-device-pixel-ratio:2) and (orientation:portrait)">
 <meta name="theme-color" content="#07070c">
+<!-- Telegram Mini App. Opened from the bot's menu button or its keyboard button, so the theme comes from the
+     client and the page asks for full screen: inside Telegram it must not read like a web page in a browser. -->
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<script>
+(function () {
+  var tg = window.Telegram && window.Telegram.WebApp;
+  var q = new URLSearchParams(location.search);
+  // tgtest only exists so I can look at both themes in a normal browser while building.
+  var fake = q.get('tgtest') === '1' ? {
+    bg_color: q.get('bg') || '#0a0e16', secondary_bg_color: q.get('bg2') || '#11151f',
+    text_color: q.get('fg') || '#eceef4', hint_color: q.get('hint') || '#7c86a0',
+    section_separator_color: q.get('sep') || 'rgba(66,133,244,0.12)'
+  } : null;
+  if (!tg || (!tg.initData && !fake)) return;
+  var tp = fake || tg.themeParams || {};
+  var st = document.documentElement.style;
+  var put = function (k, v) { if (v) st.setProperty(k, v); };
+  var apply = function (t) {
+    put('--bg', t.bg_color); put('--surface', t.secondary_bg_color); put('--surface2', t.secondary_bg_color);
+    put('--text', t.text_color); put('--muted', t.hint_color); put('--border', t.section_separator_color);
+  };
+  apply(tp);
+  document.documentElement.setAttribute('data-tg', '1');
+  if (fake) return;
+  try { tg.ready(); } catch (e) {}
+  try { tg.expand(); } catch (e) {}
+  try { tg.setHeaderColor(tp.bg_color || '#0a0e16'); } catch (e) {}
+  try { tg.setBackgroundColor(tp.bg_color || '#0a0e16'); } catch (e) {}
+  try { if (tg.requestFullscreen) tg.requestFullscreen(); } catch (e) {}
+  try { if (tg.disableVerticalSwipes) tg.disableVerticalSwipes(); } catch (e) {}
+  try { tg.onEvent('themeChanged', function () { apply(tg.themeParams || {}); }); } catch (e) {}
+  // Signed in already? nothing to do. Otherwise let Telegram vouch for the person: the bot worker checks
+  // initData with the bot token and returns the same session the password and Google paths return.
+  try {
+    var hasSession = false;
+    try { hasSession = !!(JSON.parse(localStorage.getItem('modrek_session') || '{}').token); } catch (e) { hasSession = false; }
+    if (!hasSession && tg.initData) {
+      document.documentElement.setAttribute('data-tg-login', '1');
+      fetch('https://modrek-telegram.shenoudaemadofficialpage.workers.dev/auth/telegram', {
+        method: 'POST', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ initData: tg.initData })
+      }).then(function (r) { return r.json(); }).then(function (j) {
+        if (!j || !j.token) return;
+        localStorage.setItem('modrek_session', JSON.stringify({
+          name: (j.user && (j.user.name || (j.user.email || '').split('@')[0])) || 'صاحب مُدرِك',
+          email: (j.user && j.user.email) || '', photo: '', plan: j.tier === 'max' ? 'Max' : j.tier === 'pro' ? 'Pro' : 'مجاني',
+          loginTime: Date.now(), method: 'telegram', token: j.token
+        }));
+        location.reload();
+      }).catch(function () {});
+    }
+  } catch (e) {}
+  try { tg.onEvent('viewportChanged', function () {
+    document.documentElement.style.setProperty('--tg-vh', tg.viewportStableHeight ? tg.viewportStableHeight + 'px' : '');
+  }); } catch (e) {}
+})();
+</script>
 
 <meta name="description" content="مدرك: مساعد ذكاء اصطناعي عربي مجاني للدردشة وكتابة الأكواد وتوليد الصور والإجابة عن أسئلتك. مجاني، وله حد استخدام يومي حسب المتاح.">
 <link rel="canonical" href="https://modrek.pages.dev/">
@@ -894,6 +951,10 @@
     color: var(--accent3); cursor: pointer;
   }
   .pinned-mem-pill:hover { background: rgba(43,95,217,0.2); }
+
+  /* Inside Telegram the viewport shrinks when the keyboard opens; the app fills what is left. */
+  html[data-tg="1"], html[data-tg="1"] body { background: var(--bg); }
+  html[data-tg="1"] body { height: var(--tg-vh, 100dvh); overflow: hidden; }
 </style>
 <style>
 /* ─── Login Page ─── */

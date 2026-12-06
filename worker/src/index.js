@@ -1979,6 +1979,40 @@ export default {
       if (!c) return jsonError(500, 'تعذّر إنشاء الكود', origin, 'api_error');
       return jsonOk(c, origin);
     }
+    // Telegram Mini App sign-in: the bot worker verifies initData with the bot token and signs this call.
+    // Nothing here trusts the body on its own: no valid bot signature, no session.
+    if (reqUrl.pathname === '/bot/telegram-login' && request.method === 'POST') {
+      const raw = await request.clone().text();
+      if (!(await botCallOk(request, env, raw))) return jsonError(403, 'forbidden', origin, 'auth_error');
+      let b = {}; try { b = JSON.parse(raw || '{}'); } catch (e) { b = {}; }
+      const tgId = String(b.tg_id || '').slice(0, 24);
+      if (!/^\d{3,20}$/.test(tgId)) return jsonError(400, 'tg_id is required', origin, 'invalid_request_error');
+      if (!env.DB || !env.SESSION_SECRET) return jsonError(503, 'خدمة الحسابات غير متاحة الآن', origin, 'auth_error');
+      await ensureAdminSchema(env);
+      const col = await env.DB.prepare("SELECT 1 AS x FROM pragma_table_info('users') WHERE name = 'tg_id'").first();
+      if (!col) await env.DB.prepare('ALTER TABLE users ADD COLUMN tg_id TEXT').run();
+      let user = await env.DB.prepare('SELECT id, email, name, picture, disabled FROM users WHERE tg_id = ?').bind(tgId).first();
+      let created = false;
+      if (!user) {
+        const id = crypto.randomUUID();
+        const email = 'tg' + tgId + '@telegram.modrek';
+        const name = String(b.first_name || 'صاحب مُدرِك').slice(0, 60);
+        // google_sub is NOT NULL in this schema; a telegram account gets its own placeholder key.
+        await env.DB.prepare("INSERT INTO users (id, tg_id, google_sub, email, name, created_at, last_login_at) VALUES (?, ?, ?, ?, ?, datetime('now'), datetime('now'))").bind(id, tgId, 'tg:' + tgId, email, name).run();
+        user = await env.DB.prepare('SELECT id, email, name, picture, disabled FROM users WHERE id = ?').bind(id).first();
+        created = true;
+      } else {
+        try { await env.DB.prepare("UPDATE users SET last_login_at = datetime('now') WHERE id = ?").bind(user.id).run(); } catch (e) {}
+      }
+      if (!user) return jsonError(500, 'تعذّر إنشاء الحساب', origin, 'auth_error');
+      if (user.disabled) return jsonError(403, 'هذا الحساب موقوف. تواصل مع المسؤول.', origin, 'permission_error');
+      const blk = await isBlocked(env, user.id);
+      if (blk.blocked) return jsonError(403, 'الحساب ده محجوب: ' + blk.reason, origin, 'account_blocked');
+      const now = Math.floor(Date.now() / 1000);
+      const token = await signSession({ uid: user.id, iat: now, exp: now + SESSION_TTL_SEC }, env.SESSION_SECRET);
+      let ent = null; try { ent = await entitlement(env, user.id); } catch (e) { ent = null; }
+      return jsonOk({ token, created, user: { id: user.id, name: user.name, email: user.email }, tier: (ent && ent.tier) || 'free', limits: { replies_per_day: dailyLimit(ent) } }, origin);
+    }
     if (reqUrl.pathname.startsWith('/bot/')) return handleBotRoute(request, env, origin, reqUrl.pathname);
     if (reqUrl.pathname === '/reminders/delete' && request.method === 'POST') {
       const ra = await requireAuth(request, env, origin);
