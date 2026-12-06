@@ -1,6 +1,6 @@
 # مُدرِك — Modrek
 
-Arabic-first AI assistant that speaks Egyptian Arabic. Free, no card, no paid tier.
+Arabic-first AI assistant that speaks Egyptian Arabic. A free tier with a daily limit, and paid Pro and Max plans priced in EGP.
 
 **Live: https://modrek.pages.dev** · **Telegram: https://t.me/Modrek1bot**
 
@@ -89,9 +89,19 @@ npx wrangler pages deploy .
 
 Telegram bot: `cd bot && npx wrangler deploy`, then set `TG_TOKEN`, `TG_SECRET` and `BOT_SECRET`, and point the webhook at the worker.
 
-## Free tier
+## Plans
 
-Modrek runs on free model providers only: no card, no trial that charges, no paid tier. The provider layer is written so a paid key can be added later without changing the app. Free quotas are the real ceiling, so very long answers can be cut short; the app continues them automatically.
+| Plan | Replies per day | Price |
+| --- | --- | --- |
+| Free | 25 | 0 |
+| Pro | 50 | 100 EGP / month · 700 EGP / year |
+| Max | no daily cap | 200 EGP / month · 1,000 EGP / year |
+
+Pro adds file and image analysis, speech, and longer conversation memory. Max adds the top image quality, the full voice mode, code agent for long tasks, queue priority and a weekly summary.
+
+Payment is a Vodafone Cash transfer: no card, no online checkout. Each transfer is reviewed by hand and the plan is activated on the account, with an email and an in-app notice when it is approved or rejected. A rejected request cannot be resubmitted for 10 days.
+
+Text and image models run on free provider tiers first, so the free plan is a real ceiling: very long answers can be cut short, and the app continues them automatically.
 
 ## License
 
