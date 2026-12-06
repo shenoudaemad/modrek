@@ -646,15 +646,6 @@ async function askStream(env, messages, mode, modelId, mem, onText, chatId) {
 
 // One message that keeps being edited: the answer types itself out instead of arriving after a pause.
 // One short line after an answer, plain text, never a button row: a next step he can take in one word.
-function followUp(reply) {
-  var t = String(reply || "");
-  if (t.length > 1400) return "";
-  if (/```|function |const |def |<html|class=/.test(t)) return "لو تحب أشرح الكود سطر سطر، قولّي.";
-  if (/جنيه|سعر|اشتراك|السعر|ريال|دولار/.test(t)) return "تحب أقولك السعر بيشمل إيه بالظبط؟";
-  if (/\?$/.test(t)) return "";
-  return "تحب أعمله أبسط ولا بمثال؟";
-}
-__name(followUp, "followUp");
 
 async function streamReply(env, chatId, messages, mode, modelId, mem) {
   var started = await tg(env, "sendMessage", { chat_id: chatId, text: "\u270d\ufe0f" }).catch(function () { return null; });
@@ -859,7 +850,6 @@ async function handleUpdate(update, env, ctx) {
       // Text answer: it types itself into one message instead of arriving after a long pause.
       const st = await streamReply(env, chatId, messages, mode, TIERS[tier].id, mem);
       clean = await condense(env, messages, stripMarkers(st.reply));
-      { var tip = followUp(clean); if (tip && clean.length > 280 && clean.length < 1500) clean = clean + "\n\n" + tip; }
       streamedId = st.msgId;
       if (streamedId) {
         await tg(env, "editMessageText", {
