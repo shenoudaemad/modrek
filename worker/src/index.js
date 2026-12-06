@@ -2272,6 +2272,8 @@ export default {
     let cleanStray = !new RegExp(STRAY_RE.source).test(String(msgs[msgs.length - 1].content || ''));
     if (wantsStream && !light && body.agent !== true) {
       const st = await fastLane(env, msgs, maxTokens, hard);
+      const badFast = st ? guardAnswer(String(st), lastQ) : null;
+      if (badFast) return new Response(textSSE(badFast, model), { headers: { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-cache, no-transform', ...corsHeaders(origin) } });
       if (st) {
         if (memUid && !(body.system_nomem)) {
           const ut = String(msgs[msgs.length - 1].content || '');
