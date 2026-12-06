@@ -212,6 +212,16 @@ var index_default = {
     if (request.method === "GET") {
       return json({ ok: true, service: "modrek-telegram" });
     }
+    // Browsers preflight every cross-origin POST with a JSON body. Answering it here, before the POST-only
+    // guard, is what lets the Mini App's sign-in and diagnostic calls leave the page at all.
+    if (request.method === "OPTIONS") {
+      return new Response(null, { status: 204, headers: {
+        "access-control-allow-origin": "https://modrek.pages.dev",
+        "access-control-allow-headers": "content-type",
+        "access-control-allow-methods": "POST, OPTIONS",
+        "access-control-max-age": "86400"
+      } });
+    }
     if (request.method !== "POST") return new Response("method not allowed", { status: 405 });
     // engine -> bot: one short security notice the engine signed with the shared bot secret.
     // The bot holds the token and the owner's chat, so the engine never needs either.
@@ -252,8 +262,44 @@ var index_default = {
       if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: cors });
       let b = {}; try { b = JSON.parse(await request.text() || "{}"); } catch (e) { b = {}; }
       const initData = String(b.initData || "");
+      console.log(JSON.stringify({ mz_tg_login: { len: initData.length, hash: /(?:^|&)hash=/.test(initData), user: /(?:^|&)user=/.test(initData) } }));
       const out = await telegramLogin(env, initData);
+      if (!out || !out.token) console.log(JSON.stringify({ mz_tg_login_fail: { error: (out && out.error) || "no_token" } }));
       return new Response(JSON.stringify(out), { headers: Object.assign({ "content-type": "application/json", "cache-control": "no-store" }, cors) });
+    }
+    if (url.pathname === "/auth/tgdiag") {
+      // What the Mini App sees on the client: how much initData arrived, and whether it is inside Telegram at all.
+      const cors = { "access-control-allow-origin": "https://modrek.pages.dev", "access-control-allow-headers": "content-type", "access-control-allow-methods": "POST, OPTIONS" };
+      if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: cors });
+      let d = {}; try { d = JSON.parse(await request.text() || "{}"); } catch (e) { d = {}; }
+      try {
+        await env.TG.put("diag:" + Date.now() + ":" + Math.random().toString(36).slice(2, 7), JSON.stringify(d).slice(0, 900), { expirationTtl: 172800 });
+      } catch (e) {}
+      console.log(JSON.stringify({ mz_tg_diag: {
+        stage: String(d.stage || "").slice(0, 40),
+        init_len: Number(d.init_len) || 0,
+        has_hash: !!d.has_hash, has_user: !!d.has_user,
+        platform: String(d.platform || "").slice(0, 20), version: String(d.version || "").slice(0, 12),
+        path: String(d.path || "").slice(0, 40), extra: String(d.extra || "").slice(0, 120),
+        ua: String(d.ua || "").slice(0, 120)
+      } }));
+      return new Response(JSON.stringify({ ok: true }), { headers: Object.assign({ "content-type": "application/json" }, cors) });
+    }
+    if (url.pathname === "/selftest/diaglist") {
+      const raw = await request.text();
+      const [ts, sig] = String(request.headers.get("x-mz-bot") || "").split(".");
+      if (!env.BOT_SECRET || !ts || !sig) return new Response("forbidden", { status: 403 });
+      if (Math.abs(Math.floor(Date.now() / 1e3) - Number(ts)) > 300) return new Response("stale", { status: 403 });
+      if (await hmacHex(env.BOT_SECRET, ts + "." + await sha256Hex(raw)) !== sig) return new Response("forbidden", { status: 403 });
+      const list = await env.TG.list({ prefix: "diag:", limit: 40 });
+      const rows = [];
+      for (const k of (list.keys || [])) {
+        const v = await env.TG.get(k.name);
+        let o = null; try { o = JSON.parse(v || "null"); } catch (e) { o = null; }
+        rows.push({ key: k.name, d: o });
+      }
+      rows.sort(function (a, b) { return a.key < b.key ? 1 : -1; });
+      return json({ count: rows.length, rows: rows.slice(0, 20) });
     }
     if (url.pathname === "/selftest/tglogin") {
       // Builds initData exactly as Telegram does, then runs the same verification: proves the whole chain.
@@ -313,10 +359,29 @@ var index_default = {
       const set = await clearMenuButton(env, OWNER_CHAT);
       const gotChat = await tg(env, "getChatMenuButton", { chat_id: OWNER_CHAT }).catch(function (e) { return { error: String(e) }; });
       const gotGlobal = await tg(env, "getChatMenuButton", {}).catch(function (e) { return { error: String(e) }; });
-      const setGlobalAgain = await tg(env, "setChatMenuButton", { menu_button: { type: "default" } }).catch(function (e) { return { error: String(e) }; });
-      await new Promise(function (r) { setTimeout(r, 800); });
-      const gotGlobal2 = await tg(env, "getChatMenuButton", {}).catch(function (e) { return { error: String(e) }; });
-      return json({ set_ok: !!(set && set.ok), set_raw: set, set_global_again: setGlobalAgain, chat_button: gotChat && gotChat.result, global_button: gotGlobal && gotGlobal.result, global_after: gotGlobal2 && gotGlobal2.result });
+      return json({ set_ok: !!(set && set.ok), chat_button: gotChat && gotChat.result, global_button: gotGlobal && gotGlobal.result });
+    }
+    if (url.pathname === "/selftest/capcheck") {
+      const raw = await request.text();
+      const [ts, sig] = String(request.headers.get("x-mz-bot") || "").split(".");
+      if (!env.BOT_SECRET || !ts || !sig) return new Response("forbidden", { status: 403 });
+      if (Math.abs(Math.floor(Date.now() / 1e3) - Number(ts)) > 300) return new Response("stale", { status: 403 });
+      if (await hmacHex(env.BOT_SECRET, ts + "." + await sha256Hex(raw)) !== sig) return new Response("forbidden", { status: 403 });
+      let b = {};
+      try { b = JSON.parse(raw || "{}"); } catch (e) { b = {}; }
+      const n = Math.max(1, Math.min(60, Number(b.n) || 1));
+      const modelId = String(b.model || TIERS.max.id);
+      const tgProbe = String(b.tg || "777000111").replace(/[^0-9]/g, "").slice(0, 20) || "777000111";
+      const out = [];
+      for (let i = 0; i < n; i++) {
+        try {
+          const reply = await ask(env, [{ role: "user", content: "\u0642\u0648\u0644 \u062a\u0645\u0627\u0645 \u0628\u0633" }], "normal", modelId, [], { chatId: tgProbe });
+          out.push({ i: i + 1, ok: true, len: String(reply || "").length });
+        } catch (e) {
+          out.push({ i: i + 1, ok: false, error: String(e && e.message || e).slice(0, 160) });
+        }
+      }
+      return json({ model: modelId, tg: tgProbe, results: out });
     }
     if (url.pathname === "/notify/security") {
       const raw = await request.text();
@@ -483,7 +548,7 @@ async function handleCallback(cq, env, ctx) {
     const hist = await history(env, chatId);
     const target = cq && cq.message && cq.message.text || "";
     const messages = hist.concat([{ role: "user", content: transformAsk(data, target) }]).slice(-HIST_KEEP);
-    const reply = await ask(env, messages, tr.mode);
+    const reply = await ask(env, messages, tr.mode, null, null, { chatId: chatId });
     const clean = stripMarkers(reply);
     await save(env, chatId, messages.concat([{ role: "assistant", content: clean }]));
     await sendLong(env, chatId, clean, buttonsFor(clean));
@@ -500,10 +565,16 @@ __name22(handleCallback, "handleCallback");
 const OWNER_CHAT = "8337947068";
 
 // The Mini App is the same site the browser opens, with Telegram's theme on top.
-var MINI_APP = "https://modrek.pages.dev/app";
+var MINI_APP = "https://modrek.pages.dev/tg/";
 var MINI_LABEL = "\u0627\u0641\u062a\u062d \u0645\u064f\u062f\u0631\u0650\u0643";
 
-// No menu button and no persistent bar: the app opens from /app, from the welcome message, or from a link.
+// One menu button, the Mini App, and nothing else persistent: no reply keyboard, no extra bars.
+async function setMenuApp(env, chatId) {
+  var mb = { type: "web_app", text: "\u0645\u064f\u062f\u0631\u0650\u0643", web_app: { url: MINI_APP } };
+  var r = await tg(env, "setChatMenuButton", { menu_button: mb }).catch(function (e) { return { error: String(e) }; });
+  if (chatId) await tg(env, "setChatMenuButton", { chat_id: chatId, menu_button: mb }).catch(function () {});
+  return r;
+}
 async function clearMenuButton(env, chatId) {
   var r = await tg(env, "setChatMenuButton", { menu_button: { type: "default" } }).catch(function (e) { return { error: String(e) }; });
   if (chatId) await tg(env, "setChatMenuButton", { chat_id: chatId, menu_button: { type: "default" } }).catch(function () {});
@@ -522,12 +593,12 @@ function miniKeyboard() {
 
 var IDENT_RE = /(\u0627\u0646\u062a \u0645\u064a\u0646|\u0625\u0646\u062a \u0645\u064a\u0646|\u0645\u064a\u0646 \u0627\u0646\u062a|\u0645\u064a\u0646 \u0625\u0646\u062a|\u0628\u062a\u0639\u0645\u0644 \u0627\u064a\u0647|\u0628\u062a\u0639\u0645\u0644 \u0625\u064a\u0647|\u062a\u0642\u062f\u0631 \u062a\u0639\u0645\u0644 \u0627\u064a\u0647|\u062a\u0642\u062f\u0631 \u062a\u0639\u0645\u0644 \u0625\u064a\u0647|\u0645\u0648\u062f\u0631\u0643 \u062f\u0647 \u0627\u064a\u0647|\u0645\u064f\u062f\u0631\u0650\u0643 \u062f\u0647 \u0627\u064a\u0647|\u0627\u064a\u0647 \u0645\u0648\u062f\u0631\u0643|\u0625\u064a\u0647 \u0645\u064f\u062f\u0631\u0650\u0643|\u0628\u062a\u0639\u0645\u0644 \u0627\u064a\u0647 \u064a\u0627|\u0627\u0646\u062a \u0627\u064a\u0647|who are you|what can you do)/i;
 var SITE_URL = "https://modrek.pages.dev";
-var SITE_APP = "https://modrek.pages.dev/app";
+var SITE_APP = "https://modrek.pages.dev/tg/";
 // Telegram takes about one edit a second per chat; faster than this and the API starts refusing edits.
 var STREAM_EDIT_MS = 1200;
 
 // Streaming answer: the reply is edited into the message while it is still being generated.
-async function askStream(env, messages, mode, modelId, mem, onText) {
+async function askStream(env, messages, mode, modelId, mem, onText, chatId) {
   var m = MODES[mode] || MODES[DEFAULT_MODE];
   var body = {
     model: modelId || "modrek-ai",
@@ -540,7 +611,7 @@ async function askStream(env, messages, mode, modelId, mem, onText) {
   if (m.quality) body.quality = m.quality;
   mem = Array.isArray(mem) ? mem : [];
   if (mem.length) body.system += "\n[\u0630\u0627\u0643\u0631\u0629 \u0627\u0644\u0645\u0633\u062a\u062e\u062f\u0645]\n" + mem.slice(0, 30).map(function (f) { return "- " + f }).join("\n");
-  var r = await engineFetch(env, "/v1/messages", body);
+  var r = await engineFetch(env, "/v1/messages", body, chatId);
   if (!r.ok) {
     var raw = await r.text().catch(function () { return ""; });
     throw new Error("HTTP " + r.status + " " + String(raw).slice(0, 120));
@@ -574,6 +645,17 @@ async function askStream(env, messages, mode, modelId, mem, onText) {
 }
 
 // One message that keeps being edited: the answer types itself out instead of arriving after a pause.
+// One short line after an answer, plain text, never a button row: a next step he can take in one word.
+function followUp(reply) {
+  var t = String(reply || "");
+  if (t.length > 1400) return "";
+  if (/```|function |const |def |<html|class=/.test(t)) return "لو تحب أشرح الكود سطر سطر، قولّي.";
+  if (/جنيه|سعر|اشتراك|السعر|ريال|دولار/.test(t)) return "تحب أقولك السعر بيشمل إيه بالظبط؟";
+  if (/\?$/.test(t)) return "";
+  return "تحب أعمله أبسط ولا بمثال؟";
+}
+__name(followUp, "followUp");
+
 async function streamReply(env, chatId, messages, mode, modelId, mem) {
   var started = await tg(env, "sendMessage", { chat_id: chatId, text: "\u270d\ufe0f" }).catch(function () { return null; });
   var msgId = started && started.result && started.result.message_id;
@@ -592,7 +674,7 @@ async function streamReply(env, chatId, messages, mode, modelId, mem) {
   var timer = setInterval(function () { flush(); }, STREAM_EDIT_MS);
   var reply = "";
   try {
-    reply = await askStream(env, messages, mode, modelId, mem, function (partial) { latest = partial; });
+    reply = await askStream(env, messages, mode, modelId, mem, function (partial) { latest = partial; }, chatId);
   } finally {
     clearInterval(timer);
   }
@@ -771,12 +853,13 @@ async function handleUpdate(update, env, ctx) {
     let clean = "";
     let streamedId = null;
     if (wantsVoice) {
-      const reply = await ask(env, messages, mode, TIERS[tier].id, mem);
+      const reply = await ask(env, messages, mode, TIERS[tier].id, mem, { chatId: chatId });
       clean = await condense(env, messages, stripMarkers(reply));
     } else {
       // Text answer: it types itself into one message instead of arriving after a long pause.
       const st = await streamReply(env, chatId, messages, mode, TIERS[tier].id, mem);
       clean = await condense(env, messages, stripMarkers(st.reply));
+      { var tip = followUp(clean); if (tip && clean.length > 280 && clean.length < 1500) clean = clean + "\n\n" + tip; }
       streamedId = st.msgId;
       if (streamedId) {
         await tg(env, "editMessageText", {
@@ -945,7 +1028,7 @@ async function ask(env, messages, mode, modelId, mem, opts) {
   mem = Array.isArray(mem) ? mem : [];
   if (opts && opts.deep) body.deep = true;
   if (mem.length) body.system += "\n[ذاكرة المستخدم — معلومات تعرفها عنه من محادثات سابقة على الموقع أو هنا. استخدمها طبيعي، متقولهاش حرفياً، ومتقلش إن عندك ذاكرة إلا لو سأل.]\n" + mem.slice(0, 30).map(function (f) { return "- " + f }).join("\n");
-  const r = await engineFetch(env, "/v1/messages", body);
+  const r = await engineFetch(env, "/v1/messages", body, opts && opts.chatId);
   try {
     console.log("ask mode=" + mode + " model=" + (r.headers.get("X-Modrek-Model") || "?") + " status=" + r.status);
   } catch {
@@ -966,8 +1049,16 @@ async function ask(env, messages, mode, modelId, mem, opts) {
 __name(ask, "ask");
 __name2(ask, "ask");
 __name22(ask, "ask");
-async function engineFetch(env, path, body) {
-  const init = { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) };
+async function engineFetch(env, path, body, tgId) {
+  // A Telegram chat has no session token: the bot signs the call and names the Telegram user inside
+  // the signed body, so the engine can meter that person instead of the bot as a whole.
+  if (tgId) body.tg_user = String(tgId);
+  const raw = JSON.stringify(body);
+  const init = { method: "POST", headers: { "content-type": "application/json" }, body: raw };
+  if (tgId && env.BOT_SECRET) {
+    const ts = String(Math.floor(Date.now() / 1000));
+    init.headers["x-mz-bot"] = ts + "." + await hmacHex(env.BOT_SECRET, ts + "." + await sha256Hex(raw));
+  }
   if (env.ENGINE && typeof env.ENGINE.fetch === "function") {
     return env.ENGINE.fetch("https://modrek-ai" + path, init);
   }
@@ -1088,7 +1179,7 @@ async function command(env, chatId, text) {
     try {
       const tier = await modelOf(env, chatId);
       const mem = await memFacts(env, chatId);
-      const reply = await ask(env, [{ role: "user", content: q }], "deep", TIERS[tier].id, mem, { deep: true });
+      const reply = await ask(env, [{ role: "user", content: q }], "deep", TIERS[tier].id, mem, { deep: true, chatId: chatId });
       await sendLong(env, chatId, stripMarkers(reply));
     } catch (e) {
       await tg(env, "sendMessage", { chat_id: chatId, text: "مش قادر أبحث دلوقتي، جرّب تاني بعد شوية." });
@@ -1098,8 +1189,7 @@ async function command(env, chatId, text) {
   if (c === "app" || c === "\u062a\u0637\u0628\u064a\u0642") {
     await tg(env, "sendMessage", {
       chat_id: chatId,
-      text: "\u0627\u0644\u062a\u0637\u0628\u064a\u0642 \u0627\u0647\u0648:",
-      reply_markup: { inline_keyboard: [[{ text: "\u0627\u0641\u062a\u062d \u0645\u064f\u062f\u0631\u0650\u0643", web_app: { url: MINI_APP } }]] }
+      text: "\u0627\u0644\u062a\u0637\u0628\u064a\u0642: https://modrek.pages.dev/app"
     });
     return;
   }

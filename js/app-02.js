@@ -84,6 +84,8 @@ async function onGoogleCredential(resp) {
       }
     } catch(e) {}
   }
+  // Opened from Telegram: the head script signs the person in, so the password form never appears there.
+  if (document.documentElement.getAttribute('data-tg-login') === '1') return;
   document.getElementById('loginPage').style.display = 'flex';
   gisInit();
 })();

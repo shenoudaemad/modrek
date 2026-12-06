@@ -27,57 +27,129 @@
      client and the page asks for full screen: inside Telegram it must not read like a web page in a browser. -->
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
 <script>
+/* Inside Telegram the app signs in with the Telegram identity itself. The SDK can land a moment after this
+   tag, so nothing is decided until the Telegram object exists; until the sign-in resolves the password form
+   stays hidden, and if Telegram cannot vouch for the person the page shows one line and a way back to the bot. */
 (function () {
-  var tg = window.Telegram && window.Telegram.WebApp;
+  var BOT_API = 'https://modrek-telegram.shenoudaemadofficialpage.workers.dev';
+  var BOT_LINK = 'https://t.me/Modrek1bot';
   var q = new URLSearchParams(location.search);
-  // tgtest only exists so I can look at both themes in a normal browser while building.
   var fake = q.get('tgtest') === '1' ? {
     bg_color: q.get('bg') || '#0a0e16', secondary_bg_color: q.get('bg2') || '#11151f',
     text_color: q.get('fg') || '#eceef4', hint_color: q.get('hint') || '#7c86a0',
     section_separator_color: q.get('sep') || 'rgba(66,133,244,0.12)'
   } : null;
-  if (!tg || (!tg.initData && !fake)) return;
-  var tp = fake || tg.themeParams || {};
-  var st = document.documentElement.style;
-  var put = function (k, v) { if (v) st.setProperty(k, v); };
-  var apply = function (t) {
-    put('--bg', t.bg_color); put('--surface', t.secondary_bg_color); put('--surface2', t.secondary_bg_color);
-    put('--text', t.text_color); put('--muted', t.hint_color); put('--border', t.section_separator_color);
-  };
-  apply(tp);
-  document.documentElement.setAttribute('data-tg', '1');
-  if (fake) return;
-  try { tg.ready(); } catch (e) {}
-  try { tg.expand(); } catch (e) {}
-  try { tg.setHeaderColor(tp.bg_color || '#0a0e16'); } catch (e) {}
-  try { tg.setBackgroundColor(tp.bg_color || '#0a0e16'); } catch (e) {}
-  try { if (tg.requestFullscreen) tg.requestFullscreen(); } catch (e) {}
-  try { if (tg.disableVerticalSwipes) tg.disableVerticalSwipes(); } catch (e) {}
-  try { tg.onEvent('themeChanged', function () { apply(tg.themeParams || {}); }); } catch (e) {}
-  // Signed in already? nothing to do. Otherwise let Telegram vouch for the person: the bot worker checks
-  // initData with the bot token and returns the same session the password and Google paths return.
-  try {
-    var hasSession = false;
-    try { hasSession = !!(JSON.parse(localStorage.getItem('modrek_session') || '{}').token); } catch (e) { hasSession = false; }
-    if (!hasSession && tg.initData) {
-      document.documentElement.setAttribute('data-tg-login', '1');
-      fetch('https://modrek-telegram.shenoudaemadofficialpage.workers.dev/auth/telegram', {
-        method: 'POST', headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ initData: tg.initData })
-      }).then(function (r) { return r.json(); }).then(function (j) {
-        if (!j || !j.token) return;
-        localStorage.setItem('modrek_session', JSON.stringify({
-          name: (j.user && (j.user.name || (j.user.email || '').split('@')[0])) || 'صاحب مُدرِك',
-          email: (j.user && j.user.email) || '', photo: '', plan: j.tier === 'max' ? 'Max' : j.tier === 'pro' ? 'Pro' : 'مجاني',
-          loginTime: Date.now(), method: 'telegram', token: j.token
-        }));
-        location.reload();
-      }).catch(function () {});
+  var tgRef = null;
+  var tgUa = /Telegram/i.test(navigator.userAgent || '');
+
+  function style() {
+    if (document.getElementById('tgStyle')) return;
+    var st = document.createElement('style');
+    st.id = 'tgStyle';
+    st.textContent = 'html[data-tg-login] #loginPage .login-card,html[data-tg-login] #loginPage .login-bg,html[data-tg-login] #loginPage .login-orb,html[data-tg-login] #loginPage .login-grid{display:none!important}'
+      + '#tgNotice{position:fixed;inset:0;z-index:99999;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;padding:28px;text-align:center;background:#08070f;color:#eceef4;font-family:inherit;font-size:17px;line-height:1.6}'
+      + '#tgNotice a{display:inline-block;padding:12px 22px;border-radius:999px;background:linear-gradient(135deg,#f3d98b,#b79cff);color:#1a1530;font-weight:700;text-decoration:none}'
+      + '#tgNotice .tg-spin{width:34px;height:34px;border-radius:50%;border:3px solid rgba(183,156,255,.25);border-top-color:#b79cff;animation:tgspin .9s linear infinite}'
+      + '@keyframes tgspin{to{transform:rotate(360deg)}}';
+    document.head.appendChild(st);
+  }
+
+  function notice(line, link) {
+    style();
+    document.documentElement.setAttribute('data-tg-login', '1');
+    var el = document.getElementById('tgNotice');
+    if (!el) { el = document.createElement('div'); el.id = 'tgNotice'; document.body ? document.body.appendChild(el) : document.addEventListener('DOMContentLoaded', function () { document.body.appendChild(el); }); }
+    el.innerHTML = '';
+    if (link) {
+      var p = document.createElement('div'); p.textContent = line; el.appendChild(p);
+      var a = document.createElement('a'); a.href = BOT_LINK; a.textContent = 'افتح مُدرِك من تيليجرام'; el.appendChild(a);
+    } else {
+      var sp = document.createElement('div'); sp.className = 'tg-spin'; el.appendChild(sp);
+      var t = document.createElement('div'); t.textContent = line; el.appendChild(t);
     }
-  } catch (e) {}
-  try { tg.onEvent('viewportChanged', function () {
-    document.documentElement.style.setProperty('--tg-vh', tg.viewportStableHeight ? tg.viewportStableHeight + 'px' : '');
-  }); } catch (e) {}
+  }
+
+  function diag(tg, stage, extra) {
+    try {
+      var d = {
+        stage: stage,
+        init_len: tg && tg.initData ? String(tg.initData).length : 0,
+        has_hash: tg && tg.initData ? /(?:^|&)hash=/.test(tg.initData) : false,
+        has_user: tg && tg.initData ? /(?:^|&)user=/.test(tg.initData) : false,
+        platform: (tg && tg.platform) || '', version: (tg && tg.version) || '',
+        ua: String(navigator.userAgent || '').slice(0, 120),
+        path: location.pathname, at: Date.now()
+      };
+      if (extra) d.extra = String(extra).slice(0, 120);
+      fetch(BOT_API + '/auth/tgdiag', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(d), keepalive: true }).catch(function () {});
+    } catch (e) {}
+  }
+
+  function applyTheme(tg) {
+    var tp = fake || (tg && tg.themeParams) || {};
+    var stl = document.documentElement.style;
+    var put = function (k, v) { if (v) stl.setProperty(k, v); };
+    put('--bg', tp.bg_color); put('--surface', tp.secondary_bg_color); put('--surface2', tp.secondary_bg_color);
+    put('--text', tp.text_color); put('--muted', tp.hint_color); put('--border', tp.section_separator_color);
+    document.documentElement.setAttribute('data-tg', '1');
+    try { tg.ready(); } catch (e) {}
+    try { tg.expand(); } catch (e) {}
+    try { tg.setHeaderColor(tp.bg_color || '#0a0e16'); } catch (e) {}
+    try { tg.setBackgroundColor(tp.bg_color || '#0a0e16'); } catch (e) {}
+    try { if (tg.requestFullscreen) tg.requestFullscreen(); } catch (e) {}
+    try { if (tg.disableVerticalSwipes) tg.disableVerticalSwipes(); } catch (e) {}
+    try { tg.onEvent('themeChanged', function () { applyTheme(tg); }); } catch (e) {}
+    try { tg.onEvent('viewportChanged', function () {
+      document.documentElement.style.setProperty('--tg-vh', tg.viewportStableHeight ? tg.viewportStableHeight + 'px' : '');
+    }); } catch (e) {}
+  }
+
+  function hasSession() {
+    try { return !!(JSON.parse(localStorage.getItem('modrek_session') || '{}').token); } catch (e) { return false; }
+  }
+
+  function signIn(tg) {
+    document.documentElement.setAttribute('data-tg-login', '1');
+    notice('بندخل بحساب تيليجرام…', null);
+    diag(tg, 'attempt');
+    fetch(BOT_API + '/auth/telegram', {
+      method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ initData: tg.initData })
+    }).then(function (r) { return r.json(); }).then(function (j) {
+      if (!j || !j.token) { diag(tg, 'login_failed', (j && j.error) || 'no_token'); notice('مش قادر أدخّلك تلقائي دلوقتي.', true); return; }
+      localStorage.setItem('modrek_session', JSON.stringify({
+        name: (j.user && (j.user.name || (j.user.email || '').split('@')[0])) || 'صاحب مُدرِك',
+        email: (j.user && j.user.email) || '', photo: '', plan: j.tier === 'max' ? 'Max' : j.tier === 'pro' ? 'Pro' : 'مجاني',
+        loginTime: Date.now(), method: 'telegram', token: j.token
+      }));
+      diag(tg, 'login_ok');
+      location.replace(location.pathname + location.search);
+    }).catch(function (e) { diag(tg, 'fetch_error', e && e.message); notice('مش قادر أوصل للسيرفر دلوقتي.', true); });
+  }
+
+  function boot() {
+    var tg = window.Telegram && window.Telegram.WebApp;
+    if (fake) { applyTheme(tg || {}); return; }
+    if (!tg) {
+      // The SDK never arrived. Inside Telegram that is still a Telegram launch, so say how to get in.
+      if (tgUa) { style(); notice('افتح مُدرِك من تيليجرام', true); diag(null, 'no_sdk'); }
+      return;
+    }
+    tgRef = tg;
+    applyTheme(tg);
+    if (hasSession()) return;
+    if (!tg.initData) { diag(tg, 'no_initdata'); notice('افتح مُدرِك من تيليجرام', true); return; }
+    signIn(tg);
+  }
+
+  // Give the SDK a moment: on a cold start the script can finish after this inline block runs.
+  var tries = 0;
+  (function wait() {
+    if (fake) { boot(); return; }
+    if (window.Telegram && window.Telegram.WebApp) { boot(); return; }
+    if (tries++ < 25) { setTimeout(wait, 100); return; }
+    boot();
+  })();
 })();
 </script>
 

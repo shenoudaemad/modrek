@@ -2214,6 +2214,23 @@ export default {
       if (chatBot) {
         // The bot speaks for the owner, so it gets the widest context and no reply quota.
         request.__ctxBudget = BILLING_CONFIG.ctxMaxChars;
+        // A Telegram chat is metered per person, not per bot: the bot names the Telegram user inside the
+        // signed body. Every model is open, so the only ceilings are a per-minute limit and a daily cap
+        // on the expensive tiers.
+        const tgId = String((body && body.tg_user) || '').trim();
+        if (/^\d{3,20}$/.test(tgId)) {
+          const minLimit = Number(env.TG_MIN_LIMIT || 12) || 12;
+          if (rateHit('tgu:' + tgId, minLimit)) return jsonError(429, 'هدّي شوية — بعتّ رسايل كتير في الدقيقة. استنى دقيقة وجرّب تاني.', origin, 'rate_limit_error');
+          if (maxReq || bm === 'modrek-code') {
+            const dayCap = Number(env.TG_MAX_DAY || 40) || 40;
+            let okCap = true;
+            try { okCap = await takeFree(env, 'tgmax:' + tgId, dayCap); } catch (e) { okCap = true; }
+            if (!okCap) {
+              console.log(JSON.stringify({ mz_tg_cap: { window: 'day', max: dayCap, tg: tgId.slice(0, 6) } }));
+              return jsonError(429, 'خلصت حد موديل Max والكود النهاردة (' + dayCap + ' طلب). هيرجع بكرة، والموديلات التانية شغالة عادي.', origin, 'tg_daily_cap');
+            }
+          }
+        }
       } else if (maxReq || countable || body.csagent === true || body.maxfeat) {
         const guid = await authOptional(request, env);
         let ent = null;
@@ -2225,7 +2242,6 @@ export default {
         if (guid) { const blk = await isBlocked(env, guid); if (blk.blocked) return jsonError(403, 'الحساب ده محجوب: ' + blk.reason, origin, 'account_blocked'); }
         // Telegram accounts have every model, so the only ceiling is the provider budget: a per-minute
         // rate limit for everything and a daily cap on the expensive tiers (Max and Code).
-        if (guid) console.log(JSON.stringify({ mz_tg_chk: { tg: !!(ent && ent.telegram), tier, maxReq, min: Number(env.TG_MIN_LIMIT || 0), day: Number(env.TG_MAX_DAY || 0) } }));
         if (ent && ent.telegram && guid) {
           const minLimit = Number(env.TG_MIN_LIMIT || 12) || 12;
           if (rateHit('tgu:' + guid, minLimit)) return jsonError(429, 'هدّي شوية — بعتّ رسايل كتير في الدقيقة. استنى دقيقة وجرّب تاني.', origin, 'rate_limit_error');
