@@ -1,5 +1,6 @@
 import { handleConnectStart, handleConnectCallback, handleConnectionsList, handleDisconnect, listProviders } from './connect.js';
 import { synthSpeech } from './tts.js';
+import { PRODUCT_FACTS, PRICING_ANSWER, PRICE_Q_RE, guardAnswer } from './facts.js';
 import { handleBench } from './bench.js';
 import { groundedNotes, SEARCH_RE } from './search.js';
 import { deepResearch, DEEP_RE } from './research.js';
@@ -2189,8 +2190,10 @@ export default {
     const coolP = light ? null : sharedCooldowns(env).then((v) => { env.__cool = v; }).catch(() => {});
     const aiModel = light ? LIGHT_MODEL : MODEL;
     if (light) {
+      // Short answers still carry the product facts, except the tiny plumbing calls (titles, image prompts).
+      const factsL = reqMax > 320 ? '\n\n' + PRODUCT_FACTS : '';
       const sysL = msgs.find((m) => m.role === 'system');
-      if (sysL) sysL.content += LIGHT_PERSONA; else msgs.unshift({ role: 'system', content: LIGHT_PERSONA.trim() });
+      if (sysL) sysL.content += LIGHT_PERSONA + factsL; else msgs.unshift({ role: 'system', content: (LIGHT_PERSONA + factsL).trim() });
     }
     if (!light) {
       const lastUser = msgs[msgs.length - 1].content;
@@ -2218,8 +2221,9 @@ export default {
       }
       if (/[\u0600-\u06FF]/.test(lastUser) && !/فصحى|فصيح|إنجليزي|انجليزي|english|ترجم/i.test(lastUser) && typeof msgs[msgs.length - 1].content === 'string') msgs[msgs.length - 1].content += '\n\n(ردّ بالعامية المصرية، من غير فصحى ولا مقدمات.)';
       const sys = msgs.find((m) => m.role === 'system');
-      if (sys) sys.content += extra + memExtra + webExtra;
-      else msgs.unshift({ role: 'system', content: (extra + memExtra + webExtra).trim() });
+      const facts = '\n\n' + PRODUCT_FACTS;
+      if (sys) sys.content += extra + memExtra + webExtra + facts;
+      else msgs.unshift({ role: 'system', content: (extra + memExtra + webExtra + facts).trim() });
     }
     const model = body.model || 'modrek-ai';
     if (body.agent === true || REMINDER_RE.test(String(msgs[msgs.length - 1].content || ''))) {
@@ -2247,6 +2251,12 @@ export default {
       }
     }
     const lastQ = String(msgs[msgs.length - 1].content || '');
+    // Prices are product facts, not something a model may recall or guess: answer from the fact block.
+    if (PRICE_Q_RE.test(lastQ) && lastQ.length <= 240) {
+      const t = PRICING_ANSWER;
+      if (wantsStream) return new Response(textSSE(t, model), { headers: { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-cache, no-transform', ...corsHeaders(origin) } });
+      return new Response(JSON.stringify({ id: 'msg_modrek', type: 'message', role: 'assistant', model, content: [{ type: 'text', text: t }], stop_reason: 'end_turn', stop_sequence: null, usage: { input_tokens: 0, output_tokens: 0 } }), { headers: { 'Content-Type': 'application/json', ...corsHeaders(origin) } });
+    }
     // Identity is a product rule, not a model behaviour: answer it here so no provider,
     // cache or light model can name another company's model or claim to be ChatGPT.
     if (IDENTITY_RE.test(lastQ) && lastQ.length <= 120) {
@@ -2336,6 +2346,8 @@ export default {
       ctx.waitUntil(extractMemory(env, memUid, ut).catch(() => {}));
     }
     if (wantsStream) {
+      const badStream = guardAnswer(String((result && result.response) || ''), lastQ);
+      if (badStream) return new Response(textSSE(badStream, model), { headers: { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-cache, no-transform', ...corsHeaders(origin) } });
       return new Response(liveSSE(result, model, cleanStray), {
         headers: {
           'X-Modrek-Model': tierLabel(model), 'X-Modrek-First-Ms': String(lastGem.ms), 'X-Modrek-Attempt': String(lastAttempt), ...srcHeader(webSources),
@@ -2350,6 +2362,7 @@ export default {
     text = stripForeign(stripMarks(stripMetaLines(text)));
     text = text.replace(/<think>[\s\S]*?(<\/think>|$)/g, '').replace(/<thought>[\s\S]*?(<\/thought>|$)/g, '').trim();
     if (cleanStray) text = text.replace(STRAY_RE, '').replace(/([\u0600-\u06FF])[A-Za-z]+/g, (m, a) => a);
+    text = guardAnswer(text, lastQ) || text;
     const usage = result && result.usage;
 
     return new Response(
