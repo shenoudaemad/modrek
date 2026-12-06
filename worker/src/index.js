@@ -1,6 +1,6 @@
 import { handleConnectStart, handleConnectCallback, handleConnectionsList, handleDisconnect, listProviders } from './connect.js';
 import { synthSpeech } from './tts.js';
-import { PRODUCT_FACTS, PRICING_ANSWER, PRICE_Q_RE, guardAnswer } from './facts.js';
+import { PRODUCT_FACTS, PRICING_ANSWER, PRICE_Q_RE, guardAnswer, COLLOQUIAL_RULE, MSA_RE } from './facts.js';
 import { handleBench } from './bench.js';
 import { groundedNotes, SEARCH_RE } from './search.js';
 import { deepResearch, DEEP_RE } from './research.js';
@@ -1756,6 +1756,23 @@ async function runAgent(env, uid, msgs, cat, channel) {
   });
   return r.text;
 }
+// A reply that slipped into MSA gets rewritten once, in colloquial Egyptian, before anyone sees it.
+async function colloquialFix(env, text) {
+  const t0 = String(text || '');
+  if (!t0 || !MSA_RE.test(t0)) return null;
+  let out = '';
+  try {
+    out = await llmOnce(env, [
+      { role: 'system', content: 'حوّل النص ده لعامية مصرية زي كلام الناس في إسكندرية: جمل قصيرة، من غير فصحى ولا أسلوب أخبار، وحافظ على نفس المعنى وكل رقم زي ما هو. رجّع النص بس.' },
+      { role: 'user', content: t0 },
+    ], 900);
+  } catch (e) { out = ''; }
+  const t = String(out || '').trim();
+  if (t.length < 10) return null;
+  console.log(JSON.stringify({ mz_msa_rewrite: { before: t0.length, after: t.length } }));
+  return t;
+}
+
 // ── chat-bot bridge (Telegram): signed calls only, identity resolved from the link table ──
 async function handleBotRoute(request, env, origin, path) {
   const raw = await request.text();
@@ -2199,7 +2216,7 @@ export default {
     const aiModel = light ? LIGHT_MODEL : MODEL;
     if (light) {
       // Short answers still carry the product facts, except the tiny plumbing calls (titles, image prompts).
-      const factsL = reqMax > 320 ? '\n\n' + PRODUCT_FACTS : '';
+      const factsL = reqMax > 320 ? '\n\n' + PRODUCT_FACTS + COLLOQUIAL_RULE : '';
       const sysL = msgs.find((m) => m.role === 'system');
       if (sysL) sysL.content += LIGHT_PERSONA + factsL; else msgs.unshift({ role: 'system', content: (LIGHT_PERSONA + factsL).trim() });
     }
@@ -2227,9 +2244,9 @@ export default {
       if (noLive && typeof msgs[msgs.length - 1].content === 'string') {
         msgs[msgs.length - 1].content += '\n\n[قاعدة أخيرة وإلزامية] مفيش بيانات حية لهذا السؤال. ممنوع تذكر أي اسم شخص أو شركة أو رقم أو سعر أو نتيجة، وممنوع تنقل رأي حد. لو السؤال بيسأل مين الأحسن أو الأكبر أو الأغلى أو الأحدث، قول في سطر واحد إنك مش شايف ترتيب أو بيانات حديثة دلوقتي، واسأله سؤال واحد لو عايز تدور بطريقة تانية. الرد من غير أي اسم = صح، والرد فيه اسم = غلط.';
       }
-      if (/[\u0600-\u06FF]/.test(lastUser) && !/فصحى|فصيح|إنجليزي|انجليزي|english|ترجم/i.test(lastUser) && typeof msgs[msgs.length - 1].content === 'string') msgs[msgs.length - 1].content += '\n\n(ردّ بالعامية المصرية، من غير فصحى ولا مقدمات.)';
+      if (/[\u0600-\u06FF]/.test(lastUser) && !/فصحى|فصيح|إنجليزي|انجليزي|english|ترجم/i.test(lastUser) && typeof msgs[msgs.length - 1].content === 'string') msgs[msgs.length - 1].content += '\n\n(ردّ بالعامية المصرية زي كلام إسكندرية، جمل قصيرة، من غير فصحى ولا مقدمات ولا أسلوب أخبار.)';
       const sys = msgs.find((m) => m.role === 'system');
-      const facts = '\n\n' + PRODUCT_FACTS;
+      const facts = '\n\n' + PRODUCT_FACTS + COLLOQUIAL_RULE;
       if (sys) sys.content += extra + memExtra + webExtra + facts;
       else msgs.unshift({ role: 'system', content: (extra + memExtra + webExtra + facts).trim() });
     }
@@ -2282,6 +2299,8 @@ export default {
       const st = await fastLane(env, msgs, maxTokens, hard);
       const badFast = st ? guardAnswer(String(st), lastQ) : null;
       if (badFast) return new Response(textSSE(badFast, model), { headers: { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-cache, no-transform', ...corsHeaders(origin) } });
+      const msaFast = st ? await colloquialFix(env, String(st)) : null;
+      if (msaFast) return new Response(textSSE(msaFast, model), { headers: { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-cache, no-transform', ...corsHeaders(origin) } });
       if (st) {
         if (memUid && !(body.system_nomem)) {
           const ut = String(msgs[msgs.length - 1].content || '');
@@ -2358,6 +2377,8 @@ export default {
     if (wantsStream) {
       const badStream = guardAnswer(String((result && result.response) || ''), lastQ);
       if (badStream) return new Response(textSSE(badStream, model), { headers: { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-cache, no-transform', ...corsHeaders(origin) } });
+      const msaStream = await colloquialFix(env, String((result && result.response) || ''));
+      if (msaStream) return new Response(textSSE(msaStream, model), { headers: { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-cache, no-transform', ...corsHeaders(origin) } });
       return new Response(liveSSE(result, model, cleanStray, lastQ), {
         headers: {
           'X-Modrek-Model': tierLabel(model), 'X-Modrek-First-Ms': String(lastGem.ms), 'X-Modrek-Attempt': String(lastAttempt), ...srcHeader(webSources),
@@ -2373,6 +2394,7 @@ export default {
     text = text.replace(/<think>[\s\S]*?(<\/think>|$)/g, '').replace(/<thought>[\s\S]*?(<\/thought>|$)/g, '').trim();
     if (cleanStray) text = text.replace(STRAY_RE, '').replace(/([\u0600-\u06FF])[A-Za-z]+/g, (m, a) => a);
     text = guardAnswer(text, lastQ) || text;
+    text = (await colloquialFix(env, text)) || text;
     const usage = result && result.usage;
 
     return new Response(

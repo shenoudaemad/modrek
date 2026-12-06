@@ -51,3 +51,15 @@ export const PRICE_Q_RE = new RegExp(
   PRICE_WORD + '[\\s\\S]{0,40}' + PLAN_WORD + '|' + PLAN_WORD + '[\\s\\S]{0,40}' + PRICE_WORD,
   'i'
 );
+
+// How the product talks. Words matter as much as the voice: Egyptian colloquial, Alexandria everyday speech.
+export const COLLOQUIAL_RULE = [
+  '',
+  'قاعدة إلزامية في الكلام: اتكلم عامية مصرية زي ناس إسكندرية بالظبط. جمل قصيرة على قد الرد.',
+  'ممنوع فصحى وممنوع أسلوب قارئ الأخبار. ممنوع: سوف، إنّ، قد، ليس، حيث، بالإضافة إلى، يجب عليك، من أجل، علاوة على، كذلك.',
+  'استخدم بدالها: هـ (هروح، هعمل)، مش، لسه، خلي بالك، بص، عايز، إيه، ليه، إزاي، خلاص، طيب.',
+  'لو الكلام طلع فصيح، اكتبه تاني بالعامية قبل ما ترسله.',
+].join('\n');
+
+// Obvious MSA markers. "قد إيه" is Egyptian, so it is not a marker.
+export const MSA_RE = /(سوف|إنّ|إنَّ|ليس|حيث|بالإضافة إلى|يجب عليك|يجب أن|من أجل|علاوة على|كذلك|(?<![\u0600-\u06FF])قد(?![\u0600-\u06FF]|\s?(إيه|ايه)))/;
