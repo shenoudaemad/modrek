@@ -360,7 +360,12 @@ export async function synthSpeech(env, text, lang, opts) {
     }
   }
   // 1) Edge neural voices (free, no key, Egyptian Arabic available)
-  const voice = lang === 'ar' ? TTS_VOICES.ar : TTS_VOICES.en;
+  // The voice is one setting: TTS_VOICE_AR / TTS_VOICE_EN in wrangler vars, and a caller may name a
+  // full neural voice (ar-EG-ShakirNeural) to override it for one request.
+  const asked = String((opts && opts.voice) || '').trim();
+  const voice = /Neural$/.test(asked)
+    ? asked
+    : ((lang === 'ar' ? String(env.TTS_VOICE_AR || '') : String(env.TTS_VOICE_EN || '')) || (lang === 'ar' ? TTS_VOICES.ar : TTS_VOICES.en));
   try {
     const r = await edgeTts(text, voice);
     if (r && r.bytes.length > 200) return { bytes: r.bytes, mime: r.mime, engine: 'edge:' + voice };

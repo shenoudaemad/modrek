@@ -30,3 +30,5 @@ ADMIN_EMAILS = "shenoudaemadofficialpage@gmail.com"
 # The API key is a secret (wrangler secret put BREVO_API_KEY), never a var.
 EMAIL_FROM_ADDRESS = "shenoudaemadofficialpage@gmail.com"
 EMAIL_FROM_NAME = "Modrek"
+# The product voice, one line to change. Default stays Salma (female Egyptian) until he picks.
+TTS_VOICE_AR = "ar-EG-SalmaNeural"
