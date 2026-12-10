@@ -20,15 +20,22 @@ export async function ensureMemSchema(env) {
       created_at TEXT NOT NULL DEFAULT (datetime('now'))
     )`
   ).run();
-  // Columns added after the table shipped. Each ALTER is tried once; a second run is a no-op error.
-  for (const sql of [
-    "ALTER TABLE user_memory ADD COLUMN kind TEXT NOT NULL DEFAULT 'note'",
-    "ALTER TABLE user_memory ADD COLUMN tags TEXT NOT NULL DEFAULT ''",
-    "ALTER TABLE user_memory ADD COLUMN pinned INTEGER NOT NULL DEFAULT 0",
-    "ALTER TABLE user_memory ADD COLUMN hits INTEGER NOT NULL DEFAULT 0",
-    "ALTER TABLE user_memory ADD COLUMN used_at TEXT",
+  // Columns added after the table shipped. Read the table once and add only what is missing:
+  // five failing ALTERs on every cold isolate is a cost with nothing to show for it.
+  const cols = new Set();
+  try {
+    const info = await env.DB.prepare('PRAGMA table_info(user_memory)').all();
+    for (const c of ((info && info.results) || [])) cols.add(String(c.name));
+  } catch (e) {}
+  for (const [name, ddl] of [
+    ['kind', "ALTER TABLE user_memory ADD COLUMN kind TEXT NOT NULL DEFAULT 'note'"],
+    ['tags', "ALTER TABLE user_memory ADD COLUMN tags TEXT NOT NULL DEFAULT ''"],
+    ['pinned', 'ALTER TABLE user_memory ADD COLUMN pinned INTEGER NOT NULL DEFAULT 0'],
+    ['hits', 'ALTER TABLE user_memory ADD COLUMN hits INTEGER NOT NULL DEFAULT 0'],
+    ['used_at', 'ALTER TABLE user_memory ADD COLUMN used_at TEXT'],
   ]) {
-    try { await env.DB.prepare(sql).run(); } catch (e) { /* column already there */ }
+    if (cols.has(name)) continue;
+    try { await env.DB.prepare(ddl).run(); } catch (e) { /* column already there */ }
   }
   await env.DB.prepare('CREATE INDEX IF NOT EXISTS idx_user_memory_user ON user_memory(user_id)').run();
   _memSchema = true;

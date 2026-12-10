@@ -34,3 +34,5 @@ EMAIL_FROM_NAME = "Modrek"
 TTS_VOICE_AR = "ar-EG-SalmaNeural"
 TG_MAX_DAY = "40"
 TG_MIN_LIMIT = "12"
+# The one chat allowed to drive the laptop and the watches.
+OWNER_CHAT = "8337947068"

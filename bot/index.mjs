@@ -1622,7 +1622,7 @@ async function command(env, chatId, text) {
     await tg(env, "sendMessage", { chat_id: chatId, text: (rm && rm.removed) ? "وقفت المراقبة." : "مفيش مراقبة بالرقم ده." });
     return;
   }
-  if (c === "check" || c === "افحص" || c === "افحص") {
+  if (c === "check" || c === "افحص") {
     await tg(env, "sendMessage", { chat_id: chatId, text: "بفحص دلوقتي…" });
     var cr = await botCall(env, "/bot/watch/check", { chat_id: String(chatId), which: String(arg || "") });
     var res = (cr && cr.results) || [];
