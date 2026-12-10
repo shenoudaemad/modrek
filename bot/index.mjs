@@ -980,12 +980,31 @@ var PRICE_RE = /(سعر|السعر|price|بكام|تمن)/i;
 var URL_RE = /https?:\/\/[^\s<>"']+/i;
 var PATH_RE = /([A-Za-z]:\\[^\s<>"']+)/;
 
-function watchEvery(text) {
-  var m = /كل\s+(\d+)\s*(دقيقة|دقيقه|ساعة|ساعه|ساعات)/i.exec(text) || /every\s+(\d+)\s*(min|minute|hour)/i.exec(text);
+function watchEvery(text) {  var m = /كل\s+(\d+)\s*(دقيقة|دقيقه|ساعة|ساعه|ساعات)/i.exec(text) || /every\s+(\d+)\s*(min|minute|hour)/i.exec(text);
   if (!m) return 0;
   var n = Number(m[1]);
   if (/ساعة|ساعه|ساعات|hour/i.test(m[2])) n = n * 60;
   return n;
+}
+
+function everyText(min) {
+  var n = Number(min) || 0;
+  if (n === 60) return "كل ساعة";
+  if (n > 60 && n % 60 === 0) return "كل " + (n / 60) + " ساعة";
+  return "كل " + n + " دقيقة";
+}
+
+// ── mail rules: a sender, a word, a subject, or anything new ──
+var MAIL_RE = /(ايميل|إيميل|ايميلات|إيميلات|جيميل|gmail|\bmail\b|انبوكس|inbox)/i;
+
+function mailRule(text) {
+  var m = /(?:^|\s)(?:من|from)\s+([^\s<>"،]+@[^\s<>"،]+\.[A-Za-z]{2,})/i.exec(text);
+  if (m) { var addr = m[1].replace(/[.,)]+$/, ""); return { rule: "from:" + addr, label: "إيميل من " + addr }; }
+  m = /(?:^|\s)(?:الموضوع|subject)\s+(.+)$/i.exec(text);
+  if (m) { var s = m[1].trim().replace(/["']/g, "").slice(0, 60); return { rule: "subject:" + s, label: "إيميل موضوعه \"" + s + "\"" }; }
+  m = /(?:^|\s)(?:فيه|فيها|بيقول|كلمة|contains|about)\s+(.+)$/i.exec(text);
+  if (m) { var w = m[1].trim().replace(/["'.]/g, "").slice(0, 60); if (w) return { rule: "contains:" + w, label: "إيميل فيه \"" + w + "\"" }; }
+  return { rule: "any", label: "إيميل جديد" };
 }
 
 async function handleWatchIntent(env, chatId, text) {
@@ -998,6 +1017,16 @@ async function handleWatchIntent(env, chatId, text) {
   var path = (PATH_RE.exec(text) || [])[0] || "";
   var iv = watchEvery(text);
   var kind = "", target = "", rule = "", label = "";
+  if (!url && MAIL_RE.test(text)) {
+    var mr = mailRule(text);
+    var jm = await botCall(env, "/bot/watch/add", { chat_id: String(chatId), kind: "mail", target: mr.label, rule: mr.rule, label: mr.label, interval_min: iv || 0 });
+    if (!jm || jm.ok === false) {
+      await tg(env, "sendMessage", { chat_id: chatId, text: "مش قادر أضيف المراقبة دي دلوقتي." });
+      return true;
+    }
+    await tg(env, "sendMessage", { chat_id: chatId, text: "تمام، هتابع إيميلك وأقولك أول ما يوصل " + mr.label.replace(/^إيميل /, "") + ".\nبفحص كل ساعة، ومش هفحص أسرع من كده.\nومش بعلّم ولا بمسح ولا بحرّك أي إيميل عندك، بس أشوف اللي يطابق." });
+    return true;
+  }
   if (url) {
     target = url.replace(/[.,)]+$/, "");
     if (PRICE_RE.test(text)) { kind = "price"; rule = "any"; label = "سعر " + target; }
@@ -1056,7 +1085,7 @@ async function watchListText(env, chatId) {
   var lines = ["اللي بتتابعه:"];
   for (var i = 0; i < list.length; i++) {
     var w = list[i];
-    lines.push((i + 1) + ". " + (w.label || w.target) + " — كل " + w.interval_min + " دقيقة" + (w.last_note ? "\n   آخر حالة: " + w.last_note : ""));
+    lines.push((i + 1) + ". " + (w.label || w.target) + " — " + everyText(w.interval_min) + (w.last_note ? "\n   آخر حالة: " + w.last_note : ""));
   }
   lines.push("\n/off رقم — توقف مراقبة\n/check رقم — افحص دلوقتي");
   return lines.join("\n");
@@ -1857,8 +1886,7 @@ function toTelegramHtml(md) {
 __name(toTelegramHtml, "toTelegramHtml");
 __name2(toTelegramHtml, "toTelegramHtml");
 __name22(toTelegramHtml, "toTelegramHtml");
-var __mzSched = Object.assign({}, index_default, {
-  async scheduled(event, env, ctx) {
+var __mzSched = Object.assign({}, index_default, {  async scheduled(event, env, ctx) {
     let info = { ts: (/* @__PURE__ */ new Date()).toISOString(), due: 0, sent: 0, err: "" };
     // no per-minute heartbeat write: on the free plan that alone is 1440 KV writes a day
 

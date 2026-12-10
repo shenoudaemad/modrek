@@ -3,8 +3,11 @@
 // per-site floor so a page he watches is never hammered. Alerts land in the Telegram chat.
 
 import { laptopStatus, startJob, jobResult } from './laptop.js';
+import { getAccessToken } from './connect.js';
 
 const MIN_INTERVAL_MIN = 15;
+// Mail is checked on his own connected mailbox, so it never runs faster than hourly.
+const MAIL_MIN_INTERVAL_MIN = 60;
 const PER_SITE_MIN_MIN = 10;
 const CHECKS_PER_TICK = 4;
 
@@ -53,6 +56,7 @@ export function describeWatch(w) {
   if (k === 'page') return 'صفحة: ' + target + (w.rule && w.rule !== 'hash' ? ' (' + w.rule + ')' : '');
   if (k === 'price') return 'سعر: ' + target + (w.rule ? ' (' + w.rule + ')' : '');
   if (k === 'file') return 'ملف على اللابتوب: ' + target;
+  if (k === 'mail') return w.label || 'إيميل جديد';
   return target;
 }
 
@@ -71,9 +75,9 @@ export async function addWatch(env, personId, chatId, kind, target, rule, label,
   const k = String(kind || '').toLowerCase();
   const t = String(target || '').trim();
   if (!t) throw new Error('target required');
-  if (!['page', 'price', 'file'].includes(k)) throw new Error('unknown watch kind');
-  const def = k === 'file' ? 60 : (k === 'price' ? 60 : 30);
-  const iv = clampInterval(intervalMin, def);
+  if (!['page', 'price', 'file', 'mail'].includes(k)) throw new Error('unknown watch kind');
+  const def = k === 'mail' ? 60 : (k === 'file' ? 60 : (k === 'price' ? 60 : 30));
+  const iv = k === 'mail' ? Math.max(MAIL_MIN_INTERVAL_MIN, clampInterval(intervalMin, def)) : clampInterval(intervalMin, def);
   const id = crypto.randomUUID();
   await env.DB.prepare(
     'INSERT INTO watches (id, person_id, chat_id, kind, target, rule, label, interval_min, next_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'
@@ -138,6 +142,45 @@ function firstPrice(text) {
   if (!m) return null;
   const n = Number(String(m[1]).replace(/,/g, ''));
   return isFinite(n) && n > 0 ? n : null;
+}
+
+// Gmail search string for a mail rule. Only headers are ever asked for, and only for new hits.
+function mailQuery(rule) {
+  const r = String(rule || 'any');
+  const days = 'newer_than:2d';
+  if (r.startsWith('from:')) return 'from:' + r.slice(5).trim() + ' ' + days;
+  if (r.startsWith('subject:')) return 'subject:("' + r.slice(8).trim() + '") ' + days;
+  if (r.startsWith('contains:')) return '"' + r.slice(9).trim() + '" ' + days;
+  return days;
+}
+
+async function gmailGet(token, url) {
+  const r = await fetch(url, {
+    headers: { authorization: 'Bearer ' + token, accept: 'application/json' },
+    signal: AbortSignal.timeout(12000),
+  });
+  if (!r.ok) throw new Error('http ' + r.status);
+  return await r.json();
+}
+
+// Read-only: list matching messages, then headers of the new ones. Nothing is marked, moved or deleted.
+async function runMailCheck(env, w) {
+  const tok = await getAccessToken(env, String(w.person_id), 'google');
+  if (!tok) return { skip: true, note: 'محتاج تربط جوجل من الموقع' };
+  const base = 'https://gmail.googleapis.com/gmail/v1/users/me/messages';
+  const list = await gmailGet(tok, base + '?maxResults=6&q=' + encodeURIComponent(mailQuery(w.rule)));
+  const ids = ((list && list.messages) || []).map((m) => String(m.id));
+  const prev = String(w.last_value || '').split(',').map((x) => x.trim()).filter(Boolean);
+  const fresh = ids.filter((id) => !prev.includes(id));
+  const keep = ids.concat(prev).slice(0, 60).join(',');
+  if (!fresh.length) return { changed: false, value: keep, note: ids.length ? 'مفيش جديد (' + ids.length + ' مطابق)' : 'مفيش جديد' };
+  const d = await gmailGet(tok, base + '/' + encodeURIComponent(fresh[0]) + '?format=metadata&metadataHeaders=From&metadataHeaders=Subject&metadataHeaders=Date');
+  const hs = ((d && d.payload && d.payload.headers) || []);
+  const hdr = (n) => { const x = hs.find((y) => String(y.name || '').toLowerCase() === n); return x ? String(x.value || '') : ''; };
+  const from = hdr('from').replace(/<[^>]*>/g, '').replace(/["]/g, '').trim().slice(0, 80) || 'حد';
+  const subj = (hdr('subject') || '(بدون موضوع)').slice(0, 120);
+  const note = 'من: ' + from + '\nالموضوع: ' + subj + (fresh.length > 1 ? '\nوفي ' + (fresh.length - 1) + ' كمان' : '');
+  return { changed: true, value: keep, note };
 }
 
 // One check. Returns { changed, value, note } or throws; the caller stores the outcome.
@@ -213,6 +256,7 @@ async function runCheck(env, w) {
     const changed = !!prev && prev !== val;
     return { changed, value: val, note: changed ? 'الملف اتغير' : (val === 'missing' ? 'الملف مش موجود' : 'زي ما هو') };
   }
+  if (kind === 'mail') return await runMailCheck(env, w);
   throw new Error('unknown kind');
 }
 
@@ -236,7 +280,7 @@ export async function evaluateDue(env, limit) {
   const seenSite = {};
   const done = [];
   for (const w of rows) {
-    const site = w.kind === 'file' ? 'laptop' : siteKey(w.target);
+    const site = w.kind === 'file' ? 'laptop' : (w.kind === 'mail' ? 'mailbox' : siteKey(w.target));
     const lastAt = seenSite[site] || (w.last_check ? Date.parse(w.last_check) : 0);
     if (seenSite[site] && Date.now() - lastAt < PER_SITE_MIN_MIN * 60000) {
       await env.DB.prepare('UPDATE watches SET next_at = ? WHERE id = ?').bind(nextAt(5), w.id).run();
