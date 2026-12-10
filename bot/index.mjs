@@ -206,6 +206,9 @@ var index_default = {
         return json({ ok: false, ms: Date.now() - t0, error: String(e && e.message || e) });
       }
     }
+    if (request.method === "POST" && url.pathname === "/relay/ctl") {
+      return relayRoute(request, env);
+    }
     if (request.method === "GET" && url.pathname === "/setup") {
       return setup(request, env, url);
     }
@@ -534,6 +537,37 @@ async function handleCallback(cq, env, ctx) {
     await tg(env, "sendMessage", { chat_id: chatId, text: "\u0627\u0643\u062a\u0628 \u0648\u0635\u0641 \u0627\u0644\u0635\u0648\u0631\u0629 \u0627\u0644\u0644\u064a \u0639\u0627\u064a\u0632\u0647\u0627\u060c \u0648\u0623\u0646\u0627 \u0623\u0639\u0645\u0644\u0647\u0627\u0644\u0643." });
     return;
   }
+  if (data.indexOf("lap:") === 0) {
+    var bits = data.split(":");
+    var tok = bits.slice(2).join(":") || "";
+    var yes = bits[1] === "y";
+    var ap = await botCall(env, "/bot/laptop/approve", { chat_id: String(chatId), id: tok, yes: yes });
+    if (!ap || ap.ok === false) {
+      var why = ap && ap.error;
+      await tg(env, "sendMessage", { chat_id: chatId, text: why === "expired" ? "الأمر ده انتهت صلاحيته، ابعته تاني." : (why === "no_pending" ? "مفيش أمر مستني تأكيد." : "مش قادر أنفذ ده دلوقتي.") });
+      return;
+    }
+    if (ap.canceled) { await tg(env, "sendMessage", { chat_id: chatId, text: "تمام، مش هشغله." }); return; }
+    var jr = ap.job || {};
+    var stopC = keepTyping(env, chatId);
+    try {
+      if (jr.state === "rejected" || jr.state === "no-device") {
+        await tg(env, "sendMessage", { chat_id: chatId, text: jr.reason === "no_device" ? "مفيش جهاز مسجل على الرابط، فمفيش حاجة تتنفذ." : "مش قادر أبعت الأمر للاب توب دلوقتي." });
+        return;
+      }
+      var txt = "شغّلته على اللاب توب. هبعتلك النتيجة أول ما تخلص.";
+      for (var ci = 0; ci < 5; ci++) {
+        await new Promise(function (r) { setTimeout(r, 2000); });
+        var pr = await botCall(env, "/bot/laptop/poll", { chat_id: String(chatId) });
+        var js = (pr && pr.jobs) || [];
+        var mine = null;
+        for (var q = 0; q < js.length; q++) if (js[q].id === jr.id) mine = js[q];
+        if (mine && !mine.pending) { txt = laptopResultText(mine); break; }
+      }
+      await tg(env, "sendMessage", { chat_id: chatId, text: txt });
+    } finally { stopC(); }
+    return;
+  }
   if (data === "a:reset") {
     MEM_STATE.delete("h:" + chatId);
     await kvDel(env, "h:" + chatId);
@@ -752,6 +786,282 @@ async function engineSigned(env, path, payload) {
   return fetch((env.ENGINE_URL || ENGINE_DEFAULT) + path, init);
 }
 
+
+// ══ laptop, memory and watches ══
+// The relay key never leaves this worker: the engine asks for a relay call through /relay/ctl,
+// this route proves the caller with the same HMAC the engine already uses, and only three relay
+// paths are reachable from here. Enrollment, revoke and device admin are not among them.
+var RELAY_ALLOWED = ["/v1/ctl/enqueue", "/v1/ctl/job", "/v1/ctl/status"];
+function jsonS(o, s) { return new Response(JSON.stringify(o), { status: s || 200, headers: { "content-type": "application/json" } }); }
+
+async function relayCtl(env, path, method, body) {
+  var url = "https://laptop-relay.shenoudaemadofficialpage.workers.dev" + path;
+  var init = {
+    method: method || "GET",
+    headers: { "Authorization": "Bearer " + String(env.RELAY_KEY || ""), "content-type": "application/json" },
+    body: body ? JSON.stringify(body) : undefined
+  };
+  // Same-zone worker to worker fetch is refused at the edge; the binding is the way through.
+  var r = (env.RELAY && typeof env.RELAY.fetch === "function") ? await env.RELAY.fetch(url, init) : await fetch(url, init);
+  var t = await r.text();
+  return { status: r.status, text: t };
+}
+
+async function relayRoute(request, env) {
+  if (!env.RELAY_KEY) return jsonS({ ok: false, error: "relay_not_configured" }, 503);
+  var raw = await request.text();
+  var hdr = String(request.headers.get("x-mz-bot") || "");
+  var parts = hdr.split(".");
+  if (parts.length !== 2) return jsonS({ ok: false, error: "unauthorized" }, 403);
+  var ts = parts[0];
+  if (Math.abs(Math.floor(Date.now() / 1000) - Number(ts)) > 300) return jsonS({ ok: false, error: "stale" }, 403);
+  var want = await hmacHex(String(env.BOT_SECRET || ""), ts + "." + raw);
+  if (want !== parts[1]) return jsonS({ ok: false, error: "unauthorized" }, 403);
+  var b = {};
+  try { b = JSON.parse(raw || "{}"); } catch (e) { b = {}; }
+  var path = String(b.path || "");
+  if (RELAY_ALLOWED.indexOf(path.split("?")[0]) < 0) return jsonS({ ok: false, error: "path_not_allowed" }, 403);
+  var r = await relayCtl(env, path, b.method === "POST" ? "POST" : "GET", b.body || null);
+  return new Response(r.text, { status: r.status, headers: { "content-type": "application/json; charset=utf-8" } });
+}
+
+var LAP_WORD_RE = /(اللاب توب|اللابتوب|لابتوب|لابتوبي|الجهاز|الكمبيوتر|\blaptop\b|\bpc\b|ويندوز|windows)/i;
+var LAP_STATUS_RE = /(شغال|متصل|فاتح|مفتوح|موجود|أونلاين|اونلاين|online|connected|واصل)/i;
+var LAP_OPEN_RE = /^\s*(افتح|شغّل|شغل|نفّذ|نفذ|open|run|start)\s+(.+)$/i;
+var LAP_READ_RE = /^\s*(?:اقرا|اقرأ|اعرض|وريني|هات|read|show|cat|type)\s+(?:لي\s+)?(?:الملف|ملف|file|المجلد|فولدر|folder)?\s*(.+)$/i;
+var LAP_LS_RE = /^\s*(?:ايه|إيه|what)\s+(?:في|ف|inside)\s+(.+)$/i;
+var LAP_LIST_RE = /^\s*(?:الملفات|المجلدات|list|ls|dir)\s+(?:في|ف|in)?\s*(.*)$/i;
+var READ_VERB_RE = /^(Get-[A-Za-z]|Test-Path|Select-[A-Za-z]|Measure-[A-Za-z]|Resolve-Path|Where-Object|hostname\b|whoami\b|ipconfig\b|systeminfo\b|tasklist\b)/i;
+
+function psq(p) { return "'" + String(p || "").replace(/'/g, "''") + "'"; }
+
+// What he asked for, as one PowerShell line plus a read/write verdict. Anything not provably a read
+// is a write: the confirmation card is the thing that makes that safe, not this classifier.
+function laptopIntent(text) {
+  var t = String(text || "").trim();
+  if (!t) return null;
+  if (t.charAt(0) === "!") {
+    var raw = t.slice(1).trim();
+    return raw ? { kind: READ_VERB_RE.test(raw) ? "read" : "write", cmd: raw } : null;
+  }
+  if (!LAP_WORD_RE.test(t)) {
+    if (READ_VERB_RE.test(t)) return { kind: "read", cmd: t };
+    var lead = /^\s*(افتح|شغّل|شغل|نفّذ|نفذ|open|run)\s+(.{2,})$/i.exec(t);
+    if (lead) {
+      var tgt = lead[2].trim().replace(/^["'«»]+|["'«»]+$/g, "");
+      if (/^[A-Za-z]:\\/.test(tgt) || /\.(exe|msc|cpl|lnk|bat|cmd|ps1|txt|pdf|docx?|xlsx?|png|jpe?g|mp4)$/i.test(tgt) || /^(notepad|calc|mspaint|explorer|cmd|powershell|chrome|msedge|code|winword|excel)$/i.test(tgt)) {
+        return { kind: "write", cmd: "Start-Process -FilePath " + psq(tgt) };
+      }
+    }
+    return null;
+  }
+  if (LAP_STATUS_RE.test(t) && t.length < 60) return { kind: "status" };
+  var m = LAP_READ_RE.exec(t);
+  if (m && m[1]) {
+    var p = m[1].trim().replace(/^["'«»]+|["'«»]+$/g, "");
+    return { kind: "read", cmd: "Get-Content -LiteralPath " + psq(p) + " -TotalCount 80" };
+  }
+  m = LAP_LS_RE.exec(t);
+  if (m && m[1]) return { kind: "read", cmd: "Get-ChildItem -LiteralPath " + psq(m[1].trim().replace(/^["'«»]+|["'«»]+$/g, "")) + " | Select-Object Name,Length,LastWriteTime | Format-Table -AutoSize | Out-String -Width 120" };
+  m = LAP_LIST_RE.exec(t);
+  if (m) {
+    var d = String(m[1] || "").trim().replace(/^["'«»]+|["'«»]+$/g, "");
+    return { kind: "read", cmd: d ? "Get-ChildItem -LiteralPath " + psq(d) + " | Select-Object Name,Length,LastWriteTime | Format-Table -AutoSize | Out-String -Width 120" : "Get-ChildItem | Select-Object Name,Length,LastWriteTime | Format-Table -AutoSize | Out-String -Width 120" };
+  }
+  m = LAP_OPEN_RE.exec(t);
+  if (m && m[2]) {
+    var target = m[2].trim().replace(/^["'«»]+|["'«»]+$/g, "");
+    if (LAP_WORD_RE.test(target) && target.length < 30) return { kind: "unclear", cmd: "" };
+    return { kind: "write", cmd: "Start-Process -FilePath " + psq(target) };
+  }
+  if (/^\s*(افتح|شغّل|شغل|نفّذ|نفذ)\s*$/i.test(t)) return { kind: "unclear", cmd: "" };
+  return null;
+}
+
+function fmtAge(sec) {
+  var n = Number(sec);
+  if (!isFinite(n) || n < 0) return "مش معروف";
+  if (n < 90) return n + " ثانية";
+  if (n < 5400) return Math.round(n / 60) + " دقيقة";
+  return Math.round(n / 3600) + " ساعة";
+}
+
+async function laptopStatusLine(env, chatId) {
+  var j = await botCall(env, "/bot/laptop/status", { chat_id: String(chatId) });
+  if (!j || j.ok === false) {
+    if (j && j.error === "not_owner") return "الأمر ده لصاحب الجهاز بس.";
+    return "مش قادر أوصل للرابط اللي بيوصلني باللاب توب دلوقتي.";
+  }
+  if (!j.online) {
+    return "اللاب توب مش متصل دلوقتي" + (j.age_sec !== null && j.age_sec !== undefined ? " — آخر ظهور قبل " + fmtAge(j.age_sec) : "") + ".\nلو بعتلي أمر قراءة هيتنفذ أول ما يفتح، وأي أمر بيغيّر حاجة لازم يتنفذ وهو مفتوح.";
+  }
+  return "اللاب توب متصل ✅" + (j.device ? " (" + j.device + ")" : "") + (j.age_sec !== null && j.age_sec !== undefined ? " — آخر ظهور قبل " + fmtAge(j.age_sec) : "") + ".";
+}
+
+function laptopResultText(j) {
+  var cmd = String(j.cmd || "").trim();
+  if (j.state === "expired") {
+    return j.kind === "write"
+      ? "⏳ اللاب توب كان مقفول، والأمر ده ما اتنفذش:\n" + cmd + "\n\nلو لسه عايزه قولهولي وهو مفتوح."
+      : "⏳ اللاب توب ما كانش متصل خلال ١٢ ساعة، فالأمر ما اتنفذش:\n" + cmd;
+  }
+  var out = String(j.output || "").trim();
+  var head = "✅ اتنفذ على اللاب توب" + (j.ms ? " (" + Math.round(j.ms / 100) / 10 + "ث)" : "");
+  if (j.refused || j.exit === 90) {
+    return "🛑 الأمر ما اتنفذش، والكونكتور رفضه:\n" + cmd + "\n\n" + out.slice(0, 1200);
+  }
+  if (typeof j.exit === "number" && j.exit !== 0) head = "⚠️ اتنفذ وخرج بكود " + j.exit;
+  var body = out.length > 3200 ? out.slice(0, 3200) + "\n… (اتقص)" : out;
+  return head + "\n\n" + body;
+}
+
+async function runLaptopRead(env, chatId, cmd) {
+  var j = await botCall(env, "/bot/laptop/run", { chat_id: String(chatId), cmd: cmd, kind: "read" });
+  if (!j || j.ok === false || j.state === "rejected" || j.state === "no-device") {
+    var why = j && (j.reason || j.error);
+    if (why === "no_device") return "مفيش جهاز مسجل على الرابط، فمفيش حاجة تتنفذ.";
+    if (why === "queue_full") return "الطابور مليان أوامر دلوقتي، جرّب بعد دقيقة.";
+    return "مش قادر أبعت الأمر للاب توب دلوقتي.";
+  }
+  // Reads usually come back in a couple of seconds; the cron carries the slow ones.
+  for (var i = 0; i < 6; i++) {
+    await new Promise(function (r) { setTimeout(r, 2000); });
+    var p = await botCall(env, "/bot/laptop/poll", { chat_id: String(chatId) });
+    var jobs = (p && p.jobs) || [];
+    var mine = null;
+    for (var k = 0; k < jobs.length; k++) if (jobs[k].id === j.id) mine = jobs[k];
+    if (mine && !mine.pending) return laptopResultText(mine);
+  }
+  return "شغّلت الأمر على اللاب توب، والنتيجة هتوصلك هنا أول ما تخلص.";
+}
+
+async function askLaptopConfirm(env, chatId, cmd, kind) {
+  var c = await botCall(env, "/bot/laptop/confirm", { chat_id: String(chatId), cmd: cmd, kind: kind || "write" });
+  if (!c || c.ok === false || !c.id) {
+    await tg(env, "sendMessage", { chat_id: chatId, text: "مش قادر أجهز الأمر ده دلوقتي." });
+    return;
+  }
+  await tg(env, "sendMessage", {
+    chat_id: chatId,
+    text: "هشغّل ده على اللاب توب:\n\n" + cmd + "\n\nده بيغيّر حاجة على الجهاز، فأكّد الأول.",
+    reply_markup: { inline_keyboard: [[{ text: "شغّله ✅", callback_data: "lap:y:" + c.id }, { text: "بلاش", callback_data: "lap:n:" + c.id }]] }
+  });
+}
+
+async function handleLaptopIntent(env, chatId, text) {
+  var it = laptopIntent(text);
+  if (!it) return false;
+  if (!isAdmin(env, chatId)) {
+    await tg(env, "sendMessage", { chat_id: chatId, text: "التحكم في اللاب توب لصاحب الجهاز بس." });
+    return true;
+  }
+  if (it.kind === "unclear") {
+    await tg(env, "sendMessage", { chat_id: chatId, text: "فهمت إنك بتتكلم عن اللاب توب، بس مش متأكد إيه اللي أشغله بالظبط.\nاكتب الأمر كده: /lap run <الأمر>\nأو ابعت الأمر بعد علامة تعجب: !<الأمر>\nوللقراءة: اقرا الملف C:\\path\\file.txt" });
+    return true;
+  }
+  if (it.kind === "status") {
+    await tg(env, "sendMessage", { chat_id: chatId, text: await laptopStatusLine(env, chatId) });
+    return true;
+  }
+  if (it.kind === "write") {
+    await askLaptopConfirm(env, chatId, it.cmd, "write");
+    return true;
+  }
+  var stop = keepTyping(env, chatId);
+  try {
+    await tg(env, "sendMessage", { chat_id: chatId, text: await runLaptopRead(env, chatId, it.cmd) });
+  } finally { stop(); }
+  return true;
+}
+
+// ── watches ──
+var WATCH_RE = /(راقب|راقبه|تابع|بلّغني|بلغني|قولّي لما|قولي لما|عايز أعرف لما|عايز اعرف لما|watch|notify me)/i;
+var PRICE_RE = /(سعر|السعر|price|بكام|تمن)/i;
+var URL_RE = /https?:\/\/[^\s<>"']+/i;
+var PATH_RE = /([A-Za-z]:\\[^\s<>"']+)/;
+
+function watchEvery(text) {
+  var m = /كل\s+(\d+)\s*(دقيقة|دقيقه|ساعة|ساعه|ساعات)/i.exec(text) || /every\s+(\d+)\s*(min|minute|hour)/i.exec(text);
+  if (!m) return 0;
+  var n = Number(m[1]);
+  if (/ساعة|ساعه|ساعات|hour/i.test(m[2])) n = n * 60;
+  return n;
+}
+
+async function handleWatchIntent(env, chatId, text) {
+  if (!WATCH_RE.test(text)) return false;
+  if (!isAdmin(env, chatId)) {
+    await tg(env, "sendMessage", { chat_id: chatId, text: "المراقبة لصاحب الحساب بس." });
+    return true;
+  }
+  var url = (URL_RE.exec(text) || [])[0] || "";
+  var path = (PATH_RE.exec(text) || [])[0] || "";
+  var iv = watchEvery(text);
+  var kind = "", target = "", rule = "", label = "";
+  if (url) {
+    target = url.replace(/[.,)]+$/, "");
+    if (PRICE_RE.test(text)) { kind = "price"; rule = "any"; label = "سعر " + target; }
+    else { kind = "page"; rule = "hash"; label = "صفحة " + target; }
+  } else if (path) {
+    kind = "file"; target = path; rule = "hash"; label = "ملف " + path;
+  } else {
+    await tg(env, "sendMessage", { chat_id: chatId, text: "ابعتلي اللينك أو مسار الملف اللي عايزني أراقبه، وأنا أتابعه وأقولك أول ما يتغير.\nمثال: راقب https://modrek.pages.dev كل ساعة" });
+    return true;
+  }
+  var j = await botCall(env, "/bot/watch/add", { chat_id: String(chatId), kind: kind, target: target, rule: rule, label: label, interval_min: iv || 0 });
+  if (!j || j.ok === false) {
+    await tg(env, "sendMessage", { chat_id: chatId, text: "مش قادر أضيف المراقبة دي دلوقتي." });
+    return true;
+  }
+  await tg(env, "sendMessage", { chat_id: chatId, text: "تمام، هتابع " + (kind === "price" ? "السعر" : kind === "file" ? "الملف" : "الصفحة") + " وأقولك أول ما يتغير.\nكل " + j.watch.interval_min + " دقيقة، والأقل من كده مش هينفع عشان محملش على الموقع." });
+  return true;
+}
+
+// ── one memory, from the chat ──
+var REMEMBER_RE = /^\s*(?:افتكر|اتذكر|خزّن|خزن|remember)\s+(?:إن|ان|that)?\s*(.+)$/i;
+var FORGET_RE = /^\s*(?:انسى|امسح|forget)\s+(.+)$/i;
+
+async function handleMemoryIntent(env, chatId, text) {
+  var m = REMEMBER_RE.exec(text);
+  if (m && m[1] && m[1].trim().length > 2) {
+    var j = await botCall(env, "/bot/memory/save", { chat_id: String(chatId), text: m[1].trim().slice(0, 240), kind: "note" });
+    await tg(env, "sendMessage", { chat_id: chatId, text: (j && j.added) ? "تمام، حفظتها. هفتكرها في الموقع وهنا." : "دي متسجلة عندي بالفعل." });
+    return true;
+  }
+  m = FORGET_RE.exec(text);
+  if (m && m[1] && m[1].trim().length > 2) {
+    var f = await botCall(env, "/bot/memory/forget", { chat_id: String(chatId), q: m[1].trim() });
+    await tg(env, "sendMessage", { chat_id: chatId, text: (f && f.removed) ? "مسحتها." : "مفيش حاجة مطابقة عندي أمسحها." });
+    return true;
+  }
+  return false;
+}
+
+async function intentRouter(env, chatId, text) {
+  try {
+    if (await handleMemoryIntent(env, chatId, text)) return true;
+    if (await handleWatchIntent(env, chatId, text)) return true;
+    if (await handleLaptopIntent(env, chatId, text)) return true;
+  } catch (e) {
+    await tg(env, "sendMessage", { chat_id: chatId, text: "حصلت مشكلة وأنا بنفذ ده، جرّب تاني." }).catch(function () {});
+    return true;
+  }
+  return false;
+}
+
+async function watchListText(env, chatId) {
+  var j = await botCall(env, "/bot/watch/list", { chat_id: String(chatId) });
+  var list = (j && j.watches) || [];
+  if (!list.length) return "مفيش حاجة بتتابعها دلوقتي.\nقول: راقب https://example.com كل ساعة";
+  var lines = ["اللي بتتابعه:"];
+  for (var i = 0; i < list.length; i++) {
+    var w = list[i];
+    lines.push((i + 1) + ". " + (w.label || w.target) + " — كل " + w.interval_min + " دقيقة" + (w.last_note ? "\n   آخر حالة: " + w.last_note : ""));
+  }
+  lines.push("\n/off رقم — توقف مراقبة\n/check رقم — افحص دلوقتي");
+  return lines.join("\n");
+}
+
 async function handleUpdate(update, env, ctx) {
   if (update && update.callback_query) {
     await handleCallback(update.callback_query, env, ctx);
@@ -786,6 +1096,7 @@ async function handleUpdate(update, env, ctx) {
     await tg(env, "sendMessage", { chat_id: chatId, text: REFUSAL });
     return;
   }
+  if (text && await intentRouter(env, chatId, text)) return;
   // "جرب صورة" leaves a flag: the next message is the picture description, not a chat question.
   if (text && await kvGet(env, "img:" + chatId)) {
     await kvDel(env, "img:" + chatId);
@@ -837,7 +1148,7 @@ async function handleUpdate(update, env, ctx) {
     }
     const hist = await history(env, chatId);
     const messages = [...hist, { role: "user", content: text }].slice(-HIST_KEEP);
-    const mem = await memFacts(env, chatId);
+    const mem = await memFacts(env, chatId, text);
     if (ctx && typeof ctx.waitUntil === "function") ctx.waitUntil(botCall(env, "/bot/memory/extract", { chat_id: String(chatId), text }).catch(() => {}));
     const pref = await voicePref(env, chatId);
     const wantsVoice = pref === "1" ? true : pref === "0" ? false : !!wasVoice;
@@ -938,13 +1249,18 @@ __name(react, "react");
 __name2(react, "react");
 __name22(react, "react");
 
+async function enginePost(env, path, body, headers) {
+  const init = { method: "POST", headers: headers || { "content-type": "application/json" }, body: body };
+  if (env.ENGINE && typeof env.ENGINE.fetch === "function") return env.ENGINE.fetch("https://modrek-ai" + path, init);
+  const base = String(env.ENGINE_URL || ENGINE_DEFAULT).replace(/\/$/, "");
+  return fetch(base + path, init);
+}
 async function botCall(env, path, payload) {
   const body = JSON.stringify(payload || {});
   const ts = String(Math.floor(Date.now() / 1e3));
   const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(String(env.BOT_SECRET || "")), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
   const sig = [...new Uint8Array(await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(ts + "." + body)))].map((b) => b.toString(16).padStart(2, "0")).join("");
-  const base = String(env.ENGINE_URL || ENGINE_DEFAULT).replace(/\/$/, "");
-  const r = await fetch(base + path, { method: "POST", headers: { "content-type": "application/json", "x-mz-bot": ts + "." + sig }, body });
+  const r = await enginePost(env, path, body, { "content-type": "application/json", "x-mz-bot": ts + "." + sig });
   return r.json().catch(() => ({}));
 }
 
@@ -998,10 +1314,11 @@ async function sendVoiceReply(env, chatId, text) {
     return !!(uj && uj.ok);
   } catch (e) { return false; }
 }
-async function memFacts(env, chatId) {
+async function memFacts(env, chatId, q) {
   try {
-    const j = await botCall(env, "/bot/memory", { chat_id: String(chatId) });
-    return Array.isArray(j.facts) ? j.facts : [];
+    const j = await botCall(env, "/bot/memory", { chat_id: String(chatId), q: String(q || "").slice(0, 200) });
+    const list = Array.isArray(j.facts) ? j.facts : [];
+    return list.map(function (f) { return typeof f === "string" ? f : (f && f.fact) || ""; }).filter(Boolean);
   } catch (e) { return []; }
 }
 async function ask(env, messages, mode, modelId, mem, opts) {
@@ -1168,7 +1485,7 @@ async function command(env, chatId, text) {
     const stopR = keepTyping(env, chatId);
     try {
       const tier = await modelOf(env, chatId);
-      const mem = await memFacts(env, chatId);
+      const mem = await memFacts(env, chatId, q);
       const reply = await ask(env, [{ role: "user", content: q }], "deep", TIERS[tier].id, mem, { deep: true, chatId: chatId });
       await sendLong(env, chatId, stripMarkers(reply));
     } catch (e) {
@@ -1276,6 +1593,58 @@ async function command(env, chatId, text) {
     await tg(env, "sendMessage", { chat_id: chatId, text: REFUSAL });
     return;
   }
+  if (c === "laptop" || c === "lap" || c === "لاب") {
+    var larg = String(text.slice(cmd.length).trim());
+    if (!isAdmin(env, chatId)) { await tg(env, "sendMessage", { chat_id: chatId, text: "التحكم في اللاب توب لصاحب الجهاز بس." }); return; }
+    if (!larg || /^(status|حالة|حاله)$/i.test(larg)) { await tg(env, "sendMessage", { chat_id: chatId, text: await laptopStatusLine(env, chatId) }); return; }
+    if (/^(recent|سجل)$/i.test(larg)) {
+      var rj = await botCall(env, "/bot/laptop/recent", { chat_id: String(chatId), limit: 6 });
+      var rows = (rj && rj.jobs) || [];
+      if (!rows.length) { await tg(env, "sendMessage", { chat_id: chatId, text: "مفيش أوامر اتنفذت قبل كده." }); return; }
+      await tg(env, "sendMessage", { chat_id: chatId, text: rows.map(function (r) { return "• " + String(r.cmd || "").slice(0, 70) + " — " + r.state; }).join("\n") });
+      return;
+    }
+    var lcmd = larg.replace(/^(run|نفذ|شغل)\s+/i, "");
+    if (READ_VERB_RE.test(lcmd) || /^(Get-|Test-Path)/i.test(lcmd)) {
+      var stopL = keepTyping(env, chatId);
+      try { await tg(env, "sendMessage", { chat_id: chatId, text: await runLaptopRead(env, chatId, lcmd) }); } finally { stopL(); }
+      return;
+    }
+    await askLaptopConfirm(env, chatId, lcmd, "write");
+    return;
+  }
+  if (c === "watches" || c === "مراقبة" || c === "مراقبه") {
+    await tg(env, "sendMessage", { chat_id: chatId, text: await watchListText(env, chatId) });
+    return;
+  }
+  if (c === "off" || c === "ايقاف" || c === "إيقاف") {
+    var rm = await botCall(env, "/bot/watch/remove", { chat_id: String(chatId), which: String(arg || "") });
+    await tg(env, "sendMessage", { chat_id: chatId, text: (rm && rm.removed) ? "وقفت المراقبة." : "مفيش مراقبة بالرقم ده." });
+    return;
+  }
+  if (c === "check" || c === "افحص" || c === "افحص") {
+    await tg(env, "sendMessage", { chat_id: chatId, text: "بفحص دلوقتي…" });
+    var cr = await botCall(env, "/bot/watch/check", { chat_id: String(chatId), which: String(arg || "") });
+    var res = (cr && cr.results) || [];
+    if (!res.length) { await tg(env, "sendMessage", { chat_id: chatId, text: "مفيش حاجة بتتابعها." }); return; }
+    await tg(env, "sendMessage", { chat_id: chatId, text: res.map(function (r) { return "• " + (r.label || r.id) + ": " + (r.error ? "تعذر الفحص" : (r.note || "")); }).join("\n") });
+    return;
+  }
+  if (c === "memory" || c === "ذاكرة" || c === "ذاكره") {
+    var mq = String(text.slice(cmd.length).trim());
+    var mj = await botCall(env, "/bot/memory", { chat_id: String(chatId), q: mq });
+    var mf = (mj && mj.facts) || [];
+    if (!mf.length) { await tg(env, "sendMessage", { chat_id: chatId, text: mq ? "مفيش حاجة عندي عن " + mq + "." : "لسه مش عارف عنك حاجات. قول: افتكر إن ..." }); return; }
+    await tg(env, "sendMessage", { chat_id: chatId, text: mf.slice(0, 25).map(function (f) { return "• " + f.fact; }).join("\n") + ((mj && mj.linked) ? "" : "\n\n(لسه مش مربوط بحسابك على الموقع — اربطه عشان الذاكرة تبقى واحدة في الاتنين)") });
+    return;
+  }
+  if (c === "remember" || c === "افتكر") {
+    var rt = String(text.slice(cmd.length).trim());
+    if (rt.length < 3) { await tg(env, "sendMessage", { chat_id: chatId, text: "اكتب اللي عايزني أفتكره بعد الأمر." }); return; }
+    var rj2 = await botCall(env, "/bot/memory/save", { chat_id: String(chatId), text: rt.slice(0, 240), kind: "note" });
+    await tg(env, "sendMessage", { chat_id: chatId, text: (rj2 && rj2.added) ? "تمام، حفظتها." : "دي متسجلة عندي بالفعل." });
+    return;
+  }
   if (c === "new" || c === "reset") {
     MEM_STATE.delete("h:" + chatId);
     await kvDel(env, "h:" + chatId);
@@ -1377,6 +1746,10 @@ async function tg(env, method, payload) {
 __name(tg, "tg");
 __name2(tg, "tg");
 __name22(tg, "tg");
+async function tgSend(env, chatId, text, extra) {
+  const payload = Object.assign({ chat_id: chatId, text: String(text).slice(0, 3900) }, extra || {});
+  try { return await tg(env, "sendMessage", payload); } catch (e) { return {}; }
+}
 async function sendLong(env, chatId, text, keyboard) {
   const chunks = splitForTelegram(text);
   for (let i = 0; i < chunks.length; i++) {
@@ -1488,11 +1861,14 @@ var __mzSched = Object.assign({}, index_default, {
       info.me = String(me && me.result && me.result.username || "");
       const base = String(env.ENGINE_URL || ENGINE_DEFAULT).replace(/\/$/, "");
       const body = "{}";
-      const ts = String(Math.floor(Date.now() / 1e3));
-      const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(String(env.BOT_SECRET || "")), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
-      const sig = [...new Uint8Array(await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(ts + "." + body)))].map((b) => b.toString(16).padStart(2, "0")).join("");
-      const H = { "content-type": "application/json", "x-mz-bot": ts + "." + sig };
-      const r = await fetch(base + "/bot/reminders/due", { method: "POST", headers: H, body });
+      const hkey = await crypto.subtle.importKey("raw", new TextEncoder().encode(String(env.BOT_SECRET || "")), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+      const signFor = async (b) => {
+        const t = String(Math.floor(Date.now() / 1e3));
+        const sg = [...new Uint8Array(await crypto.subtle.sign("HMAC", hkey, new TextEncoder().encode(t + "." + b)))].map((x) => x.toString(16).padStart(2, "0")).join("");
+        return { "content-type": "application/json", "x-mz-bot": t + "." + sg };
+      };
+      const H = await signFor(body);
+      const r = await enginePost(env, "/bot/reminders/due", body, H);
       if (!r.ok) {
         info.err = "due " + r.status;
         throw new Error("due " + r.status);
@@ -1512,7 +1888,41 @@ var __mzSched = Object.assign({}, index_default, {
         if (tj && tj.error_code === 429) break;
       }
       info.sent = sent.length;
-      if (sent.length) await fetch(base + "/bot/reminders/ack", { method: "POST", headers: H, body: JSON.stringify({ ids: sent }) });
+      if (sent.length) {
+        const ackBody = JSON.stringify({ ids: sent });
+        await enginePost(env, "/bot/reminders/ack", ackBody, await signFor(ackBody));
+      }
+      // Laptop results and watch alerts ride the same minute tick as the reminders.
+      try {
+        const pollBody = JSON.stringify({ chat_id: String(env.ADMIN_CHAT || "") });
+        const pr = await enginePost(env, "/bot/laptop/poll", pollBody, await signFor(pollBody));
+        const pj = await pr.json().catch(() => ({}));
+        const jobs = (pj && pj.jobs) || [];
+        let sentJobs = 0;
+        for (const j of jobs) {
+          if (j.pending) continue;
+          const body = laptopResultText(j);
+          const tj = await tgSend(env, String(env.ADMIN_CHAT || ""), body);
+          if (tj && tj.ok) sentJobs++;
+        }
+        info.jobs = sentJobs;
+      } catch (e) {}
+      try {
+        const dueBody = JSON.stringify({ chat_id: String(env.ADMIN_CHAT || "") });
+        const ar = await enginePost(env, "/bot/alerts/due", dueBody, await signFor(dueBody));
+        const aj = await ar.json().catch(() => ({}));
+        const alerts = (aj && aj.due) || [];
+        const okIds = [];
+        for (const a of alerts) {
+          const tj = await tgSend(env, String(env.ADMIN_CHAT || ""), String(a.text || ""), { disable_web_page_preview: true });
+          if (tj && tj.ok) okIds.push(a.id);
+        }
+        if (okIds.length) {
+          const ackA = JSON.stringify({ ids: okIds });
+          await enginePost(env, "/bot/alerts/ack", ackA, await signFor(ackA));
+        }
+        info.alerts = okIds.length;
+      } catch (e) {}
     } catch (e) {
       info.err = String(e && e.message || e).slice(0, 160);
     }

@@ -18,6 +18,12 @@ TTS_NAME_SAY = ""
 binding = "ENGINE"
 service = "modrek-ai"
 
+# The laptop relay is a Worker on the same zone, so a plain fetch from here is refused at the edge
+# (1042). The binding is the supported path and keeps the relay key inside this worker.
+[[services]]
+binding = "RELAY"
+service = "laptop-relay"
+
 [[kv_namespaces]]
 binding = "TG"
 id = "844d7a3ff38c4b67851d7dbb59b300bb"

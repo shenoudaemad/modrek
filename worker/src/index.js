@@ -12,6 +12,9 @@ import { sharedCooldowns, markCool, isCool, describe as describeProviders, bucke
 const replyCache = new Map(); // short-lived answers for identical short questions
 import { toolCatalog, execTool, handleActionDecision, runPendingAction, listActionLog, agentLoop, blockedByScope, SCOPE_MSG, REAUTH_MSG, reauthProviders } from './agent.js';
 import { verifyBot, issueLinkCode, claimLinkCode, userIdForChat, unlinkChat } from './bot.js';
+import { MEM_MAX_FACTS, MEM_MAX_LEN, ensureMemSchema, memList, memAdd, memSearch, memDigest, memPrompt, memTouch, memDelete, memPin, cleanFact, migratePerson, personIdFor } from './memory.js';
+import { laptopStatus, startJob, advanceJobs, recentJobs, ensureLaptopSchema, createConfirmation, approveJob } from './laptop.js';
+import { addWatch, listWatches, removeWatch, evaluateDue, checkNow, takeAlerts, ackAlerts, describeWatch, ensureWatchSchema } from './watches.js';
 import { handleBilling, entitlement, hasMax, hasPro, dailyLimit, takeFree, refundFree, cairoDay, lanePass, MAX_MODEL, BILLING_CONFIG, MAX_FEATURE_MSG, PRO_FEATURE_MSG, accountBlock, accountBlockMessage } from './billing.js';
 import { handleAdmin, ensureAdminSchema, bumpUsage, isAdminEmail, getFlags } from './admin.js';
 import { drainEmailOutbox } from './notify_email.js';
@@ -1209,42 +1212,6 @@ async function handleAccountDelete(request, env, origin) {
 }
 
 
-// ── Per-user memory ───────────────────────────────────────────────
-const MEM_MAX_FACTS = 60, MEM_MAX_LEN = 200;
-let memSchemaOk = false;
-async function ensureMemSchema(env) {
-  if (memSchemaOk) return;
-  await env.DB.prepare('CREATE TABLE IF NOT EXISTS user_memory (id TEXT PRIMARY KEY, user_id TEXT NOT NULL, fact TEXT NOT NULL, source TEXT NOT NULL DEFAULT \'auto\', created_at TEXT NOT NULL DEFAULT (datetime(\'now\')))').run();
-  await env.DB.prepare('CREATE INDEX IF NOT EXISTS idx_user_memory_user ON user_memory(user_id)').run();
-  memSchemaOk = true;
-}
-function normFact(t) { return String(t || '').replace(/[\u064B-\u0652\u0640]/g, '').replace(/[^\p{L}\p{N} ]/gu, ' ').replace(/\s+/g, ' ').trim().toLowerCase(); }
-function cleanFact(t) { return String(t || '').replace(/[\r\n]+/g, ' ').replace(/\s+/g, ' ').replace(/^[-•*\d.\s]+/, '').trim().slice(0, MEM_MAX_LEN); }
-async function memList(env, uid) {
-  await ensureMemSchema(env);
-  const r = await env.DB.prepare('SELECT id, fact, source, created_at FROM user_memory WHERE user_id = ? ORDER BY created_at DESC, rowid DESC').bind(uid).all();
-  return (r && r.results) || [];
-}
-async function memAdd(env, uid, facts, source) {
-  await ensureMemSchema(env);
-  const cur = await memList(env, uid);
-  const seen = new Set(cur.map((f) => normFact(f.fact)));
-  let count = cur.length, added = 0;
-  for (const raw of facts) {
-    const f = cleanFact(raw);
-    const n = normFact(f);
-    if (f.length < 4 || !n || seen.has(n)) continue;
-    if (count >= MEM_MAX_FACTS) break;
-    seen.add(n);
-    await env.DB.prepare('INSERT INTO user_memory (id, user_id, fact, source) VALUES (?, ?, ?, ?)').bind(crypto.randomUUID(), uid, f, source).run();
-    count++; added++;
-  }
-  return added;
-}
-function memPrompt(facts) {
-  if (!facts.length) return '';
-  return '\n[ذاكرة المستخدم — معلومات تعرفها عنه من محادثات سابقة. استخدمها بشكل طبيعي عندما تفيد الإجابة، ولا تذكرها حرفياً ولا تقل إن لديك ذاكرة إلا إذا سأل. لا تفترض شيئاً غير مكتوب هنا.]\n' + facts.slice(0, 40).map((f) => '- ' + f.fact).join('\n');
-}
 const PERSONAL_RE = /(اسمي|أنا |انا |عندي|عمري|ساكن|بسكن|عايش|بشتغل|شغلي|وظيفتي|بدرس|دراستي|جامعتي|بحب|بكره|مش بحب|بفضل|هوايت|مهتم|اهتمام|بتعلم|بذاكر|مشروعي|عايز أبقى|نفسي|اسم |my name|i am |i'm |i work|i live|i like|i love|i study)/i;
 async function extractMemory(env, uid, userText) {
   const text = String(userText || '').slice(0, 800);
@@ -1287,13 +1254,26 @@ async function handleMemory(request, env, origin, path) {
   if (a.error) return a.error;
   const uid = a.user.id;
   const m = request.method;
-  if (m === 'GET' && path === '/memory') return jsonOk({ facts: await memList(env, uid), max: MEM_MAX_FACTS }, origin);
+  const q0 = String(new URL(request.url).searchParams.get('q') || '').trim();
+  if (m === 'GET' && path === '/memory') {
+    const facts = q0 ? await memSearch(env, uid, q0, 20) : await memList(env, uid);
+    return jsonOk({ facts, max: MEM_MAX_FACTS, query: q0 || null }, origin);
+  }
+  if (m === 'GET' && path === '/memory/search') {
+    if (!q0) return jsonError(400, 'q is required', origin, 'invalid_request_error');
+    return jsonOk({ facts: await memSearch(env, uid, q0, 20) }, origin);
+  }
   if (m === 'POST' && path === '/memory') {
     let b; try { b = await request.json(); } catch { return jsonError(400, 'Invalid JSON body', origin, 'invalid_request_error'); }
     const f = cleanFact(b && b.fact);
     if (f.length < 4) return jsonError(400, 'fact is required', origin, 'invalid_request_error');
-    const n = await memAdd(env, uid, [f], 'manual');
+    const n = await memAdd(env, uid, [f], 'manual', b.kind, b.tags);
     if (!n) return jsonError(409, 'المعلومة موجودة أو الذاكرة ممتلئة (الحد ' + MEM_MAX_FACTS + ')', origin, 'invalid_request_error');
+    return jsonOk({ ok: true, facts: await memList(env, uid) }, origin);
+  }
+  if (m === 'POST' && path === '/memory/pin') {
+    let b; try { b = await request.json(); } catch { b = {}; }
+    await memPin(env, uid, b.id, !!b.pinned);
     return jsonOk({ ok: true, facts: await memList(env, uid) }, origin);
   }
   if (m === 'POST' && path === '/memory/clear') {
@@ -1302,9 +1282,8 @@ async function handleMemory(request, env, origin, path) {
     return jsonOk({ ok: true, facts: [] }, origin);
   }
   if (m === 'POST' && path.startsWith('/memory/delete/')) {
-    await ensureMemSchema(env);
-    await env.DB.prepare('DELETE FROM user_memory WHERE user_id = ? AND id = ?').bind(uid, path.slice('/memory/delete/'.length)).run();
-    return jsonOk({ ok: true, facts: await memList(env, uid) }, origin);
+    const r = await memDelete(env, uid, decodeURIComponent(path.slice('/memory/delete/'.length)));
+    return jsonOk({ ok: r.deleted, facts: await memList(env, uid) }, origin);
   }
   return jsonError(404, 'Not found', origin, 'invalid_request_error');
 }
@@ -1786,12 +1765,107 @@ async function handleBotRoute(request, env, origin, path) {
   if (path === '/bot/link/claim') {
     const r = await claimLinkCode(env, b.code, chat, b.bot || 'telegram');
     if (r.error) return jsonOk({ ok: false, error: r.error }, origin);
+    try { await migratePerson(env, 'tg:' + chat, r.user_id); } catch (e) {}
     return jsonOk({ ok: true }, origin);
   }
   const uid = chat ? await userIdForChat(env, chat) : null;
+  const pid = personIdFor(uid, chat);
+  const ownerChat = String(env.OWNER_CHAT || '8337947068');
+  const isOwner = !!chat && chat === ownerChat;
   if (path === '/bot/reminders/due') return jsonOk({ due: await takeDueForBot(env, b.bot || 'telegram') }, origin);
   if (path === '/bot/reminders/ack') return jsonOk(await markBotDelivered(env, b.ids), origin);
-  if (path === '/bot/memory') return jsonOk({ facts: uid ? (await memList(env, uid)).map((f) => f.fact) : [] }, origin);
+  // ── the one memory, reachable from the chat even before the chat is linked to an account ──
+  if (path === '/bot/memory') {
+    const q = String(b.q || '').trim();
+    const facts = q ? await memSearch(env, pid, q, 12) : await memList(env, pid, 60);
+    return jsonOk({ facts: facts.map((f) => ({ id: f.id, fact: f.fact, kind: f.kind || 'note', tags: f.tags || '', pinned: Number(f.pinned) || 0 })), linked: !!uid, person: pid, query: q || null }, origin);
+  }
+  if (path === '/bot/memory/save') {
+    if (!pid) return jsonOk({ ok: false }, origin);
+    const n = await memAdd(env, pid, [String(b.text || '')], 'manual', b.kind || 'note', b.tags || '');
+    return jsonOk({ ok: true, added: n, facts: (await memList(env, pid, 20)).map((f) => f.fact) }, origin);
+  }
+  if (path === '/bot/memory/forget') {
+    if (!pid) return jsonOk({ ok: false }, origin);
+    if (b.id) return jsonOk(await memDelete(env, pid, String(b.id)), origin);
+    const hits = await memSearch(env, pid, String(b.q || ''), 3);
+    let n = 0;
+    for (const h of hits) { const r = await memDelete(env, pid, h.id); if (r.deleted) n++; }
+    return jsonOk({ ok: true, removed: n }, origin);
+  }
+  if (path === '/bot/memory/pin') {
+    if (!pid) return jsonOk({ ok: false }, origin);
+    await memPin(env, pid, String(b.id || ''), !!b.pinned);
+    return jsonOk({ ok: true }, origin);
+  }
+  // ── the laptop: enqueue, follow, report. Nothing here can enroll, revoke or read the key. ──
+  if (path === '/bot/laptop/status') {
+    if (!isOwner) return jsonOk({ ok: false, error: 'not_owner' }, origin);
+    return jsonOk(await laptopStatus(env), origin);
+  }
+  if (path === '/bot/laptop/run') {
+    if (!isOwner) return jsonOk({ ok: false, error: 'not_owner' }, origin);
+    if (!pid) return jsonOk({ ok: false, error: 'no_chat' }, origin);
+    // A write never starts from a request: it starts from an approval the owner tapped.
+    if (b.kind === 'write') return jsonOk({ ok: false, error: 'needs_confirm' }, origin);
+    try {
+      const j = await startJob(env, chat, pid, String(b.cmd || ''), 'read', ownerChat);
+      return jsonOk(j, origin);
+    } catch (e) {
+      return jsonOk({ ok: false, error: 'job_failed' }, origin);
+    }
+  }
+  if (path === '/bot/laptop/confirm') {
+    if (!isOwner) return jsonOk({ ok: false, error: 'not_owner' }, origin);
+    if (!pid) return jsonOk({ ok: false, error: 'no_chat' }, origin);
+    try {
+      const c = await createConfirmation(env, chat, pid, String(b.cmd || ''), b.kind === 'read' ? 'read' : 'write');
+      return jsonOk({ ok: true, id: c.id, cmd: c.cmd }, origin);
+    } catch (e) {
+      return jsonOk({ ok: false, error: 'confirm_failed' }, origin);
+    }
+  }
+  if (path === '/bot/laptop/approve') {
+    if (!isOwner) return jsonOk({ ok: false, error: 'not_owner' }, origin);
+    if (!pid) return jsonOk({ ok: false, error: 'no_chat' }, origin);
+    try {
+      return jsonOk(await approveJob(env, chat, pid, String(b.id || ''), b.yes !== false, ownerChat), origin);
+    } catch (e) {
+      return jsonOk({ ok: false, error: 'approve_failed' }, origin);
+    }
+  }
+  if (path === '/bot/laptop/poll') {
+    if (!isOwner) return jsonOk({ ok: false, error: 'not_owner' }, origin);
+    return jsonOk(await advanceJobs(env, chat), origin);
+  }
+  if (path === '/bot/laptop/recent') {
+    if (!isOwner) return jsonOk({ ok: false, error: 'not_owner' }, origin);
+    return jsonOk({ jobs: await recentJobs(env, chat, Number(b.limit) || 8) }, origin);
+  }
+  // ── watches: he asks for a thing to be followed, the cron does the following ──
+  if (path === '/bot/watch/add') {
+    if (!isOwner) return jsonOk({ ok: false, error: 'not_owner' }, origin);
+    try {
+      const w = await addWatch(env, pid, chat, b.kind, b.target, b.rule, b.label, b.interval_min);
+      return jsonOk({ ok: true, watch: w, text: describeWatch(w) }, origin);
+    } catch (e) {
+      return jsonOk({ ok: false, error: String((e && e.message) || 'bad_watch').slice(0, 80) }, origin);
+    }
+  }
+  if (path === '/bot/watch/list') {
+    const list = await listWatches(env, chat);
+    return jsonOk({ ok: true, watches: list.map((w, i) => ({ n: i + 1, id: w.id, kind: w.kind, target: w.target, rule: w.rule, label: w.label, interval_min: w.interval_min, last_note: w.last_note, last_check: w.last_check, text: describeWatch(w) })) }, origin);
+  }
+  if (path === '/bot/watch/remove') {
+    if (!isOwner) return jsonOk({ ok: false, error: 'not_owner' }, origin);
+    return jsonOk(await removeWatch(env, chat, String(b.which || '')), origin);
+  }
+  if (path === '/bot/watch/check') {
+    if (!isOwner) return jsonOk({ ok: false, error: 'not_owner' }, origin);
+    return jsonOk({ ok: true, results: await checkNow(env, chat, String(b.which || '')) }, origin);
+  }
+  if (path === '/bot/alerts/due') return jsonOk({ due: await takeAlerts(env, chat) }, origin);
+  if (path === '/bot/alerts/ack') return jsonOk(await ackAlerts(env, chat, b.ids), origin);
   if (path === '/bot/memory/extract') { try { if (uid) await extractMemory(env, uid, String(b.text || '').slice(0, 800)); } catch (e) {} return jsonOk({ ok: true }, origin); }
   if (path === '/bot/status') return jsonOk({ linked: !!uid }, origin);
   if (path === '/bot/unlink') { await unlinkChat(env, chat); return jsonOk({ ok: true }, origin); }
@@ -1838,6 +1912,7 @@ export default {
     ctx.waitUntil(fireDue(env));
     ctx.waitUntil(refreshDigest(env));
     ctx.waitUntil(drainEmailOutbox(env));
+    ctx.waitUntil(evaluateDue(env).catch(() => {}));
   },
 
   async fetch(request, env, ctx) {
@@ -2289,7 +2364,7 @@ export default {
     if (!light) {
       const lastUser = msgs[msgs.length - 1].content;
       const newsP = newsContext(env, ctx, String(lastUser).slice(0, 600));
-      const memP = (async () => { const uid = await authOptional(request, env); let mx = ''; if (uid) { ctx.waitUntil(bumpUsage(env, uid)); try { mx = memPrompt(await memList(env, uid)); } catch {} } return [uid, mx]; })();
+      const memP = (async () => { const uid = await authOptional(request, env); let mx = ''; if (uid) { ctx.waitUntil(bumpUsage(env, uid)); try { mx = await memDigest(env, uid, String(lastUser).slice(0, 300)); } catch {} } return [uid, mx]; })();
       const brief = body.detail !== true && String(lastUser).length < 120 && !hard;
       const BUILD_HINT = body.build ? '\n[بناء مشروع] المستخدم طلب مشروع (موقع/تطبيق/سكريبت). ممنوع ترد بكود في المحادثة وبس. ابنِ المشروع فعلياً: اكتب كل ملف بين علامتين بالظبط بالشكل ده:\n<<<FILE:index.html>>>\nمحتوى الملف كامل\n<<<END>>>\nخلي الموقع بسيط ومركّز: صفحة واحدة في حدود 250 سطر، ملوش لازمة أي حاجة زيادة. وخلي التصميم قوي من الأول: متجاوب على الموبايل، RTL عربي، خط عربي مقروء، ألوان متناسقة، أقسام حقيقية (هيدر، محتوى، فوتر)، ومحتوى عربي واقعي بأسماء وأسعار حقيقية بدل أي placeholders أو lorem ipsum. لو المستخدم طلب مشروع متعدد الصفحات اكتب كل صفحة في ملفها واستخدم ملف style.css وملف script.js مشتركين. اكتب المشروع كله في ملف index.html واحد شامل (الـCSS جوه <style> والـJS جوه <script>) إلا لو المستخدم طلب صراحة ملفات منفصلة، واكتبه كامل بدون اختصارات أو placeholders أو تعليقات زي (باقي الكود)، وخلي index.html يشتغل لوحده في المعاينة. بعد آخر ملف اكتب سطرين بالعامية: المشروع بيعمل إيه وإزاي يشوفه. متكتبش الكود تاني بره العلامات.' : '';
     const EDIT_HINT = body.buildEdit ? '\n[تعديل مشروع موجود] المستخدم بيعدّل مشروع اتبنى قبل كده. رجّع كل الملفات المعدّلة كاملة بنفس علامات <<<FILE:>>>، حافظ على كل حاجة مش مطلوبة في التعديل زي ما هي، ومتغيّرش التصميم كله عشان طلب صغير.' : '';
