@@ -48,8 +48,9 @@ function base(env) {
 // service binding, and the bot answers only for the three paths it is allowed to forward.
 async function ctl(env, path, init) {
   const key = String(env.RELAY_KEY || '');
-  if (!key) {
-    if (env.BOT && typeof env.BOT.fetch === 'function' && env.BOT_SECRET) {
+  // The relay sits on the same zone, where a plain fetch from here is refused at the edge (1042), so
+  // the bot binding is the route whenever it exists. A key here does not change that.
+  if (env.BOT && typeof env.BOT.fetch === 'function' && env.BOT_SECRET) {
       const raw = JSON.stringify({ path, method: (init && init.method) || 'GET', body: init && init.body ? JSON.parse(init.body) : null });
       const sig = await signBotBody(env, raw);
       const r = await env.BOT.fetch('https://modrek-telegram/relay/ctl', {
@@ -66,8 +67,9 @@ async function ctl(env, path, init) {
         e.body = body;
         throw e;
       }
-      return body || {};
-    }
+    return body || {};
+  }
+  if (!key) {
     const e = new Error('relay-not-configured');
     e.code = 'nokey';
     throw e;
@@ -96,7 +98,8 @@ function lastSeenMs(v) {
 
 export async function laptopStatus(env) {
   try {
-    const s = await ctl(env, '/v1/ctl/status');
+    // The relay moved its status to /v1/status; the scoped key is refused on /v1/ctl/status.
+    const s = await ctl(env, '/v1/status');
     const devices = Array.isArray(s.devices) ? s.devices : [];
     let best = 0;
     let host = null;

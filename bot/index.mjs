@@ -794,11 +794,11 @@ async function engineSigned(env, path, payload) {
 // The relay key never leaves this worker: the engine asks for a relay call through /relay/ctl,
 // this route proves the caller with the same HMAC the engine already uses, and only three relay
 // paths are reachable from here. Enrollment, revoke and device admin are not among them.
-var RELAY_ALLOWED = ["/v1/ctl/enqueue", "/v1/ctl/job", "/v1/ctl/status"];
+var RELAY_ALLOWED = ["/v1/ctl/enqueue", "/v1/ctl/job", "/v1/ctl/status", "/v1/status"];
 function jsonS(o, s) { return new Response(JSON.stringify(o), { status: s || 200, headers: { "content-type": "application/json" } }); }
 
 async function relayCtl(env, path, method, body) {
-  var url = "https://laptop-relay.shenoudaemadofficialpage.workers.dev" + path;
+  var url = "https://laptop-relay" + path;
   var init = {
     method: method || "GET",
     headers: { "Authorization": "Bearer " + String(env.RELAY_KEY || ""), "content-type": "application/json" },
@@ -1890,6 +1890,7 @@ __name(toTelegramHtml, "toTelegramHtml");
 __name2(toTelegramHtml, "toTelegramHtml");
 __name22(toTelegramHtml, "toTelegramHtml");
 var __mzSched = Object.assign({}, index_default, {
+
   async scheduled(event, env, ctx) {
     let info = { ts: (/* @__PURE__ */ new Date()).toISOString(), due: 0, sent: 0, err: "" };
     // no per-minute heartbeat write: on the free plan that alone is 1440 KV writes a day
