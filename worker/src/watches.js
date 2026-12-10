@@ -262,8 +262,12 @@ export async function evaluateDue(env, limit) {
     } catch (e) {
       const fails = Number(w.fails || 0) + 1;
       const back = Math.min(iv * Math.pow(2, Math.min(fails, 3)), 24 * 60);
+      // Nothing technical reaches him: the note he sees says what happened, not what threw.
+      const why = /http 4|http 5/i.test(String(e && e.message)) ? 'الموقع رفض الطلب'
+        : /no price/i.test(String(e && e.message)) ? 'مفيش سعر واضح في الصفحة'
+        : 'مقدرتش أفحص دلوقتي';
       await env.DB.prepare('UPDATE watches SET fails = ?, last_check = ?, last_note = ?, next_at = ? WHERE id = ?')
-        .bind(fails, now, String((e && e.message) || 'error').slice(0, 200), nextAt(back), w.id).run();
+        .bind(fails, now, why, nextAt(back), w.id).run();
       if (fails === 4) {
         await emit(env, w, '⚠️ وقفت مراقبة ' + (w.label || describeWatch(w)) + ' بعد ٤ محاولات فاشلة. قوللي لو عايزني أجرب تاني.');
       }
