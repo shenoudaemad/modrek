@@ -1889,7 +1889,8 @@ function toTelegramHtml(md) {
 __name(toTelegramHtml, "toTelegramHtml");
 __name2(toTelegramHtml, "toTelegramHtml");
 __name22(toTelegramHtml, "toTelegramHtml");
-var __mzSched = Object.assign({}, index_default, {  async scheduled(event, env, ctx) {
+var __mzSched = Object.assign({}, index_default, {
+  async scheduled(event, env, ctx) {
     let info = { ts: (/* @__PURE__ */ new Date()).toISOString(), due: 0, sent: 0, err: "" };
     // no per-minute heartbeat write: on the free plan that alone is 1440 KV writes a day
 
@@ -1955,7 +1956,7 @@ var __mzSched = Object.assign({}, index_default, {  async scheduled(event, env, 
           if (tj && tj.ok) okIds.push(a.id);
         }
         if (okIds.length) {
-          const ackA = JSON.stringify({ ids: okIds });
+          const ackA = JSON.stringify({ chat_id: String(env.ADMIN_CHAT || ""), ids: okIds });
           await enginePost(env, "/bot/alerts/ack", ackA, await signFor(ackA));
         }
         info.alerts = okIds.length;

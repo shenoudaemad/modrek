@@ -45,6 +45,7 @@ export async function ensureWatchSchema(env) {
       created_at TEXT NOT NULL DEFAULT (datetime('now'))
     )`
   ).run();
+  try { await env.DB.prepare('ALTER TABLE watch_events ADD COLUMN claimed_at INTEGER').run(); } catch (e) { /* already there */ }
   await env.DB.prepare('CREATE INDEX IF NOT EXISTS idx_watches_due ON watches(state, next_at)').run();
   await env.DB.prepare('CREATE INDEX IF NOT EXISTS idx_watch_events_chat ON watch_events(chat_id, sent)').run();
   _schema = true;
@@ -261,6 +262,13 @@ async function runCheck(env, w) {
 }
 
 async function emit(env, w, text) {
+  // Two ticks, or a tick and a manual check, can reach the same conclusion a second apart. The same
+  // announcement for the same watch inside ten minutes is the same news, so it is not sent again.
+  const last = await env.DB.prepare('SELECT text, created_at FROM watch_events WHERE watch_id = ? ORDER BY created_at DESC LIMIT 1').bind(String(w.id)).first();
+  if (last && String(last.text || '') === String(text)) {
+    const at = Date.parse(String(last.created_at || '').replace(' ', 'T') + 'Z');
+    if (isFinite(at) && Date.now() - at < 10 * 60000) return;
+  }
   await env.DB.prepare('INSERT INTO watch_events (id, person_id, chat_id, watch_id, text) VALUES (?, ?, ?, ?, ?)')
     .bind(crypto.randomUUID(), String(w.person_id), String(w.chat_id), String(w.id), String(text).slice(0, 1200)).run();
 }
@@ -287,6 +295,9 @@ export async function evaluateDue(env, limit) {
       continue;
     }
     seenSite[site] = Date.now();
+    // Claim this watch for this tick. If another tick already moved next_at, leave it alone.
+    const claim = await env.DB.prepare('UPDATE watches SET next_at = ? WHERE id = ? AND next_at = ?').bind(nextAt(2), w.id, w.next_at).run();
+    if (!(claim && claim.meta && claim.meta.changes)) continue;
     const iv = clampInterval(w.interval_min, 30);
     try {
       const out = await runCheck(env, w);
@@ -347,8 +358,13 @@ export async function checkNow(env, chatId, which) {
 
 export async function takeAlerts(env, chatId) {
   await ensureWatchSchema(env);
-  const r = await env.DB.prepare("SELECT id, text, created_at FROM watch_events WHERE chat_id = ? AND sent = 0 ORDER BY created_at ASC LIMIT 10")
-    .bind(String(chatId)).all();
+  // Claiming is one statement, so a cron tick and any other caller cannot both take the same alert:
+  // whoever updates the row first owns it, the other sees nothing. A claim that is never acked (the
+  // send failed) goes stale after two minutes and the alert can be tried again.
+  const stale = Date.now() - 2 * 60000;
+  const r = await env.DB.prepare(
+    'UPDATE watch_events SET claimed_at = ? WHERE chat_id = ? AND sent = 0 AND (claimed_at IS NULL OR claimed_at < ?) RETURNING id, text, created_at'
+  ).bind(Date.now(), String(chatId), stale).all();
   return (r && r.results) || [];
 }
 
@@ -356,7 +372,7 @@ export async function ackAlerts(env, chatId, ids) {
   await ensureWatchSchema(env);
   let n = 0;
   for (const id of (Array.isArray(ids) ? ids : []).slice(0, 20)) {
-    const r = await env.DB.prepare('UPDATE watch_events SET sent = 1 WHERE id = ? AND chat_id = ?').bind(String(id), String(chatId)).run();
+    const r = await env.DB.prepare('UPDATE watch_events SET sent = 1, claimed_at = NULL WHERE id = ? AND chat_id = ?').bind(String(id), String(chatId)).run();
     if (r && r.meta && r.meta.changes) n++;
   }
   return { acked: n };

@@ -1865,8 +1865,8 @@ async function handleBotRoute(request, env, origin, path) {
     if (!isOwner) return jsonOk({ ok: false, error: 'not_owner' }, origin);
     return jsonOk({ ok: true, results: await checkNow(env, chat, String(b.which || '')) }, origin);
   }
-  if (path === '/bot/alerts/due') return jsonOk({ due: await takeAlerts(env, chat) }, origin);
-  if (path === '/bot/alerts/ack') return jsonOk(await ackAlerts(env, chat, b.ids), origin);
+  if (path === '/bot/alerts/due') return jsonOk({ due: await takeAlerts(env, chat || String(env.OWNER_CHAT || '')) }, origin);
+  if (path === '/bot/alerts/ack') return jsonOk(await ackAlerts(env, chat || String(env.OWNER_CHAT || ''), b.ids), origin);
   if (path === '/bot/memory/extract') { try { if (uid) await extractMemory(env, uid, String(b.text || '').slice(0, 800)); } catch (e) {} return jsonOk({ ok: true }, origin); }
   if (path === '/bot/status') return jsonOk({ linked: !!uid }, origin);
   if (path === '/bot/unlink') { await unlinkChat(env, chat); return jsonOk({ ok: true }, origin); }
