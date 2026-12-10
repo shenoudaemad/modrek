@@ -20,6 +20,7 @@ import { handleAdmin, ensureAdminSchema, bumpUsage, isAdminEmail, getFlags } fro
 import { drainEmailOutbox } from './notify_email.js';
 import { handleSecurityRoutes, noteAdminLogin, adminLoginBanned, isBlocked, checkUserSignals } from './security.js';
 import { fireDue, takeDueForUser, takeDueForBot, markBotDelivered, listReminders, deleteReminder, cairoLocalNow } from './reminders.js';
+import { storeGet, storePut, storeDel } from './store.js';
 // modrek-ai: Modrek AI server. Chat and image generation, no API keys needed.
 
 // Speed-tuned: fast model for chat, a smaller one for light calls (titles, short helpers).
@@ -632,13 +633,13 @@ async function refreshTrends(env) {
     else status[t.id] = 'fail: ' + ((r.reason && r.reason.message) || 'empty');
   });
   let prev = null;
-  try { prev = await env.NEWS.get('trends', 'json'); } catch {}
+  try { prev = await storeGet(env, 'trends', 'json'); } catch {}
   const doc = { at: Date.now(), items: {}, status };
   for (const t of TRENDS) {
     if (items[t.id]) doc.items[t.id] = items[t.id];
     else if (prev && prev.items && prev.items[t.id]) doc.items[t.id] = prev.items[t.id];
   }
-  if (Object.keys(items).length) await env.NEWS.put('trends', JSON.stringify(doc));
+  if (Object.keys(items).length) await storePut(env, 'trends', JSON.stringify(doc));
   return doc;
 }
 function renderTrends(doc) {
@@ -648,7 +649,7 @@ function renderTrends(doc) {
 }
 async function trendsContext(env, ctx) {
   let doc = null;
-  try { doc = await env.NEWS.get('trends', 'json'); } catch {}
+  try { doc = await storeGet(env, 'trends', 'json'); } catch {}
   if (!doc) { try { doc = await refreshTrends(env); } catch {} }
   else if (Date.now() - doc.at > DIGEST_MAX_AGE_MS) ctx.waitUntil(refreshTrends(env).catch(() => {}));
   if (!doc) return '';
@@ -767,13 +768,13 @@ async function refreshDigest(env) {
   });
   // keep previous items for feeds that failed this round
   let prev = null;
-  try { prev = await env.NEWS.get('digest', 'json'); } catch {}
+  try { prev = await storeGet(env, 'digest', 'json'); } catch {}
   const doc = { at: Date.now(), feeds: {}, status };
   for (const f of FEEDS) {
     if (feeds[f.id]) doc.feeds[f.id] = feeds[f.id];
     else if (prev && prev.feeds && prev.feeds[f.id]) doc.feeds[f.id] = prev.feeds[f.id];
   }
-  if (Object.keys(feeds).length) await env.NEWS.put('digest', JSON.stringify(doc));
+  if (Object.keys(feeds).length) await storePut(env, 'digest', JSON.stringify(doc));
   try { await refreshTrends(env); } catch {}
   try { await refreshFacts(env); } catch {}
   return doc;
@@ -809,12 +810,12 @@ async function refreshFacts(env) {
     if (egp) { const g24 = (g / 31.1035) * egp; l += `؛ تقدير جرام عيار 24 ≈ ${Math.round(g24)} جنيه، عيار 21 ≈ ${Math.round(g24 * 0.875)} جنيه، عيار 18 ≈ ${Math.round(g24 * 0.75)} جنيه (حساب تقريبي من السعر العالمي دون مصنعية، وقد يختلف عن سعر السوق المحلي)`; }
     doc.lines.push(l);
   } catch {}
-  if (doc.lines.length) { try { await env.NEWS.put('facts', JSON.stringify(doc)); } catch {} }
+  if (doc.lines.length) { try { await storePut(env, 'facts', JSON.stringify(doc)); } catch {} }
   return doc;
 }
 async function factsContext(env, ctx) {
   let doc = null;
-  try { doc = await env.NEWS.get('facts', 'json'); } catch {}
+  try { doc = await storeGet(env, 'facts', 'json'); } catch {}
   if (!doc) { try { doc = await refreshFacts(env); } catch {} }
   else if (Date.now() - doc.at > 2 * 3600 * 1000) ctx.waitUntil(refreshFacts(env).catch(() => {}));
   if (!doc || !doc.lines.length) return '';
@@ -844,7 +845,7 @@ function renderDigest(doc) {
 }
 async function newsContext(env, ctx, lastUser) {
   const dateLine = `\nالتاريخ والوقت الآن (توقيت القاهرة): ${cairoNow()}.`;
-  if (!env.NEWS) return dateLine;
+  if (!env.DB) return dateLine;
   const wantsTrends = TREND_RE.test(lastUser);
   const wantsNews = NEWS_RE.test(lastUser);
   if (!wantsTrends && !wantsNews) return dateLine;
@@ -856,7 +857,7 @@ async function newsContext(env, ctx, lastUser) {
       const explicit = /خبر|أخبار|اخبار|عاجل|حصل|بيحصل|news|headline|breaking|happening/i.test(lastUser);
       if (!wantsNews || ((wantsTrends || FACTS_RE.test(lastUser)) && !explicit)) return null;
       let d = null;
-      try { d = await env.NEWS.get('digest', 'json'); } catch {}
+      try { d = await storeGet(env, 'digest', 'json'); } catch {}
       if (!d) { try { d = await refreshDigest(env); } catch {} }
       else if (Date.now() - d.at > DIGEST_MAX_AGE_MS) ctx.waitUntil(refreshDigest(env).catch(() => {}));
       return d;
@@ -1464,7 +1465,7 @@ async function handleImage(env, prompt, ib, origin, capId) {
   const dbg = [];
   const dayKey = 'imgcap:' + new Date().toISOString().slice(0, 10) + ':' + capId;
   let used0 = 0;
-  try { used0 = parseInt(await env.NEWS.get(dayKey) || '0', 10) || 0; } catch (e) { /* ignore */ }
+  try { used0 = parseInt(await storeGet(env, dayKey) || '0', 10) || 0; } catch (e) { /* ignore */ }
   if (IMG_DAILY_CAP > 0 && used0 >= IMG_DAILY_CAP) return imgLimitResponse(origin, 'وصلت للحد اليومي لتوليد الصور (' + IMG_DAILY_CAP + ' صور). ' + IMG_RESET_TXT + '.');
   const ratio = IMG_SIZES[ib.ratio] ? ib.ratio : '1:1';
   const [w, h] = IMG_SIZES[ratio];
@@ -1514,9 +1515,9 @@ async function handleImage(env, prompt, ib, origin, capId) {
     return new Response(JSON.stringify({ type: 'error', error: { type: 'api_error', message: 'مولّد الصور مشغول دلوقتي — جرّب تاني كمان شوية' } }), { status: 503, headers: { 'Content-Type': 'application/json', ...dh, ...corsHeaders(origin) } });
   }
   try {
-    await env.NEWS.put(dayKey, String(used0 + 1), { expirationTtl: 172800 });
+    await storePut(env, dayKey, String(used0 + 1), { expirationTtl: 172800 });
     const gk = 'imgtotal:' + new Date().toISOString().slice(0, 10) + ':' + String(used).split('/').pop();
-    await env.NEWS.put(gk, String((parseInt(await env.NEWS.get(gk) || '0', 10) || 0) + 1), { expirationTtl: 172800 });
+    await storePut(env, gk, String((parseInt(await storeGet(env, gk) || '0', 10) || 0) + 1), { expirationTtl: 172800 });
   } catch (e) { /* ignore */ }
   return new Response(JSON.stringify({ image: img, mime: sniffImgMime(img), model: 'Modrek Image', width: w, height: h, prompt: finalPrompt }), {
     headers: { 'Content-Type': 'application/json', ...corsHeaders(origin) },
@@ -1924,8 +1925,8 @@ export default {
       ctx.waitUntil((async () => {
         try {
           const k = 'errs:' + new Date().toISOString().slice(0, 10);
-          const cur = Number(await env.NEWS.get(k)) || 0;
-          await env.NEWS.put(k, String(cur + 1), { expirationTtl: 172800 });
+          const cur = Number(await storeGet(env, k)) || 0;
+          await storePut(env, k, String(cur + 1), { expirationTtl: 172800 });
         } catch (e) {}
       })());
     }
@@ -1994,11 +1995,11 @@ export default {
       { const m = u.pathname.match(/^\/connect\/([a-z]+)\/callback$/); if (m) return handleConnectCallback(request, env, m[1], AUTHDEPS); }
       if (u.pathname === '/sync/data') return handleSyncGet(request, env, origin);
       if (u.pathname === '/memory') return handleMemory(request, env, origin, '/memory');
-      if (u.pathname === '/facts-status' && env.NEWS) {
+      if (u.pathname === '/facts-status' && env.DB) {
         const t0 = Date.now(); const d = await refreshFacts(env);
         return new Response(JSON.stringify({ ms: Date.now() - t0, lines: d.lines }), { headers: { 'Content-Type': 'application/json; charset=utf-8', ...corsHeaders(origin) } });
       }
-      if (u.pathname === '/trends-status' && env.NEWS) {
+      if (u.pathname === '/trends-status' && env.DB) {
         const t0 = Date.now(); const d = await refreshTrends(env);
         return new Response(JSON.stringify({ ms: Date.now() - t0, status: d.status, counts: Object.fromEntries(Object.entries(d.items).map(([k, v]) => [k, v.length])) }), { headers: { 'Content-Type': 'application/json', ...corsHeaders(origin) } });
       }
@@ -2007,8 +2008,8 @@ export default {
         let lines = [], err = ''; try { lines = q ? await liveNewsSearch(q) : []; } catch (e) { err = String((e && e.message) || e); }
         return new Response(JSON.stringify({ q, lines, err }), { headers: { 'Content-Type': 'application/json', ...corsHeaders(origin) } });
       }
-      if (u.pathname === '/news-status' && env.NEWS) {
-        const d = await env.NEWS.get('digest', 'json');
+      if (u.pathname === '/news-status' && env.DB) {
+        const d = await storeGet(env, 'digest', 'json');
         return new Response(JSON.stringify(d ? { updated: new Date(d.at).toISOString(), status: d.status, counts: Object.fromEntries(Object.entries(d.feeds).map(([k, v]) => [k, v.length])) } : { empty: true }), {
           headers: { 'Content-Type': 'application/json', ...corsHeaders(origin) },
         });
@@ -2498,7 +2499,7 @@ export default {
       const m = (e && e.message) || 'unknown';
       if (/limit|quota|exceed|usage|allocation|neurons/i.test(m)) {
         const hrs = /neuron/i.test(m) ? 3600 : 60;
-        if (!/cached/.test(m)) { cfExhaustedUntil = Date.now() + hrs * 1000; bucketDown(env, 'cloudflare', hrs * 3600, 'quota').catch(() => {}); ctx.waitUntil(env.NEWS.put('cf_exhausted', '1', { expirationTtl: hrs }).catch(() => {})); }
+        if (!/cached/.test(m)) { cfExhaustedUntil = Date.now() + hrs * 1000; bucketDown(env, 'cloudflare', hrs * 3600, 'quota').catch(() => {}); ctx.waitUntil(storePut(env, 'cf_exhausted', '1', { expirationTtl: hrs }).catch(() => {})); }
         const g = await anyChat(env, msgs, maxTokens, wantsStream, hard);
         if (g) { result = g; cleanStray = false; }
         else if (allBucketsCool(env)) return jsonError(429, 'الموديلات المجانية مشغولة دلوقتي، جرب بعد دقيقة', origin, 'rate_limit_error');

@@ -552,7 +552,10 @@ async function handleCallback(cq, env, ctx) {
     var stopC = keepTyping(env, chatId);
     try {
       if (jr.state === "rejected" || jr.state === "no-device") {
-        await tg(env, "sendMessage", { chat_id: chatId, text: jr.reason === "no_device" ? "مفيش جهاز مسجل على الرابط، فمفيش حاجة تتنفذ." : "مش قادر أبعت الأمر للاب توب دلوقتي." });
+        var why2 = jr.reason === "no_device" ? "مفيش جهاز مسجل على الرابط، فمفيش حاجة تتنفذ."
+          : jr.reason === "interactive_unsupported" ? "الأمر ده بيفتح نافذة على الشاشة، والبرنامج اللي على اللاب توب محتاج تحديث عشان أقدر أفتحها قدامك.\nمش هفتحها في مكان مش هتشوفه، فاستنى التحديث وابعته تاني."
+          : "مش قادر أبعت الأمر للاب توب دلوقتي.";
+        await tg(env, "sendMessage", { chat_id: chatId, text: why2 });
         return;
       }
       var txt = "شغّلته على اللاب توب. هبعتلك النتيجة أول ما تخلص.";

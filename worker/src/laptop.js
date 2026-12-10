@@ -119,10 +119,21 @@ export async function laptopStatus(env) {
   }
 }
 
-async function enqueue(env, cmd, requester, ttl) {
+// Anything that opens a window has to start in his own desktop session. A plain job would run it in
+// the connector's session, where he cannot see it, so a window-opening command is only ever enqueued
+// as interactive, and a device that does not support that is told to update instead of falling back.
+const GUI_LAUNCH = /(start-process|\bsaps\b|invoke-item|(^|[;&|]\s*)start\s|(^|[;&|]\s*)ii\s)/i;
+const GUI_APPS = /\b(notepad|calc|mspaint|explorer|chrome|msedge|firefox|winword|excel|powerpnt|outlook|spotify|vlc|paint)\b/i;
+export function opensWindow(cmd) {
+  const c = String(cmd || '');
+  if (/(-nonewwindow|-windowstyle\s+hidden)/i.test(c)) return false;
+  return GUI_LAUNCH.test(c) || GUI_APPS.test(c);
+}
+
+async function enqueue(env, cmd, requester, ttl, interactive) {
   return await ctl(env, '/v1/ctl/enqueue', {
     method: 'POST',
-    body: JSON.stringify({ requester: String(requester || ''), cmd: String(cmd), ttl: Number(ttl) || WRITE_TTL_SEC }),
+    body: JSON.stringify({ requester: String(requester || ''), cmd: String(cmd), ttl: Number(ttl) || WRITE_TTL_SEC, interactive: !!interactive }),
   });
 }
 
@@ -182,16 +193,21 @@ export async function startJob(env, chatId, personId, cmd, kind, requester) {
   const ttl = k === 'write' ? WRITE_TTL_SEC : READ_TTL_SEC;
   const id = crypto.randomUUID();
   const expires = new Date(Date.now() + ttl * 1000).toISOString();
+  const interactive = k === 'write' && opensWindow(c);
   let relayId = null;
   let state = 'queued';
   let reason = '';
   try {
-    const r = await enqueue(env, c, requester, ttl);
+    const r = await enqueue(env, c, requester, ttl, interactive);
     relayId = String(r.job_id || r.id || '');
     state = 'queued';
   } catch (e) {
     const st = (e && e.status) || 0;
-    if (st === 409) { state = 'no-device'; reason = 'no_device'; }
+    if (st === 409) {
+      const why = String((e.body && (e.body.error || e.body.code || e.body.message)) || '');
+      if (/interactive/i.test(why)) { state = 'rejected'; reason = 'interactive_unsupported'; }
+      else { state = 'no-device'; reason = 'no_device'; }
+    }
     else if (st === 429) { state = 'rejected'; reason = 'queue_full'; }
     else if (st === 401) { state = 'rejected'; reason = 'auth'; }
     else if (e && e.code === 'nokey') { state = 'rejected'; reason = 'not_configured'; }
@@ -200,7 +216,7 @@ export async function startJob(env, chatId, personId, cmd, kind, requester) {
   await env.DB.prepare(
     'INSERT INTO laptop_jobs (id, chat_id, person_id, cmd, kind, relay_id, state, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
   ).bind(id, String(chatId), String(personId), c, k, relayId, state, expires).run();
-  return { id, relay_id: relayId, state, kind: k, ttl, expires_at: expires, reason };
+  return { id, relay_id: relayId, state, kind: k, ttl, expires_at: expires, reason, interactive };
 }
 
 // One pass over this chat's open jobs: read what the relay has, close what is finished or dead.

@@ -3,6 +3,7 @@
 import { adminListPayments, adminDecide, liftSubmitBlock, setSubmitBlock, accountBlock, accountBlockMessage, REJECT_BLOCK_DAYS, REJECT_PERMANENT_AT, BILLING_CONFIG } from './billing.js';
 import { sharedCooldowns } from './router.js';
 import { drainEmailOutbox, ensureEmailSchema } from './notify_email.js';
+import { storeGet, storePut, storeDel } from './store.js';
 let adminSchemaOk = false;
 export async function ensureAdminSchema(env) {
   if (adminSchemaOk) return;
@@ -28,7 +29,7 @@ export function isAdminEmail(env, email) {
 }
 export async function getFlags(env) {
   let f = {};
-  try { f = JSON.parse((await env.NEWS.get('admin_flags')) || '{}'); } catch (e) { f = {}; }
+  try { f = JSON.parse((await storeGet(env, 'admin_flags')) || '{}'); } catch (e) { f = {}; }
   return { signups_open: f.signups_open !== false, announcement: String(f.announcement || '').slice(0, 300) };
 }
 async function audit(env, email, action, target) {
@@ -285,7 +286,7 @@ export async function handleAdmin(request, env, origin, deps, path) {
     try { rejectedToday = Number((await env.DB.prepare("SELECT COUNT(*) n FROM payment_requests WHERE status = 'rejected' AND decided_at >= ?").bind(dayStart).first()).n) || 0; } catch (e) {}
     try { blocksToday = Number((await env.DB.prepare('SELECT COUNT(*) n FROM payment_submit_blocks WHERE created_at >= ?').bind(dayStart).first()).n) || 0; } catch (e) {}
     let errorsToday = 0, cfExhausted = false;
-    try { errorsToday = Number(await env.NEWS.get('errs:' + day)) || 0; cfExhausted = (await env.NEWS.get('cf_exhausted')) === '1'; } catch (e) {}
+    try { errorsToday = Number(await storeGet(env, 'errs:' + day)) || 0; cfExhausted = (await storeGet(env, 'cf_exhausted')) === '1'; } catch (e) {}
     let flags = {};
     try { flags = await getFlags(env); } catch (e) {}
     return jsonOk({
@@ -384,7 +385,7 @@ export async function handleAdmin(request, env, origin, deps, path) {
       signups_open: typeof body.signups_open === 'boolean' ? body.signups_open : cur.signups_open,
       announcement: typeof body.announcement === 'string' ? body.announcement.slice(0, 300) : cur.announcement,
     };
-    await env.NEWS.put('admin_flags', JSON.stringify(next));
+    await storePut(env, 'admin_flags', JSON.stringify(next));
     await audit(env, me, 'flags', JSON.stringify(next).slice(0, 200));
     return jsonOk(next, origin);
   }

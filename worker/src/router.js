@@ -6,6 +6,7 @@
 // out of quota, every isolate learns it, so the next request does not waste its first second on a
 // model that cannot answer.
 
+import { storeGet, storePut, storeDel } from './store.js';
 export const PROVIDERS = [
   {
     id: 'gemini', label: 'Google Gemini (free tier)', keyEnv: 'GEMINI_API_KEY', paid: false,
@@ -67,12 +68,12 @@ export function modelsFor(env, need) {
 // ── shared cooldowns: { "groq:openai/gpt-oss-120b": 1796384459000, ... } ──
 let coolCacheAt = 0, coolCacheMap = {};
 export async function sharedCooldowns(env) {
-  if (!env.NEWS) return {};
+  if (!env.DB) return {};
   // Free KV allows very few writes and modest reads per day. Reading the map at most every 10s per worker instance
   // keeps the engine inside the free tier; a just-marked model may be retried once, which is cheap.
   if (Date.now() - coolCacheAt < 10000) return { ...coolCacheMap };
   try {
-    const raw = await env.NEWS.get(COOL_KEY);
+    const raw = await storeGet(env, COOL_KEY);
     if (!raw) return {};
     const map = JSON.parse(raw);
     const now = Date.now();
@@ -87,7 +88,7 @@ export async function sharedCooldowns(env) {
 
 let lastPersistAt = 0;
 export async function markCool(env, key, seconds) {
-  if (!env.NEWS || !key) return;
+  if (!env.DB || !key) return;
   try {
     const until = Date.now() + Math.max(30, Number(seconds) || 300) * 1000;
     coolCacheMap[key] = until; coolCacheAt = Date.now();
@@ -98,7 +99,7 @@ export async function markCool(env, key, seconds) {
     lastPersistAt = Date.now();
     const map = await sharedCooldowns(env);
     map[key] = until;
-    await env.NEWS.put(COOL_KEY, JSON.stringify(map), { expirationTtl: 7200 });
+    await storePut(env, COOL_KEY, JSON.stringify(map), { expirationTtl: 7200 });
   } catch (e) { /* never block a reply on health bookkeeping */ }
 }
 
@@ -142,12 +143,12 @@ export async function bucketDown(env, pid, seconds, why) {
   const u = USAGE.get(pid) || { req: 0, ok: 0, r429: 0, last: 0 };
   u.coolUntil = until; u.why = why || 'rate'; USAGE.set(pid, u);
   try {
-    if (!env.NEWS) return;
+    if (!env.DB) return;
     if (Date.now() - lastPersistAt < 30000) return; // free KV: a burst of 429s must not burn the write budget
     lastPersistAt = Date.now();
     const map = await sharedCooldowns(env);
     for (const m of p.models) map[pid + ':' + m.id] = until;
-    await env.NEWS.put(COOL_KEY, JSON.stringify(map), { expirationTtl: 7200 });
+    await storePut(env, COOL_KEY, JSON.stringify(map), { expirationTtl: 7200 });
   } catch (e) { /* never block a reply on bookkeeping */ }
 }
 export function bucketsDown(env) {

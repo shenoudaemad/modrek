@@ -2,6 +2,7 @@
 // clear-cut fraud signals. Blocking is automatic: the owner is told after the fact and can undo it from the admin page.
 import { BILLING_CONFIG } from './billing.js';
 import { verifyPageKey } from './admin.js';
+import { storeGet, storePut, storeDel } from './store.js';
 
 let secOk = false;
 export async function ensureSecuritySchema(env) {
@@ -229,10 +230,10 @@ export async function securityReport(env, sinceMs) {
     const heavy = (await env.DB.prepare("SELECT user_id, day, requests FROM usage_daily WHERE day >= date('now','-1 day') AND requests >= 400 ORDER BY requests DESC LIMIT 20").all()).results || [];
     heavy.forEach((h) => push({ type: 'request_rate', severity: 'soft', title: 'معدل طلبات أعلى بكتير من الطبيعي', detail: h.user_id + ' · ' + h.requests + ' طلب في ' + h.day, evidence: h, at: Date.now() }));
     const cur = adminList(env).sort().join(',');
-    let prev = null; try { prev = await env.NEWS.get('admin_list_hash'); } catch (e) {}
+    let prev = null; try { prev = await storeGet(env, 'admin_list_hash'); } catch (e) {}
     if (prev && prev !== cur) push({ type: 'admin_list_changed', severity: 'hard', title: 'قائمة الأدمن اتغيرت', detail: 'before: ' + prev + ' · now: ' + cur, evidence: { before: prev, now: cur }, at: Date.now() });
     // KV writes can be rate-limited on the free plan; never let the baseline write break the report.
-    try { await env.NEWS.put('admin_list_hash', cur); } catch (e) {}
+    try { await storePut(env, 'admin_list_hash', cur); } catch (e) {}
     // Screening for the pending payment rows: computed here, never used to approve anything on its own.
     // We cannot see the Vodafone wallet, and a made-up reference still looks well formed, so a clean row
     // means "nothing wrong on paper", not "the money arrived".
