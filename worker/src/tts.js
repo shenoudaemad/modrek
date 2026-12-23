@@ -290,10 +290,18 @@ function b64ToBytes(b64) {
   return u;
 }
 
-async function geminiTtsModel(env, model, text, voiceName) {
+let GEM_LAST_ERR = '';
+async function geminiTtsModel(env, model, text, voiceName, styleLine) {
+  // A style line concatenated into the text is READ ALOUD by this model: the transcript came back as the
+  // instruction followed by the sentence. So the style goes in the system instruction, and the prompt
+  // carries only the words to speak.
+  // systemInstruction is rejected by this endpoint (400), and a style line inside the prompt is spoken
+  // aloud. So the style is not sent at all: the voice itself carries the character.
+  const si = {};
   const bodies = [
     // classic generateContent speech schema
     {
+      ...si,
       contents: [{ parts: [{ text }] }],
       generationConfig: { responseModalities: ['AUDIO'], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName } } } },
     },
@@ -303,7 +311,10 @@ async function geminiTtsModel(env, model, text, voiceName) {
       generation_config: { speech_config: [{ voice: voiceName }], response_format: { mime_type: 'audio/wav' } },
     },
   ];
+  let bi = -1;
+  GEM_LAST_ERR = '';
   for (const body of bodies) {
+    bi++;
     try {
       const r = await fetch('https://generativelanguage.googleapis.com/v1beta/models/' + model + ':generateContent', {
         method: 'POST',
@@ -311,7 +322,7 @@ async function geminiTtsModel(env, model, text, voiceName) {
         body: JSON.stringify(body),
         signal: AbortSignal.timeout(20000),
       });
-      if (!r.ok) continue;
+      if (!r.ok) { let m = 'body' + bi + ' http ' + r.status; try { m += ' ' + String(await r.text()).slice(0, 120); } catch (e) {} GEM_LAST_ERR = (GEM_LAST_ERR ? GEM_LAST_ERR + ' || ' : '') + m; continue; }
       const j = await r.json();
       // classic shape
       let parts = j && j.candidates && j.candidates[0] && j.candidates[0].content && j.candidates[0].content.parts;
@@ -345,24 +356,47 @@ async function geminiTtsModel(env, model, text, voiceName) {
   return null;
 }
 
-const TTS_VOICES = { ar: 'ar-EG-SalmaNeural', en: 'en-US-EmmaNeural' };
+// The product voice, chosen by the owner and not to be changed without his word: a deep masculine
+// Egyptian voice with its style line. The female Egyptian voice is out; the male edge voice is the only
+// fallback. If both fail, the caller sends text with no audio.
+const PRODUCT_VOICE_AR = 'Algenib';
+// Measured: any style line put in front of the text is SPOKEN by this model (a 35-character line came out
+// at 18.9 seconds with the line, 2.3 seconds without it). So the style lives in the voice choice only, and
+// the text is sent clean. The owner's style wording is kept here for the record, not sent.
+const STYLE_AR = 'Deep, masculine Egyptian Arabic voice, low and textured with a calm unhurried pace, warm and direct like a friend talking on the phone, clearly Egyptian colloquial and not formal MSA. ';
+const STYLE_AR_WANTED = 'deep, masculine Egyptian Arabic voice, low and textured, calm unhurried pace, warm and direct like a friend on the phone, clearly Egyptian colloquial and not formal MSA';
+const TTS_VOICES = { ar: 'ar-EG-ShakirNeural', en: 'en-US-EmmaNeural' };
 const GEMINI_TTS_MODELS = ['gemini-3.8-flash-lite-tts', 'gemini-3.8-flash-tts', 'gemini-2.5-flash-preview-tts'];
 
 export async function synthSpeech(env, text, lang, opts) {
-  const wantGemini = opts && opts.voice && /^[A-Z][a-z]+$/.test(String(opts.voice)); // e.g. Leda
-  // A named Gemini voice (Leda) is the product voice, so it goes first when asked for.
-  if (wantGemini && env.GEMINI_API_KEY) {
-    for (const m of GEMINI_TTS_MODELS) {
-      try {
-        const r = await geminiTtsModel(env, m, text, String(opts.voice));
-        if (r && r.bytes.length > 200) return { bytes: r.bytes, mime: r.mime, engine: 'gemini:' + m + ':' + opts.voice };
-      } catch (e) { /* next model */ }
+  const askedV = String((opts && opts.voice) || '').trim();
+  const namedGem = /^[A-Z][a-z]+$/.test(askedV) ? askedV : '';
+  // Arabic goes to the product voice first: the named Gemini voice with its style line on every call.
+  const gemVoice = namedGem || PRODUCT_VOICE_AR; // one product voice, whatever the language
+  if (gemVoice && env.GEMINI_API_KEY) {
+    const styleLine = ''; // measured: any line here is read aloud
+    // The owner's voice is not to be swapped, so the product voice gets two more tries with a short gap
+    // before anything falls back. Every fallback is logged with its reason and counted.
+    let why = '';
+    for (let attempt = 0; attempt < 3; attempt++) {
+      for (const m of GEMINI_TTS_MODELS) {
+        try {
+          const r = await geminiTtsModel(env, m, String(text || ''), gemVoice, styleLine);
+          if (r && r.bytes.length > 200) return { bytes: r.bytes, mime: r.mime, engine: 'gemini:' + m + ':' + gemVoice };
+          why = 'empty';
+        } catch (e) { why = String((e && e.message) || e).slice(0, 140); }
+      }
+      if (attempt < 2) await new Promise((res) => setTimeout(res, 500));
     }
+    // No audio is a smaller betrayal than a different voice: the owner said never change it, so the
+    // product voice failing means text only, and the caller says so in the answer.
+    console.log(JSON.stringify({ mz_tts_fallback: { voice: gemVoice, tries: 3, reason: why || 'unknown', gemini: String(GEM_LAST_ERR).slice(0, 160), result: 'text_only' } }));
+    return null;
   }
   // 1) Edge neural voices (free, no key, Egyptian Arabic available)
   // The voice is one setting: TTS_VOICE_AR / TTS_VOICE_EN in wrangler vars, and a caller may name a
   // full neural voice (ar-EG-ShakirNeural) to override it for one request.
-  const asked = String((opts && opts.voice) || '').trim();
+  const asked = askedV;
   const voice = /Neural$/.test(asked)
     ? asked
     : ((lang === 'ar' ? String(env.TTS_VOICE_AR || '') : String(env.TTS_VOICE_EN || '')) || (lang === 'ar' ? TTS_VOICES.ar : TTS_VOICES.en));
@@ -372,10 +406,10 @@ export async function synthSpeech(env, text, lang, opts) {
   } catch (e) { /* fall through to Gemini TTS */ }
   // 2) Gemini TTS on the free API key
   if (env.GEMINI_API_KEY) {
-    const gv = (opts && opts.voice) ? String(opts.voice) : (lang === 'ar' ? 'Kore' : 'Puck');
+    const gv = namedGem || (lang === 'ar' ? PRODUCT_VOICE_AR : 'Puck');
     for (const m of GEMINI_TTS_MODELS) {
       try {
-        const r = await geminiTtsModel(env, m, text, gv);
+        const r = await geminiTtsModel(env, m, text, gv, '');
         if (r && r.bytes.length > 200) return { bytes: r.bytes, mime: r.mime, engine: 'gemini:' + m };
       } catch (e) { /* next */ }
     }

@@ -377,3 +377,55 @@ export async function ackAlerts(env, chatId, ids) {
   }
   return { acked: n };
 }
+
+// Website and Telegram use the same rows and alert sweep; there is no second sender.
+function websiteWatch(w) {
+  const rule = String(w.rule || '');
+  let kind = w.kind;
+  let value = rule;
+  if (kind === 'page') {
+    kind = /^(contains|absent):/.test(rule) ? 'url_contains' : 'url_changed';
+    value = rule.startsWith('absent:') ? '!' + rule.slice(7) : rule.startsWith('contains:') ? rule.slice(9) : '';
+  } else if (kind === 'price') { kind = 'price_below'; value = rule.replace(/^below:/, ''); }
+  else if (kind === 'mail') kind = 'gmail_new';
+  return { ...w, kind, rule: value, state: w.state === 'active' ? 'on' : w.state };
+}
+
+export async function websiteWatchList(env, owner) {
+  await ensureWatchSchema(env);
+  const r = await env.DB.prepare('SELECT id, kind, target, rule, label, interval_min, next_at, last_check, last_note, state, fails FROM watches WHERE person_id = ? ORDER BY created_at DESC LIMIT 50').bind(owner).all();
+  return (r.results || []).map(websiteWatch);
+}
+
+export async function websiteWatchCreate(env, owner, chat, b) {
+  const target = String(b.target || '').trim();
+  const rule = String(b.rule || '').trim();
+  let kind, encoded, dest = target;
+  if (b.kind === 'gmail_new') {
+    if (!rule || !/^(from|subject|contains):\S/i.test(rule)) throw new Error('invalid rule');
+    kind = 'mail'; encoded = rule; dest = 'mail';
+  } else {
+    const url = new URL(target);
+    if (url.protocol !== 'https:' && url.protocol !== 'http:') throw new Error('invalid url');
+    if (url.username || url.password) throw new Error('invalid url');
+    if (b.kind === 'url_changed') { kind = 'page'; encoded = 'hash'; }
+    else if (b.kind === 'url_contains' && rule.replace(/^!/, '').trim()) { kind = 'page'; encoded = rule.startsWith('!') ? 'absent:' + rule.slice(1).trim() : 'contains:' + rule; }
+    else if (b.kind === 'price_below' && Number(rule) > 0 && Number.isFinite(Number(rule))) { kind = 'price'; encoded = 'below:' + Number(rule); }
+    else throw new Error('invalid rule');
+  }
+  const w = await addWatch(env, owner, chat, kind, dest, encoded, b.label, b.interval_min);
+  return websiteWatch({ ...w, rule: encoded, state: 'active' });
+}
+
+export async function websiteWatchChange(env, owner, b, remove) {
+  await ensureWatchSchema(env);
+  const id = String(b.id || '');
+  if (!/^[a-f0-9-]{36}$/.test(id)) throw new Error('invalid watch');
+  if (remove) {
+    const r = await env.DB.prepare('DELETE FROM watches WHERE id = ? AND person_id = ?').bind(id, owner).run();
+    return { deleted: r.meta?.changes === 1 };
+  }
+  if (b.state !== 'on' && b.state !== 'off') throw new Error('invalid state');
+  const r = await env.DB.prepare('UPDATE watches SET state = ?, fails = 0, next_at = ? WHERE id = ? AND person_id = ?').bind(b.state === 'on' ? 'active' : 'off', nextAt(1), id, owner).run();
+  return { ok: r.meta?.changes === 1, state: b.state };
+}

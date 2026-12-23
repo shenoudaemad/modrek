@@ -12,7 +12,6 @@ import { signBotBody } from './bot.js';
 const RELAY_DEFAULT = 'https://laptop-relay.shenoudaemadofficialpage.workers.dev';
 const READ_TTL_SEC = 12 * 60 * 60;
 const WRITE_TTL_SEC = 15 * 60;
-const LIVE_WINDOW_SEC = 60;
 
 let _lapSchema = false;
 
@@ -90,35 +89,18 @@ async function ctl(env, path, init) {
   return body || {};
 }
 
-function lastSeenMs(v) {
-  if (typeof v === 'number') return v > 1e12 ? v : v * 1000;
-  const t = Date.parse(String(v || ''));
-  return isFinite(t) ? t : 0;
-}
-
 export async function laptopStatus(env) {
   try {
-    // The relay moved its status to /v1/status; the scoped key is refused on /v1/ctl/status.
-    const s = await ctl(env, '/v1/status');
-    const devices = Array.isArray(s.devices) ? s.devices : [];
-    let best = 0;
-    let host = null;
-    for (const d of devices) {
-      const ms = lastSeenMs(d.last_seen);
-      if (ms >= best) { best = ms; host = d.host || d.device_id || null; }
+    const s = await ctl(env, '/v1/ctl/online');
+    const seen = s.last_seen;
+    if (typeof s.online !== 'boolean' || (seen !== null && (!Number.isSafeInteger(seen) || seen < 0 || seen > 8640000000000000))) {
+      console.warn('Paired status unavailable: invalid response');
+      return { ok: false, online: false, last_seen: null };
     }
-    const ageSec = best ? Math.max(0, Math.round((Date.now() - best) / 1000)) : null;
-    return {
-      ok: true,
-      online: ageSec !== null && ageSec <= LIVE_WINDOW_SEC,
-      age_sec: ageSec,
-      device: host,
-      devices: devices.length,
-      pending: Number(s.pending_count || 0) || 0,
-    };
+    return { ok: true, online: s.online, age_sec: seen === null ? null : Math.max(0, Math.round((Date.now() - seen) / 1000)), last_seen: seen };
   } catch (e) {
-    const code = e && e.code === 'nokey' ? 'nokey' : (e && e.status === 401 ? 'auth' : 'unreachable');
-    return { ok: false, online: false, error: code, detail: String((e && e.message) || e).slice(0, 160) };
+    console.warn('Paired status unavailable', Number(e && e.status) || 'unreachable');
+    return { ok: false, online: false, last_seen: null };
   }
 }
 

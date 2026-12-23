@@ -1,3 +1,5 @@
+import { websiteWatchList, websiteWatchCreate, websiteWatchChange } from './watches.js';
+import { createSite, getSite, listSites, deleteSite, renderPage, buildPagePieces, addOrder, loanPayment, getSiteTool } from './sites.js';
 import { handleConnectStart, handleConnectCallback, handleConnectionsList, handleDisconnect, listProviders } from './connect.js';
 import { synthSpeech } from './tts.js';
 import { PRODUCT_FACTS, PRICING_ANSWER, PRICE_Q_RE, guardAnswer, COLLOQUIAL_RULE, MSA_RE } from './facts.js';
@@ -9,6 +11,7 @@ import { deepResearch, DEEP_RE } from './research.js';
 const ASKED_SRC_RE = /(مصادر|مصدر|مراجع|المراجع|روابط|لينكات|\bsources?\b|\breferences?\b)/i;
 import { PERSONA, LIGHT_PERSONA } from './persona.js';
 import { sharedCooldowns, markCool, isCool, describe as describeProviders, bucketDown, noteCall, allBucketsCool, bucketReport, simDown } from './router.js';
+import { arithAnswer } from './arith.js';
 const replyCache = new Map(); // short-lived answers for identical short questions
 import { toolCatalog, execTool, handleActionDecision, runPendingAction, listActionLog, agentLoop, blockedByScope, SCOPE_MSG, REAUTH_MSG, reauthProviders } from './agent.js';
 import { verifyBot, issueLinkCode, claimLinkCode, userIdForChat, unlinkChat } from './bot.js';
@@ -19,7 +22,7 @@ import { handleBilling, entitlement, hasMax, hasPro, dailyLimit, takeFree, refun
 import { handleAdmin, ensureAdminSchema, bumpUsage, isAdminEmail, getFlags } from './admin.js';
 import { drainEmailOutbox } from './notify_email.js';
 import { handleSecurityRoutes, noteAdminLogin, adminLoginBanned, isBlocked, checkUserSignals } from './security.js';
-import { fireDue, takeDueForUser, takeDueForBot, markBotDelivered, listReminders, deleteReminder, cairoLocalNow } from './reminders.js';
+import { fireDue, takeDueForUser, takeDueForBot, markBotDelivered, listReminders, deleteReminder, cairoLocalNow, cairoFromWords, addReminder } from './reminders.js';
 import { storeGet, storePut, storeDel } from './store.js';
 // modrek-ai: Modrek AI server. Chat and image generation, no API keys needed.
 
@@ -67,7 +70,7 @@ const LIVE_FACT_RE = /(بكام|سعر|أسعار|اسعار|دولار|الذه
 const SUPERLATIVE_RE = /مين\s+(أحسن|احسن|أفضل|افضل|أشهر|اشهر|أغلى|اغلى|أكبر|اكبر)/;
 function liveFactQuestion(t) { const s = String(t || ''); return LIVE_FACT_RE.test(s) || SUPERLATIVE_RE.test(s); }
 const PERSONA_HINT = PERSONA; // single source of truth: src/persona.js
-const RULES_HINT = '\n[ممنوع أي سطر داخلي] متكتبش أي سطر شرح لخطتك أو نيتك زي «النية الظاهرة:» أو «الهدف:» أو «الخطة:» أو «ملاحظة داخلية:». الكلام ده داخلي ومش بيتعرض للمستخدم، ولو ظهر يعتبر خطأ. اكتب الرد النهائي بس.';
+const RULES_HINT = '\n[ممنوع نشر قائمة الأسعار] ممنوع تكتب أسعار مُدرِك أو الباقات أو حدود الردود في رد عادي؛ الكلام ده بس لو المستخدم سأل عن السعر أو الاشتراك.\n[ممنوع أي سطر داخلي] متكتبش أي سطر شرح لخطتك أو نيتك زي «النية الظاهرة:» أو «الهدف:» أو «الخطة:» أو «ملاحظة داخلية:». الكلام ده داخلي ومش بيتعرض للمستخدم، ولو ظهر يعتبر خطأ. اكتب الرد النهائي بس.';
 const SHORT_HINT = '\n[لهجة] عامية مصرية طبيعية، إجابة قصيرة على قد السؤال، ابدأ بالجواب على طول، وممنوع تأليف أرقام أو وقائع. استخدم «؟».';
 const CONCISE_HINT = '\n[اللهجة إلزامية] ردّ بالعامية المصرية الطبيعية في كل إجابة، حتى في الأسئلة الصعبة والتحليلية والرأي، مثل صاحب بيتكلم مع صاحبه (إزاي، ده، مش، عشان، كده، دلوقتي، بيعمل). ممنوع الفصحى الرسمية وممنوع افتتاحيات زي: أهلاً بك، سأشرح لك، يُعتبر، يُعد، تجدر الإشارة، في الختام. ابدأ بالجواب على طول. المصطلحات التقنية تفضل زي ما هي. [قواعد الصياغة] 1) اكتب بالعامية المصرية بإملاء صحيح، وراجع كل كلمة قبل كتابتها (الهمزات، التاء المربوطة والهاء، الألف المقصورة، الضاد والظاء)، ولا تخلط أي حروف أو كلمات من لغات أخرى (صينية أو روسية أو هندية أو غيرها) داخل النص العربي. لا تضع أي كلمة إنجليزية وسط الجملة العربية، واستخدم المقابل العربي دائماً (مثل: اختبارات وليس Tests)؛ ويُستثنى فقط اسم تقني لا مقابل له. لا تبدأ النقطة بعلامة ترقيم. 2) اجعل طول الإجابة وتنظيمها على قدر السؤال: السؤال البسيط أو الاجتماعي يُجاب بجملة أو جملتين بدون عناوين ولا نقاط؛ السؤال المعلوماتي يأخذ فقرة قصيرة أو نقاطاً قليلة عند الحاجة فقط؛ والسؤال المركّب أو التحليلي يأخذ إجابة منظمة كاملة. لا تستخدم عناوين مرقمة ولا أقساماً إلا لو طلب المستخدم تفصيلاً. ابدأ بالإجابة مباشرة بدون مقدمات ولا تكرر السؤال، وأنهِ كل جملة بشكل كامل. 3) إن طُلب كود فأعطِ الكود داخل code block ثم سطراً واحداً للتوضيح بدون مقالة شرح، إلا إذا طُلب الشرح. 4) فكّر جيداً قبل الإجابة في الحسابات والمنطق والكود وتأكد من صحة الناتج. 5) ممنوع منعاً باتاً ذكر أسماء أي مصادر في إجابتك (جرائد، مواقع، قنوات، منصات، أدوات بيانات)، واستخدم المعلومات بشكل طبيعي دون إسناد. 6) الدقة أهم من الإجابة: اذكر فقط الوقائع الموجودة في البيانات الحية المرفقة أو التي أنت متأكد منها تماماً، وإن لم تكن متأكداً فقل صراحة ذلك ولا تخمّن ولا تخترع أرقاماً أو أسماء أو تفاصيل.';
 const DETAIL_HINT = '\n[اللهجة إلزامية] ردّ بالعامية المصرية الطبيعية في كل إجابة، حتى في الأسئلة الصعبة والتحليلية والرأي، مثل صاحب بيتكلم مع صاحبه (إزاي، ده، مش، عشان، كده، دلوقتي، بيعمل). ممنوع الفصحى الرسمية وممنوع افتتاحيات زي: أهلاً بك، سأشرح لك، يُعتبر، يُعد، تجدر الإشارة، في الختام. ابدأ بالجواب على طول. المصطلحات التقنية تفضل زي ما هي. [قواعد الصياغة] 1) اكتب بالعامية المصرية بإملاء صحيح، وراجع كل كلمة قبل كتابتها (الهمزات، التاء المربوطة والهاء، الألف المقصورة، الضاد والظاء)، ولا تخلط أي حروف أو كلمات من لغات أخرى (صينية أو روسية أو هندية أو غيرها) داخل النص العربي. لا تضع أي كلمة إنجليزية وسط الجملة العربية، واستخدم المقابل العربي دائماً (مثل: اختبارات وليس Tests)؛ ويُستثنى فقط اسم تقني لا مقابل له. لا تبدأ النقطة بعلامة ترقيم. 2) قدّم إجابة مفصلة وشاملة وعميقة: تمهيد قصير ثم شرح وافٍ بفقرات منظمة يغطي الموضوع من زوايا متعددة (التعريف، الخلفية والأسباب، التفاصيل، الأمثلة العملية، المزايا والعيوب، الخطوات، التنبيهات، الخلاصة) بحسب ما يناسب السؤال، مع أمثلة عند الحاجة. لا تختصر ولا تحذف تفاصيل مفيدة، وأنهِ كل جملة وفكرة بشكل كامل. 3) لا يوجد حد أقصى لعدد الكلمات. في الأسئلة الشرحية والتحليلية اكتب ما لا يقل عن 400 كلمة مقسمة إلى 5 أقسام أو أكثر، كل قسم بعنوان فرعي قصير ثم فقرة أو فقرتين شارحتين بتفصيل، وفي الأسئلة البسيطة والتحية أجب بإيجاز طبيعي. من غير حشو أو تكرار. 4) إن طُلب كود فأعطِ الكود داخل code block مع نقاط شرح قصيرة. 5) ممنوع منعاً باتاً ذكر أسماء أي مصادر في إجابتك (جرائد، مواقع، قنوات، منصات، أدوات بيانات)، واستخدم المعلومات بشكل طبيعي دون إسناد. 6) الدقة أهم من الإجابة: اذكر فقط الوقائع الموجودة في البيانات الحية المرفقة أو التي أنت متأكد منها تماماً، وإن لم تكن متأكداً فقل صراحة ذلك ولا تخمّن ولا تخترع أرقاماً أو أسماء أو تفاصيل.';
@@ -161,6 +164,27 @@ function sseEvent(obj) {
 // Gemini free-tier fallback. Strongest models first; each is limited to ~20 requests/day/project on the free tier, so
 // they are skipped for a while after a 429 and the next model starts at once. Starts are staggered (hedged) so a slow
 // or overloaded model never holds the reply: first stream to answer wins, the rest are cancelled.
+// Arabic is where the small models fail: they win a first-token race and answer with broken words,
+// fused words and stray letters. When the question is Arabic the strong writers go first and the
+// small ones are only insurance, so a fast model can no longer decide what he reads.
+const ARABIC_RE = /[\u0600-\u06FF]/;
+const GEMINI_ORDER_AR = [
+  { m: 'gemini-3.8-flash', at: 0, strong: true },
+  { m: 'gemini-3.6-flash', at: 250, strong: true },
+  { m: 'gemini-4-hydrogen', at: 900, strong: true },
+  { m: 'gemini-3.5-flash-lite', at: 1400 },
+  { m: 'gemini-3.1-flash-lite', at: 1600 },
+  { m: 'gemma-4-26b-a4b-it', at: 2000, peek: true },
+];
+function wantsArabicQuality(msgs) {
+  const last = msgs && msgs.length ? msgs[msgs.length - 1] : null;
+  const text = String((last && last.content) || '');
+  if (ARABIC_RE.test(text)) return true;
+  // The system prompt is Arabic for the bot and for the site, so an Arabic system block counts too
+  // unless the question itself is clearly another language.
+  const sys = (msgs || []).find((m) => m && m.role === 'system');
+  return !!sys && ARABIC_RE.test(String(sys.content || '')) && !/[a-zA-Z]{4,}/.test(text);
+}
 const GEMINI_ORDER = [
   // Race from t=0: the three fast models start together and the first to show real text wins (losers are cancelled).
   // Slower models join within ~1s as insurance. Models that 429 twice are skipped for an hour (health tracking).
@@ -250,11 +274,15 @@ async function geminiOnce(env, model, msgs, maxTokens, stream, ac, ms, strong, p
 }
 
 // Groq free tier: fast open models on a separate quota. gpt-oss-120b reasons well and is the second hop after Gemini/CF.
-const GROQ_MODELS = ['openai/gpt-oss-120b', 'qwen/qwen3.8-27b', 'openai/gpt-oss-20b'];
+// The reviewer's home is its own Groq model, and the answering lane no longer uses it: that model's
+// quota belongs to review calls, so an answer cannot spend it.
+const REVIEW_GROQ_MODEL = 'qwen/qwen3.8-27b';
+const GROQ_MODELS = ['openai/gpt-oss-120b', 'openai/gpt-oss-20b'];
 const groqCool = new Map();
-async function groqChat(env, msgs, maxTokens, stream, hard) {
+async function groqChat(env, msgs, maxTokens, stream, hard, only) {
   if (!env.GROQ_API_KEY) return null;
-  for (const model of GROQ_MODELS) {
+  const list = only ? [only] : GROQ_MODELS;
+  for (const model of list) {
     if (groqCool.get(model) > Date.now() || isCool(env, 'groq:' + model)) continue;
     const t0 = Date.now();
     try {
@@ -306,15 +334,92 @@ async function orChat(env, msgs, maxTokens, stream, hard) {
   }
   return null;
 }
-async function anyChat(env, msgs, maxTokens, stream, hard) {
+// An advice or opinion question is where a person notices the writing, so the strong writer goes first
+// with a deadline. It reads more like a person and it is slow (17 to 35 seconds in today's measurements),
+// which is why a factual one-liner never waits for it: it stays on the race.
+function isAdviceAsk(q) {
+  const t = String(q || '');
+  if (!t) return false;
+  if (/^\s*(ازاي|إزاي|ازاى|إزاى)/.test(t)) return true;
+  if (/(رايك|رأيك|أفضل|افضل|أحسن|احسن|تنصح|أنصح|انصح|أعمل|اعمل|أبدأ|ابدأ|أختار|اختار|منين)/.test(t)) return true;
+  return ADVICE_RE.test(t);
+}
+async function strongOnce(env, msgs, maxTokens) {
+  if (!env.GEMINI_API_KEY) return null;
+  const ac = new AbortController();
+  const timer = setTimeout(() => { try { ac.abort(); } catch (e) {} }, 12000);
+  try {
+    const r = await geminiOnce(env, 'gemini-3.8-flash', msgs, maxTokens, false, ac, 12000, true, false, true);
+    if (r && r.response) return r;
+    return null;
+  } catch (e) { return null; }
+  finally { clearTimeout(timer); }
+}
+
+async function anyChat(env, msgs, maxTokens, stream, hard, opts) {
   const small = msgs.reduce((n, m) => n + String(m.content).length, 0) < 24000;
-  if (hard && small) { const g = await groqChat(env, msgs, maxTokens, stream, true); if (g) return g; }
+  const ar = wantsArabicQuality(msgs);
+  if (opts && opts.strongFirst && ar) {
+    const strong = await strongOnce(env, msgs, maxTokens);
+    if (strong) {
+      // The strong writer is slower, so its answer is checked by the same free rules before it is used.
+      // If it fails them, the race answers instead: a slow wait that ends in a held answer is the worst
+      // of both.
+      const q0 = String((msgs[msgs.length - 1] || {}).content || '');
+      const fm = fastMeaning(String(strong.response || ''), q0);
+      if (fm && fm.ok) { console.log(JSON.stringify({ mz_strong_win: { chars: String(strong.response || '').length } })); return strong; }
+      console.log(JSON.stringify({ mz_strong_miss: { why: 'rules:' + ((fm && fm.rule) || 'unknown') } }));
+    } else {
+      console.log(JSON.stringify({ mz_strong_miss: { why: 'deadline' } }));
+    }
+  }
+  // Arabic is the product: the strong writers go first, the lighter Gemini writer is the fallback that
+  // still sounds Egyptian, and Groq's writer is the last resort because it reads like a consultant.
+  // It also keeps the Groq pool free for the reviewer, which is the lane that decides what he reads.
+  if (hard && small && !ar) { const g = await groqChat(env, msgs, maxTokens, stream, true); if (g) return g; }
   const r = await geminiChat(env, msgs, maxTokens, stream, hard);
   if (r) return r;
+  if (ar) {
+    const o = await orChat(env, msgs, maxTokens, stream, hard);
+    if (o) return o;
+    return small ? groqChat(env, msgs, maxTokens, stream, hard) : null;
+  }
   const g2 = small ? await groqChat(env, msgs, maxTokens, stream, hard) : null;
   if (g2) return g2;
   return orChat(env, msgs, maxTokens, stream, hard);
 }
+// NVIDIA Nemotron (free developer endpoint, OpenAI-compatible). Measured on five Arabic questions it
+// wrote MSA, invented prices the user never gave, and twice dropped a CJK word into an Arabic sentence,
+// so it is never the Arabic writer and never the Arabic fallback: a busy line is better than that.
+// It answers English and code only, and only for a signed bot call or a Max account, which is the
+// scope the owner named. Everything else keeps the lanes it already has.
+async function nemotronChat(env, msgs, maxTokens) {
+  const key = String(env.NVIDIA_API_KEY || '');
+  if (!key) return null;
+  try {
+    const ac = new AbortController();
+    const timer = setTimeout(() => ac.abort(), 45000);
+    const r = await fetch('https://integrate.api.nvidia.com/v1/chat/completions', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', authorization: 'Bearer ' + key },
+      signal: ac.signal,
+      body: JSON.stringify({
+        model: 'nvidia/nemotron-3-ultra-550b-a55b',
+        messages: msgs,
+        max_tokens: Math.max(200, Math.min(Number(maxTokens) || 700, 1200)),
+        stream: false,
+      }),
+    });
+    clearTimeout(timer);
+    if (!r.ok) return null;
+    const j = await r.json().catch(() => null);
+    const t = j && j.choices && j.choices[0] && j.choices[0].message && j.choices[0].message.content;
+    if (!t) return null;
+    lastGem = { model: 'nemotron-3-ultra', ms: 0 };
+    return { response: String(t), usage: (j && j.usage) || null };
+  } catch (e) { return null; }
+}
+
 // Cross-provider hedge. Measured 2026-12-05 on the live worker: Groq's qwen3.8-27b showed first visible text in
 // 0.53-0.56s and gpt-oss-120b in 1.0-1.7s, while Gemini flash-lite took 3.4-3.7s to first text and 4.8-5.4s total on
 // the same question, and one OpenRouter free model took 5.4s. So the preferred engine still goes first, but if it has
@@ -348,7 +453,7 @@ async function groqHedge(env, msgs, maxTokens) {
 }
 // Speed lane: first visible text wins, not headers. Returns null if nothing shows text in 6.5s.
 let lastLane = '', lastCfErr = '';
-async function fastLane(env, msgs, maxTokens, hard) {
+async function fastLane(env, msgs, maxTokens, hard, opts) {
   let won = false;
   lastLane = ''; lastCfErr = '';
   const pick = (mk, name) => (async () => {
@@ -372,9 +477,13 @@ async function fastLane(env, msgs, maxTokens, hard) {
       pick(mk, name).then((v) => { live--; if (v) finish(v); else if (live === 0) finish(null); });
     };
     // Text never goes to Workers AI any more: those neurons are the image budget.
-    start(() => anyChat(env, msgs, maxTokens, true, hard), 'engine');
-    timers.push(setTimeout(() => { if (!won && !done) start(() => groqHedge(env, msgs, maxTokens), 'hedge'); }, 1100));
-    timers.push(setTimeout(() => { if (!done) finish(null); }, 6500));
+    start(() => anyChat(env, msgs, maxTokens, true, hard, opts), 'engine');
+    // Arabic: the Groq hedge answered with broken words, invented words and stray Latin tokens
+    // ("شارع.channel السويس"), so it does not answer Arabic at all any more. The engine lane races the
+    // strong writers, and a stall falls through to the non-stream answer below instead of a fast bad one.
+    const arQ = wantsArabicQuality(msgs);
+    if (!arQ) timers.push(setTimeout(() => { if (!won && !done) start(() => groqHedge(env, msgs, maxTokens), 'hedge'); }, 1100));
+    timers.push(setTimeout(() => { if (!done) finish(null); }, arQ ? 9000 : 6500));
   });
 }
 async function geminiChat(env, msgs, maxTokens, stream, hard) {
@@ -405,12 +514,22 @@ async function geminiChat(env, msgs, maxTokens, stream, hard) {
 async function geminiChatOnce(env, msgs, maxTokens, stream, attempt, hard) {
   const ms = hard ? (stream ? 20000 : 60000) : 5000; // do not abort slow-but-alive models early: hedged racers already cover slowness
   const now = Date.now();
-  let base = hard ? [...GEMINI_ORDER.filter((o) => o.strong), ...GEMINI_ORDER.filter((o) => !o.strong)].map((o, i) => ({ ...o, at: i * 1500 })) : GEMINI_ORDER;
+  let base = hard ? [...GEMINI_ORDER.filter((o) => o.strong), ...GEMINI_ORDER.filter((o) => !o.strong)].map((o, i) => ({ ...o, at: i * 1500 }))
+    : (wantsArabicQuality(msgs) ? GEMINI_ORDER_AR : GEMINI_ORDER);
   let order = base.filter((o) => !(geminiCool.get(o.m) > now) && !isCool(env, 'gemini:' + o.m));
   // Every model cooling: do not call one anyway. Return at once so the next provider answers.
   if (!order.length) return null;
   // shift start times so cooled-down models do not leave a gap
-  const step = order.map((o, i) => ({ ...o, at: Math.min(o.at, i * 150) }));
+  let step;
+  if (!hard && wantsArabicQuality(msgs)) {
+    // Arabic: the small writers are insurance only. They start after the strong writers have had a real
+    // head start, so winning the first-token race can no longer put a broken word in front of him.
+    const strong = order.filter((o) => o.strong);
+    const weak = order.filter((o) => !o.strong);
+    step = [...strong.map((o, i) => ({ ...o, at: Math.min(o.at, i * 150) })), ...weak.map((o, i) => ({ ...o, at: 4500 + i * 300 }))];
+  } else {
+    step = order.map((o, i) => ({ ...o, at: Math.min(o.at, i * 150) }));
+  }
   const acs = step.map(() => new AbortController());
   const timers = [];
   const started = step.map(() => false);
@@ -441,10 +560,12 @@ async function geminiChatOnce(env, msgs, maxTokens, stream, attempt, hard) {
 const FOREIGN_SCRIPT = /[\u0400-\u04FF\u0370-\u03FF\u0590-\u05FF\u0900-\u097F\u4E00-\u9FFF\u3040-\u30FF\uAC00-\uD7AF]+/g;
 function stripForeign(t) { return String(t).replace(FOREIGN_SCRIPT, ' ').replace(/[ \t]{2,}/g, ' '); }
 function stripMarks(t) { return String(t).split(/(```[\s\S]*?(?:```|$)|`[^`\n]*`)/).map((x, i) => (i % 2 ? x : x.replace(/={2,}/g, ''))).join(''); }
-function liveSSE(aiStream, model, clean, userText) {
+function liveSSE(aiStream, model, clean, userText, proof, cont, regen, env) {
   const enc = new TextEncoder();
   const dec = new TextDecoder();
-  const send = (c, o) => c.enqueue(enc.encode(sseEvent(o)));
+  let collecting = typeof proof === 'function';
+  let streamErr = null;
+  const send = (c, o) => { if (collecting && o && o.type === 'content_block_delta') return; c.enqueue(enc.encode(sseEvent(o))); };
   let buf = '';
   let usage = null;
   let finish = null;
@@ -495,7 +616,9 @@ function liveSSE(aiStream, model, clean, userText) {
         // Latin word glued to Arabic letters with no space is a model glitch (e.g. "يraises")
         t = t.replace(/([\u0600-\u06FF])[A-Za-z]+/g, '$1');
         if (lastArabic) t = t.replace(/^[A-Za-z]+/, '');
-        if (!t.includes('`')) t = t.replace(/(^|[\s\u0600-\u06FF])[a-z]{1,6}(?=$|[\s\u0600-\u06FF.,،؟!:])/g, '$1').replace(/ {2,}/g, ' ');
+        // Backstop for a stray Latin token glued into Arabic text (any length, also after a dot or bracket).
+        // A URL or a code span is never touched: the guards on either side exclude ":", "/" and backticks.
+        if (!t.includes('`')) t = t.replace(/(^|[\s\u0600-\u06FF.,،؟!:;()\-])[a-z]{1,20}(?![:\-.\/\w])(?=$|[\s\u0600-\u06FF.,،?:;()\-])/g, '$1').replace(/ {2,}/g, ' ');
       }
       if (!t) return;
       lastArabic = /[\u0600-\u06FF]$/.test(t);
@@ -559,7 +682,33 @@ function liveSSE(aiStream, model, clean, userText) {
           if (!META_START_RE.test(tail)) send(c, { type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: tail } });
         }
       } catch (e) {
-        send(c, { type: 'error', error: { type: 'api_error', message: 'AI stream error: ' + ((e && e.message) || 'unknown') } });
+        streamErr = String((e && e.message) || e).slice(0, 120);
+        try { console.error('stream_cut', streamErr); } catch (e2) {}
+        if (!collecting) send(c, { type: 'error', error: { type: 'api_error', message: 'AI stream error' } });
+      }
+      // The provider stopped at its own token limit: ask for the rest instead of sending half a sentence.
+      const cutTail = /[\u0600-\u06FF]\s*$/.test(emitted) && (emitted.trim().split(/\s+/).pop() || '').length <= 2;
+      if ((finish === 'length' || streamErr || finish === null || cutTail) && typeof cont === 'function' && emitted.trim()) {
+        try {
+          const more = await cont(emitted);
+          const add = String(more || '').trim();
+          if (add && !emitted.trim().endsWith(add.slice(0, 20))) emitted = emitted.replace(/\s+$/, '') + ' ' + add;
+        } catch (e) {}
+      }
+      // The answer is held back until it has been read once, so a broken word never reaches him.
+      if (collecting) {
+        collecting = false;
+        let finalText = emitted;
+        if (typeof proof === 'function') {
+          const g = langOfText(userText) === 'ar' ? await gateArabic(env, emitted, regen, userText) : await gateEnglish(env, emitted, regen);
+          finalText = g.text;
+          if (g.held) { const hk = String(userText || '').slice(0, 200); const rec = HELD_RECENT.get(hk) || { n: 0, at: 0 }; HELD_RECENT.set(hk, { n: rec.n + 1, at: Date.now() }); }
+          else { const ck2 = String(userText || '').trim().slice(0, 300); if (ck2 && g.text && g.text.length < 2000) GATED_CACHE.set(ck2, { text: finishTail(lintArabic(latinDigitsInCode(g.text), userText)), exp: Date.now() + GATED_TTL_MS }); }
+        }
+        finalText = finishTail(lintArabic(latinDigitsInCode(finalText), userText));
+        try { const mh = msaHits(finalText); if (mh.length) console.log(JSON.stringify({ mz_msa: { hits: mh, chars: finalText.length } })); } catch (e) {}
+        emitted = finalText;
+        if (finalText.trim()) send(c, { type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: finalText } });
       }
       // A currency figure that slipped through mid-stream never stands alone: follow it with the fixed answer.
       const fix = guardAnswer(emitted, userText);
@@ -588,7 +737,7 @@ const FEEDS = [
   { id: 'f24', name: 'فرانس 24', group: 'world', url: 'https://www.france24.com/ar/rss', max: 3 },
   { id: 'bbc_en', name: 'BBC News', group: 'world', url: 'https://feeds.bbci.co.uk/news/world/rss.xml', max: 3 },
   // egypt
-  { id: 'youm7', name: 'اليوم السابع', group: 'egypt', url: 'https://m.youm7.com/rss/SectionRss?SectionID=319', max: 5 },
+  { id: 'sky', name: 'سكاي نيوز عربية', group: 'world', url: 'https://www.skynewsarabia.com/rss', max: 5 },
   { id: 'masry', name: 'المصري اليوم', group: 'egypt', url: 'https://www.almasryalyoum.com/rss/rssfeeds', max: 3 },
   { id: 'veto', name: 'فيتو', group: 'egypt', url: 'https://www.vetogate.com/rss.aspx', max: 4 },
   { id: 'egind', name: 'Egypt Independent', group: 'egypt', url: 'https://www.egyptindependent.com/feed/', max: 3 },
@@ -596,10 +745,26 @@ const FEEDS = [
 const NEWS_RE = /خبر|أخبار|اخبار|عاجل|آخر|اخر|أخر|احدث|أحدث|جديد|حصل|حصلت|بيحصل|يحدث|يحصل|حاصل|النهارده|النهاردة|اليوم|الليلة|الليله|دلوقتي|دلوقت|حالياً|حاليا|الآن|الان|هذا الأسبوع|الأسبوع|الاسبوع|الشهر|السنة|2025|2026|مؤخر|قريب|مستجد|مباراة|ماتش|نتيجة|دوري|كأس|سعر|أسعار|اسعار|الدولار|الذهب|الجنيه|بورصة|طقس|الجو|رئيس|وزير|انتخاب|حرب|غزة|اسرائيل|إسرائيل|أوكرانيا|السودان|إيران|ايران|اليمن|سوريا|لبنان|ترامب|news|latest|headline|breaking|happening|today|tonight|now|current|currently|recent|update|score|price|weather|president|war|election|who won|202[5-9]/i;
 const TREND_RE = /تريند|ترند|trend|الأكثر بحث|الاكثر بحث|مشهور|رايج|بيتكلموا|بيتحدثوا|سوشيال|فيسبوك|تويتر|تيك ?توك|viral|فيروس/i;
 const UA = 'Mozilla/5.0 (compatible; ModrekNewsBot/1.0)';
+// Feeds redirect, and some of them redirect in a circle (m.youm7 <-> www.youm7 did it for a day and the
+// worker's own fetch gave up with "too many redirects"). Following the hops here means a feed that
+// bounces still lands on the page, and a real loop is reported as one instead of as a mystery.
 async function getText(url, accept) {
-  const r = await fetch(url, { headers: { 'User-Agent': UA, Accept: accept || '*/*' }, signal: AbortSignal.timeout(6000), cf: { cacheTtl: 300 } });
-  if (!r.ok) throw new Error('HTTP ' + r.status);
-  return r.text();
+  let u = String(url || '');
+  const seen = new Set();
+  for (let hop = 0; hop < 4; hop++) {
+    if (seen.has(u)) throw new Error('redirect loop at ' + hop);
+    seen.add(u);
+    const r = await fetch(u, { headers: { 'User-Agent': UA, Accept: accept || '*/*' }, redirect: 'manual', signal: AbortSignal.timeout(6000), cf: { cacheTtl: 300 } });
+    if (r.status >= 300 && r.status < 400) {
+      const loc = r.headers.get('location');
+      if (!loc) throw new Error('HTTP ' + r.status);
+      u = new URL(loc, u).toString();
+      continue;
+    }
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    return r.text();
+  }
+  throw new Error('too many redirects');
 }
 // Free public trend sources only (no scraping of X/Facebook/Instagram/TikTok, Reddit blocks Workers).
 const TRENDS = [
@@ -673,6 +838,27 @@ function cleanTitle(t) {
   t = decodeEntities(t).replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim();
   return t.length > 110 ? t.slice(0, 107) + '...' : t;
 }
+// Youm7 dates look like "السبت، 12 ديسمبر 2026 09:00 ص" and Date.parse cannot read them, so every youm7
+// item arrived with no time at all: it could not be aged and the news path dropped it. This reads the
+// Arabic month names and the ص/م marker, with Cairo's offset.
+const AR_MONTHS = { 'يناير': 0, 'فبراير': 1, 'مارس': 2, 'أبريل': 3, 'ابريل': 3, 'إبريل': 3, 'مايو': 4, 'يونيو': 5, 'يونيه': 5, 'يوليو': 6, 'يوليه': 6, 'أغسطس': 7, 'اغسطس': 7, 'سبتمبر': 8, 'أكتوبر': 9, 'اكتوبر': 9, 'نوفمبر': 10, 'ديسمبر': 11 };
+function parseFeedDate(raw) {
+  const t = String(raw || '').trim();
+  if (!t) return NaN;
+  const d = Date.parse(t);
+  if (!isNaN(d)) return d;
+  const m = t.match(/(\d{1,2})\s+([\u0600-\u06FF]+)\s+(\d{4})(?:\s+(\d{1,2}):(\d{2}))?(?:\s*([\u0635\u0645]|AM|PM))?/);
+  if (!m) return NaN;
+  const mon = AR_MONTHS[m[2]];
+  if (mon === undefined) return NaN;
+  let h = Number(m[4] || 0);
+  const min = Number(m[5] || 0);
+  const ap = m[6];
+  if ((ap === 'ص' || ap === 'AM') && h === 12) h = 0;
+  if ((ap === 'م' || ap === 'PM') && h < 12) h += 12;
+  return Date.UTC(Number(m[3]), mon, Number(m[1]), h - 2, min);
+}
+
 function parseItems(xml, max) {
   const out = [];
   const re = /<item[\s>][\s\S]*?<\/item>/g;
@@ -683,7 +869,7 @@ function parseItems(xml, max) {
     const title = cleanTitle(tm[1]);
     if (title.length < 8) continue;
     const dm = /<pubDate>([^<]+)<\/pubDate>/.exec(m[0]);
-    const ts = dm ? Date.parse(dm[1]) : NaN;
+    const ts = dm ? parseFeedDate(dm[1]) : NaN;
     if (!isNaN(ts) && Date.now() - ts > ITEM_MAX_AGE_MS) continue;
     out.push({ t: title, ts: isNaN(ts) ? 0 : ts });
   }
@@ -728,7 +914,7 @@ async function liveNewsSearch(q) {
     let title = decodeEntities(tm[1].replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1')).replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim();
     let src = ''; const k = title.lastIndexOf(' - '); if (k > 20) { src = title.slice(k + 3); title = title.slice(0, k); }
     const bs = /<News:Source>([^<]+)<\/News:Source>/.exec(m[0]); if (bs && !src) src = decodeEntities(bs[1]);
-    const dm = /<pubDate>([^<]+)<\/pubDate>/.exec(m[0]); const ts = dm ? Date.parse(dm[1]) : NaN;
+    const dm = /<pubDate>([^<]+)<\/pubDate>/.exec(m[0]); const ts = dm ? parseFeedDate(dm[1]) : NaN;
     if (title.length < 8 || isNaN(ts) || Date.now() - ts > ITEM_MAX_AGE_MS) continue;
     raw.push({ t: title.length > 130 ? title.slice(0, 127) + '...' : title, ts, src });
   }
@@ -746,37 +932,84 @@ function searchQuery(text) {
   const q = toks.join(' ').trim();
   return q.length >= 3 ? q.slice(0, 80) : '';
 }
-async function fetchFeed(f) {
-  const r = await fetch(f.url, {
-    headers: { 'User-Agent': 'Mozilla/5.0 (compatible; ModrekNewsBot/1.0)', Accept: 'application/rss+xml, application/xml, text/xml, */*' },
-    signal: AbortSignal.timeout(8000),
-    cf: { cacheTtl: 300 },
-  });
-  if (!r.ok) throw new Error('HTTP ' + r.status);
-  return parseItems(await r.text(), f.max);
+// One feed can have more than one address. youm7 bounces between its desktop and mobile hosts from inside
+// Cloudflare's network even when the page itself is fine, so a single URL was a single point of failure:
+// try each address in turn, and try the whole list twice before giving up.
+async function fetchFeed(f, via) {
+  const urls = [f.url, ...(f.alt || [])].filter(Boolean);
+  let last = null;
+  for (let pass = 0; pass < 2; pass++) {
+    for (let i = 0; i < urls.length; i++) {
+      if (via) via.push(urls[i]);
+      try {
+        const txt = await getText(urls[i], 'application/rss+xml, application/xml, text/xml, */*');
+        const items = parseItems(txt, f.max);
+        if (items.length) { if (via) via.served = urls[i]; return items; }
+        last = new Error('empty');
+      } catch (e) { last = e; }
+      if (pass === 0 && i === 0) await new Promise((r) => setTimeout(r, 400));
+    }
+  }
+  throw last || new Error('fail');
 }
-async function refreshDigest(env) {
-  const res = await Promise.allSettled(FEEDS.map(fetchFeed));
-  const feeds = {};
-  const status = {};
-  res.forEach((r, i) => {
-    const f = FEEDS[i];
-    if (r.status === 'fulfilled' && r.value.length) {
-      feeds[f.id] = r.value;
-      status[f.id] = r.value.length;
-    } else status[f.id] = 'fail: ' + ((r.reason && r.reason.message) || 'empty');
-  });
-  // keep previous items for feeds that failed this round
+// persist:false computes a full round and writes nothing. The owner probe uses it so a check on a
+// candidate version cannot touch the store the live digest lives in.
+async function refreshDigest(env, opts) {
+  const persist = !(opts && opts.persist === false);
+  // Three feeds at a time. Eight at once, each one able to open several connections while it follows
+  // redirects, ran into the runtime's open-connection ceiling and took most of the list down with it.
+  // The stored document is read before the round starts: it carries how many rounds in a row each feed
+  // has failed, which is what turns three failures into a visible "متدهور" instead of a silent drop.
   let prev = null;
   try { prev = await storeGet(env, 'digest', 'json'); } catch {}
-  const doc = { at: Date.now(), feeds: {}, status };
+  const prevFails = (prev && prev.fails) || {};
+  const feeds = {};
+  const status = {};
+  const err = {};
+  const fails = {};
+  const queue = FEEDS.slice();
+  const worker = async () => {
+    for (;;) {
+      const f = queue.shift();
+      if (!f) return;
+      try {
+        const items = await fetchFeed(f);
+        if (items && items.length) { feeds[f.id] = items; status[f.id] = items.length; fails[f.id] = 0; }
+        else { status[f.id] = 'fail: empty'; err[f.id] = 'empty'; fails[f.id] = (prevFails[f.id] || 0) + 1; }
+      } catch (e) { const m = String((e && e.message) || e); status[f.id] = 'fail: ' + m.slice(0, 80); err[f.id] = m.slice(0, 160); fails[f.id] = (prevFails[f.id] || 0) + 1; }
+    }
+  };
+  await Promise.all([worker(), worker(), worker()]);
+  // keep previous items for feeds that failed this round
+  // A feed that fails keeps lending its last items only for three hours. After that it is dropped and
+  // the status says so: a digest that quietly serves yesterday's news from one source looks healthy from
+  // the outside, which is worse than a missing source.
+  const KEEP_MS = 3 * 60 * 60 * 1000;
+  // round is this round's own outcome, before any carry-over: the stored counts can include items a feed
+  // lent from an earlier round, so a check that reads them alone cannot tell a working feed from a dead one.
+  const doc = { at: Date.now(), feeds: {}, status, okAt: {}, err, fails, round: { ok: Object.keys(feeds), fail: err } };
   for (const f of FEEDS) {
-    if (feeds[f.id]) doc.feeds[f.id] = feeds[f.id];
-    else if (prev && prev.feeds && prev.feeds[f.id]) doc.feeds[f.id] = prev.feeds[f.id];
+    if (feeds[f.id]) { doc.feeds[f.id] = feeds[f.id]; doc.okAt[f.id] = Date.now(); continue; }
+    // A document written before this field existed still carries that feed's last items, so its write
+    // time is the best evidence of when the feed last worked. Without this the first failing round after
+    // the upgrade would have dropped every feed at once.
+    const prevOk = (prev && prev.okAt && prev.okAt[f.id]) || (prev && prev.feeds && prev.feeds[f.id] ? (prev.at || 0) : 0) || 0;
+    if (prevOk && Date.now() - prevOk < KEEP_MS && prev.feeds && prev.feeds[f.id]) {
+      doc.feeds[f.id] = prev.feeds[f.id];
+      doc.okAt[f.id] = prevOk;
+      status[f.id] = 'stale(' + Math.round((Date.now() - prevOk) / 60000) + 'm)';
+    } else {
+      status[f.id] = 'fail: dropped';
+    }
+    // Three failures in a row is not a bad round, it is a source that stopped. It keeps its own label in
+    // the status so a dead source shows up as dead instead of quietly leaving the count.
+    if ((fails[f.id] || 0) >= 3) status[f.id] = 'متدهور (' + fails[f.id] + ')';
   }
-  if (Object.keys(feeds).length) await storePut(env, 'digest', JSON.stringify(doc));
-  try { await refreshTrends(env); } catch {}
-  try { await refreshFacts(env); } catch {}
+  if (persist) {
+    if (Object.keys(feeds).length) await storePut(env, 'digest', JSON.stringify(doc));
+    try { await refreshTrends(env); } catch {}
+    try { await refreshFacts(env); } catch {}
+  }
   return doc;
 }
 
@@ -838,7 +1071,12 @@ function renderDigest(doc) {
       }
     }
     items.sort((a, b) => (b.ts || 0) - (a.ts || 0));
-    const lines = items.map((it) => `- ${it.t}${it.ts ? ' (' + ageLabel(it.ts) + (it.n > 1 ? '، ورد في ' + it.n + ' مصادر' : '') + ')' : ''}`);
+    // A headline with no readable time used to render as an empty "()". The bracket only appears when
+    // there is something inside it.
+    const lines = items.map((it) => {
+      const meta = [it.ts ? ageLabel(it.ts) : '', it.n > 1 ? 'ورد في ' + it.n + ' مصادر' : ''].filter(Boolean).join('، ');
+      return `- ${it.t}${meta ? ' (' + meta + ')' : ''}`;
+    });
     return lines.length ? `${title}:\n${lines.join('\n')}` : '';
   };
   return [sec('egypt', 'أخبار مصر'), sec('world', 'أخبار العالم')].filter(Boolean).join('\n');
@@ -953,6 +1191,35 @@ async function ensureSessEpoch(env) {
     if (!c) await env.DB.prepare('ALTER TABLE users ADD COLUMN sess_epoch INTEGER NOT NULL DEFAULT 0').run();
   } catch (e) { /* concurrent isolate or table lock */ }
 }
+
+// ---- the public health surface ----
+// Three facts and nothing else, because a visitor can read this: is it up, how long ago the cron
+// ran, and did the last real delivery attempt succeed. No provider, model, version, table, count
+// or raw error ever goes in here. The detailed ops view stays behind admin auth.
+async function markRun(env, at) {
+  try { await storePut(env, 'health:run', String(at)); } catch (e) {}
+}
+async function markDelivery(env, out) {
+  try {
+    const sent = Number((out && out.sent) || 0);
+    const failed = Number((out && out.failed) || 0);
+    if (out === null) { await storePut(env, 'health:delivery', 'fail:' + Date.now()); return; }
+    if (sent + failed === 0) return; // nothing was attempted, so this run says nothing about delivery
+    await storePut(env, 'health:delivery', (failed > 0 ? 'fail:' : 'ok:') + Date.now());
+  } catch (e) {}
+}
+
+async function publicHealth(env) {
+  const [run, delivery] = await Promise.all([storeGet(env, 'health:run'), storeGet(env, 'health:delivery')]);
+  const runAt = Number(run) || 0;
+  const seen = String(delivery || '');
+  return {
+    up: true,
+    last_run_ago_sec: runAt ? Math.max(0, Math.round((Date.now() - runAt) / 1000)) : null,
+    last_delivery_ok: seen.startsWith('ok:') ? true : seen.startsWith('fail:') ? false : null,
+  };
+}
+
 async function requireAuth(request, env, origin) {
   if (!env.DB || !env.SESSION_SECRET) return { error: jsonError(503, 'خدمة الحسابات غير متاحة الآن', origin, 'auth_error') };
   const m = (request.headers.get('Authorization') || '').match(/^Bearer (.+)$/);
@@ -1724,7 +1991,7 @@ async function llmOnce(env, msgs, maxTokens) {
   }
   return '';
 }
-async function runAgent(env, uid, msgs, cat, channel) {
+async function runAgent(env, uid, msgs, cat, channel, meta) {
   const work = msgs.map((m) => ({ ...m }));
   const sys = work.find((m) => m.role === 'system');
   const _rp = await listProviders(env, uid).catch(() => []);
@@ -1734,23 +2001,486 @@ async function runAgent(env, uid, msgs, cat, channel) {
     exec: (tool, args) => execTool(env, uid, tool, args, channel || 'site'),
     cat, msgs: work, maxSteps: 6,
   });
+  // The caller needs to know what actually ran, not only what was said: a tool that already
+  // booked something must not be booked a second time by a fallback.
+  if (meta) { meta.trace = r.trace || []; meta.steps = r.steps; }
   return r.text;
 }
 // A reply that slipped into MSA gets rewritten once, in colloquial Egyptian, before anyone sees it.
+// A rewrite is a second model pass over text the person is about to read, so it may change the
+// dialect and nothing else. A rewrite that shortens the answer, adds foreign letters, repeats a
+// word or leaves a bracket open is a damaged reply, and the original stands instead.
+function rewriteDamaged(before, after) {
+  const a = String(before || ''), b = String(after || '');
+  if (!b || b.length < 10) return true;
+  if (b.length < a.length * 0.72) return true;
+  const latin = (x) => (String(x).match(/[A-Za-z]{3,}/g) || []).length;
+  if (latin(b) > latin(a)) return true;
+  if (/(^|\s)([\u0600-\u06FF]{2,})\s+\2(\s|$)/.test(b)) return true;
+  for (const [o, c] of [['(', ')'], ['[', ']']]) {
+    if ((b.split(o).length - 1) !== (b.split(c).length - 1)) return true;
+  }
+  return false;
+}
+
 async function colloquialFix(env, text) {
   const t0 = String(text || '');
   if (!t0 || !MSA_RE.test(t0)) return null;
   let out = '';
   try {
     out = await llmOnce(env, [
-      { role: 'system', content: 'حوّل النص ده لعامية مصرية زي كلام الناس في إسكندرية: جمل قصيرة، من غير فصحى ولا أسلوب أخبار، وحافظ على نفس المعنى وكل رقم زي ما هو. رجّع النص بس.' },
+      { role: 'system', content: 'حوّل النص ده لعامية مصرية زي كلام الناس في إسكندرية: جمل قصيرة، من غير فصحى ولا أسلوب أخبار. حافظ على نفس المعنى وكل رقم زي ما هو، وحافظ على رسم كل كلمة زي ما هي لو مش محتاجة تتغير. ممنوع تضيف كلمة أو تشيل كلمة أو تكرر كلمة مرتين، وممنوع تخلط حروف من لغة تانية. رجّع النص بس.' },
       { role: 'user', content: t0 },
     ], 900);
   } catch (e) { out = ''; }
   const t = String(out || '').trim();
-  if (t.length < 10) return null;
-  console.log(JSON.stringify({ mz_msa_rewrite: { before: t0.length, after: t.length } }));
+  if (rewriteDamaged(t0, t)) {
+    console.log(JSON.stringify({ mz_msa_rewrite: { before: t0.length, after: t.length, kept: 'original' } }));
+    return null;
+  }
+  console.log(JSON.stringify({ mz_msa_rewrite: { before: t0.length, after: t.length, kept: 'rewrite' } }));
   return t;
+}
+
+// A last read before the reply reaches him: one pass that fixes spelling and wrong words and nothing else.
+// The four mistakes he reported were spelling, invented words, agreement and dialect, so a reviewer that is
+// allowed to touch only those is the narrowest fix. A pass that changes the length by more than a sixth, adds
+// Latin text, drops a number or trips the rewrite guard is thrown away and the original answer stands.
+async function reviewArabic(env, text, opts) {
+  const t0 = String(text || '').trim();
+  // Out of scope is not the same as unavailable: a code answer, a link or a very short line is
+  // deliberately not reviewed, and must not be held back for that. But when the cheap path has
+  // already refused the line, a short one still gets read: "أثينا؟" is six characters and it is
+  // not something he should receive unanswered.
+  const must = !!(opts && opts.must);
+  if ((!must && t0.length < 25) || t0.length > 4000) return { skipped: true };
+  if (!ARABIC_RE.test(t0)) return { skipped: true };
+  if (/```|https?:\/\//.test(t0)) return { skipped: true };
+  // A preview-only switch, so the "reviewer cannot run" path can be tested on purpose. Never set on live.
+  if (String(env.REVIEWER_OFF || '') === '1') return { unavailable: true };
+  const ask = [
+      { role: 'system', content: 'انت مراجع بتراجع رد بالعامية المصرية. بص على المعنى بس، ومتبصش للإملاء ولا الأرقام ولا الحروف اللاتينية (فيه فحص آلي بيتولى ده). المشاكل اللي تهمك أربعة بس: (١) كلمة أو تعبير مش موجود في الكلام المصري أو مالوش معنى (زي «لادرونج» أو «روّح للبلدية» أو اسم مكان مخترع)، (٢) كلمة غلط في مكانها أو جملة مش بتوصّل معنى، (٣) فصحى في مكان المفروض يكون عامية، (٤) الرد مش بيرد على السؤال اللي اتسأل أصلاً أو بيرد على حاجة تانية خالص، (٥) أي كلمة مش متأكد إنها موجودة في الكلام المصري تبقى غلط حتى لو شكلها معقول والجملة ماشية، ارفضها وقول هي أنهي كلمة. رجّع JSON بس بالشكل ده: {"ok":true,"text":"النص"} . لو فيه مشكلة من التلاتة، ok=false و text هو نفس النص بعد إصلاح المشكلة بس، بنفس المعنى والترتيب ومن غير ما تضيف أو تشيل معلومات.' },      { role: 'user', content: t0 },
+    ];
+  // The review gets its own pool so it never loses the race for quota to the answering lanes:
+  // Groq first, Gemini only when Groq is dry. A slower clean answer is the point.
+  // The reviewer gets its own free pool first, so it is not refused the minute the answering lane
+  // has already spent. OpenRouter is only a third resort for answers, so it is the reviewer's lane.
+  // Its own model on the same provider: the answering lane uses this smallest model last, so its
+  // quota is the reviewer's and the answer cannot spend it.
+  let out = '';
+  try { const d = await groqChat(env, ask, 900, false, false, REVIEW_GROQ_MODEL).catch(() => null); out = String((d && d.response) || ''); } catch (e) { out = ''; }
+  if (!out.trim()) { try { const o = await orChat(env, ask, 900, false, false).catch(() => null); out = String((o && o.response) || ''); } catch (e) { out = ''; } }
+  if (!out.trim()) { try { const g = await groqChat(env, ask, 900, false, false).catch(() => null); out = String((g && g.response) || ''); } catch (e) { out = ''; } }
+  if (!out.trim()) { try { out = await llmOnce(env, ask, 1600); } catch (e) { out = ''; } }
+  let j = null;
+  try { const a = String(out || ''); const i = a.indexOf('{'), k = a.lastIndexOf('}'); if (i >= 0 && k > i) j = JSON.parse(a.slice(i, k + 1)); } catch (e) { j = null; }
+  if (!j || typeof j.ok !== 'boolean') return { unavailable: true };
+  const t = String(j.text || '').trim();
+  if (!t) return { unavailable: true };
+  if (t === t0) { console.log(JSON.stringify({ mz_review: { ok: j.ok, same: true, md: lastGem.model } })); return { ran: true, ok: j.ok !== false ? true : false, text: t0 }; }
+  if (t.length > t0.length * 1.18) return { ran: true, ok: j.ok !== false, text: t0 };
+  if (rewriteDamaged(t0, t)) return { ran: true, ok: j.ok !== false, text: t0 };
+  const lastWord = (t0.match(/[\u0600-\u06FF]{2,}\s*$/) || [''])[0].trim();
+  if (lastWord && !t.slice(-80).includes(lastWord)) return { ran: true, ok: j.ok !== false, text: t0 };
+  const nums = (x) => (String(x).match(/[0-9\u0660-\u0669]+/g) || []).join(',');
+  if (nums(t) !== nums(t0)) return { ran: true, ok: j.ok !== false, text: t0 };
+  console.log(JSON.stringify({ mz_review: { ok: j.ok, before: t0.length, after: t.length, md: lastGem.model } }));
+  if (j.ok === false) console.log(JSON.stringify({ mz_revwhy: { b: t0.slice(0, 800), a: t.slice(0, 800) } }));
+  return { ran: true, ok: j.ok !== false, text: t };
+}
+
+// Code is code: a CSS value or a JS number never carries Arabic-Indic digits, or the page breaks.
+function latinDigitsInCode(x) {
+  return String(x || '').split(/(```[\s\S]*?(?:```|$))/).map((seg, i) => (i % 2 ? seg.replace(/[\u0660-\u0669]/g, (c) => String(c.charCodeAt(0) - 0x660)) : seg)).join('');
+}
+
+// Everything a machine can check, checked on every reply and costing no quota: Latin digits or letters
+// in Arabic prose, Latin list numbers, an invented price, phone or street, a code fence in a chat answer
+// to a page request, an unclosed fence, unbalanced brackets. This runs whether or not a model pass does.
+const AR = /[\u0600-\u06FF]/;
+const PAGE_ASK_RE = /(اعمل|أعمل|ابني|ابنِ|انشئ|أنشئ|انشاء|إنشاء|صمم|سوي|جهز|هات|تعمل|تعملي|تعمللي|ممكن تعمل)[^.!؟\n]{0,40}(صفحة|موقع|سايت|لاندنج|landing)/i;
+const arDigits = (s) => String(s).replace(/[0-9]/g, (d) => String.fromCharCode(0x660 + Number(d)));
+const latDigits = (s) => String(s).replace(/[\u0660-\u0669]/g, (c) => String(c.charCodeAt(0) - 0x660));
+
+// The checks that need no model: they run on every Arabic reply, every time, and cannot be skipped.
+// A reminder he stated in his own words, booked without a model in the loop: the time comes from
+// cairoFromWords and the subject is his sentence with the reminder verb and the clock phrase removed.
+async function bookReminderFromWords(env, uid, words) {
+  const when = cairoFromWords(words);
+  if (!when) return null;
+  let body = String(words || '')
+    .replace(/^(يا\s+)?(فكرني|فكّرني|ذكرني|ذكّرني|تذكير|تذكّر)\s*/i, '')
+    .replace(/(بعد\s+بكرة|بكرة|بكره|النهاردة|النهارده|اليوم)?\s*الساعة\s*[\u0660-\u0669\d]{1,2}(?::[\u0660-\u0669\d]{1,2})?\s*(الصبح|صبح|بالليل|مساء|العصر|الظهر|بعد الضهر)?\s*/i, ' ')
+    .replace(/\s+(بكرة|بكره|النهاردة|النهارده|اليوم)\s*/g, ' ')
+    .replace(/\s{2,}/g, ' ')
+    .replace(/^[\s،,.]+|[\s،,.]+$/g, '')
+    .trim();
+  if (!body || body.length < 2) body = String(words || '').trim().slice(0, 300);
+  return addReminder(env, uid, body, when, 'once', 'site');
+}
+
+function lintArabic(text, question) {
+  const q = String(question || '');
+  let t = String(text || '');
+  if (!AR.test(t)) return t;
+  // A letter doubled inside a word is a typo, not Egyptian spelling, and a tatweel is not spelling at
+  // all. The words where a double is correct are few, and they are kept.
+  t = t.replace(/\u0640+/g, '');
+  // One spelling for each Egyptian word that differs by a single letter, so a reply never mixes two
+  // ways of writing the same word. A small table, not a model: الي->اللي، حاجه->حاجة، دا->ده.
+  t = t.replace(/(?<![\u0621-\u064A])\u0627\u0644\u064A(?![\u0621-\u064A])/g, '\u0627\u0644\u0644\u064A');
+  t = t.replace(/(?<![\u0621-\u064A])\u062D\u0627\u062C\u0647(?![\u0621-\u064A])/g, '\u062D\u0627\u062C\u0629');
+  t = t.replace(/(?<![\u0621-\u064A])\u062F\u0627(?![\u0621-\u064A])/g, '\u062F\u0647');
+  t = t.replace(/([\u0621-\u064A])\1+/g, (m, ch, off, all) => {
+    // A doubled lam is never a typo: الله، اللي، الليلة. Collapsing it undid the spelling table above.
+    if (ch === '\u0644') return m;
+    const w = String(all).slice(Math.max(0, off - 2), off + 3);
+    return /(الله|اللهم|لله)/.test(w) ? m : ch;
+  });
+  const code = /```[\s\S]*?(?:```|$)/g;
+  // 1. inside a fence: Latin digits, and a fence that was never closed
+  t = t.replace(code, (m) => m.replace(/[\u0660-\u0669]/g, (c) => String(c.charCodeAt(0) - 0x660)));
+  if (((t.match(/```/g) || []).length) % 2) t = t.replace(/\s+$/, '') + '\n```';
+  // 2. a page he asked for is not answered with code in the chat
+  const looksLikeCode = /```/.test(t) || /\{[^}]{5,}\}/.test(t) || /\bpx\b|#[0-9a-fA-F]{3,6}\b|font-family\s*:/.test(t);
+  if (PAGE_ASK_RE.test(q) && looksLikeCode) {
+    const outside = t.replace(code, ' ').replace(/\s+/g, ' ').trim();
+    const head = 'الصفحة بتتعمل من الموقع نفسه، مش كود في الشات.';
+    t = head + '\n\nافتح الموقع واضغط «إنشاء صفحة»، وأنا أجهزهالك هناك باسم المحل وتفاصيله.';
+  }
+  // 3. prose only from here: code and links are held aside untouched
+  const held = [];
+  t = t.replace(/(```[\s\S]*?(?:```|$))|(https?:\/\/[^\s)]+)/g, (m) => { held.push(m); return String.fromCharCode(0xE000 + held.length - 1); });
+  // a bare domain is a link too: never strip it
+  t = t.replace(/\b[A-Za-z0-9][A-Za-z0-9-]*(?:\.[A-Za-z0-9-]+)+\b/g, (m) => { held.push(m); return String.fromCharCode(0xE000 + held.length - 1); });
+  // 4. list numbers and digits in prose are Arabic-Indic
+  t = t.replace(/^(\s*)(\d{1,2})([.)])(\s)/gm, (m, a, n, p, s) => a + arDigits(n) + p + s);
+  // 5. a price, a phone or a street he never gave is not invented
+  // Invented numbers are a product-copy risk (a post, an ad, a page), not a maths answer: in a
+  // calculation the computed numbers are the answer and must never become a placeholder.
+  const adCopy = /(بوست|إعلان|اعلان|منشور|كابشن|صفحة|موقع|عرض|عروض|برومو)/.test(q);
+  const said = new Set((latDigits(q).match(/[0-9]+/g) || []));
+  const NUM = '[0-9\u0660-\u0669]';
+  if (adCopy) t = t.replace(new RegExp('(' + NUM + '[\\d\u0660-\u0669,]{1,})\\s*(جنيه|ج\\.م|جنية|٪|%)', 'g'), (m, n) => (said.has(latDigits(n).replace(/,/g, '')) ? m : (/٪|%/.test(m) ? '(النسبة)' : '(السعر)')));
+  if (adCopy) t = t.replace(new RegExp('(?<!' + NUM + ')(' + NUM + '{7,})(?!' + NUM + ')', 'g'), (m) => (said.has(latDigits(m)) ? m : '(الرقم)'));
+  if (adCopy) t = t.replace(/شارع\s+([\u0600-\u06FF][\u0600-\u06FF\s]{2,18})/g, (m, name) => (q.includes(name.trim()) ? m : 'شارع (العنوان)'));
+  // 6. no Latin word or Latin digit left in Arabic prose
+  t = t.replace(/[0-9]/g, (d) => String.fromCharCode(0x660 + Number(d)));
+  t = t.replace(/(^|[\s\u0600-\u06FF.,،؟!:;()\-])[A-Za-z]{1,20}(?![:.\/\w-])(?=$|[\s\u0600-\u06FF.,،؟!:;()\-])/g, '$1');
+  // Spelling he would notice, fixed by a word list instead of a model: hamza on an imperative,
+    // "إسمك" for اسمك, "اتاخرت" for اتأخرت. Whole words only, so nothing inside another word is touched.
+  const SPELL = [['أتأخرت','اتأخرت'],['اتاخرت','اتأخرت'],['اتاخر','اتأخر'],['إسمك','اسمك'],['إسمي','اسمي'],['الإسم','الاسم'],['إسم','اسم'],['لعدين','بعدين'],['إنشاء الله','إن شاء الله'],['لاكن','لكن'],['إعمل','اعمل'],['إبدأ','ابدأ'],['إقفل','اقفل'],['إختار','اختار'],['إسمع','اسمع'],['إفتح','افتح'],['إكتب','اكتب'],['إقرأ','اقرأ'],['إلعب','العب'],['إنتبه','انتبه'],['إستنى','استنى'],['إستمر','استمر'],['بيقّص','بيقل'],['بيقص','بيقل'],['ماتدخمش','ماتحطش'],['تقفح','تحط'],['بيحتملك','بيخلّيك محتاج'],['النهادرة','النهاردة'],['النهارده','النهاردة'],['دلوقتى','دلوقتي'],['بكره','بكرة'],['ومكن','وممكن'],['مكن','ممكن'],['بكده','كده'],['علطول','على طول']];
+  for (const [a, b] of SPELL) t = t.replace(new RegExp('(^|[^\\u0600-\\u06FF])' + a + '(?![\\u0600-\\u06FF])', 'g'), '$1' + b);
+  // Two words fused into one ("معاكقسمها"): a short list of words that are complete on their own and are
+  // almost never the start of a longer word. Only a remainder of three letters or more is split, so
+  // "معاكس" and "عشانك" are left alone.
+  for (const P of ['معاك', 'معاكي', 'معانا', 'معاهم', 'عشان', 'ممكن', 'خلاص', 'بلاش']) {
+    t = t.replace(new RegExp('(^|[^\\u0600-\\u06FF])(' + P + ')([\\u0621-\\u064A]{3,})', 'g'), '$1$2 $3');
+  }
+  // His own instruction must not come back inside the answer: a sentence that repeats a run of his
+  // words as if it were speech is cut, because it reads as the assistant talking to itself.
+  {
+    const qWords = String(q || '').replace(/[^\u0600-\u06FF\s]/g, ' ').split(/\s+/).filter((w) => w.length > 1);
+    if (qWords.length >= 3) {
+      const parts = t.split(/(?<=[.!؟\n])\s+/);
+      const kept = parts.filter((line) => {
+        const lw = line.replace(/[^\u0600-\u06FF\s]/g, ' ').split(/\s+/).filter(Boolean);
+        if (lw.length < 3 || lw.length > 12) return true;
+        let run = 0, best = 0;
+        for (let i = 0; i < lw.length; i++) {
+          run = qWords.includes(lw[i]) ? run + 1 : 0;
+          if (run > best) best = run;
+        }
+        // Only a near-verbatim run of at least five of his words in order is an echo. Anything
+        // shorter is normal overlap between a question and its answer, and must not be eaten.
+        const cut = best >= 5 && best / lw.length > 0.6;
+        if (cut) { try { console.log(JSON.stringify({ mz_echo_cut: { line: line.slice(0, 200), run: best, words: lw.length } })); } catch (e) {} }
+        return !cut;
+      });
+      if (kept.length && kept.join(' ').trim()) t = kept.join(' ');
+    }
+  }
+  // A name he never gave is not a name to greet: the invented vocative is dropped, the greeting stays.
+  {
+    const NAME_OK = /^(شنوده|شنودة|باشا|فندم|غالي|سيدي|مدام|أستاذ|استاذ|حضرتك|صاحبي|زميلي|حبيبي|كبير|معلم|ريس|ريّس|يا)$/;
+    t = t.replace(/(^|[\s،])(يا)\s+([\u0600-\u06FF]{2,12})/g, (m, pre, ya, name) => {
+      if (NAME_OK.test(name) || String(q || '').includes(name)) return m;
+      // a removed vocative leaves the greeting joined to the next sentence, so it takes a comma
+      return /^\s$/.test(pre) || pre === '،' ? '،' : '';
+    });
+    t = t.replace(/،\s*،/g, '،').replace(/\s+([،.!؟])/g, '$1').replace(/،\s*([.!؟])/g, '$1').replace(/[ \t]{2,}/g, ' ');
+  }
+  // A diacritic or a shadda inside a word is not how he writes or reads Arabic prose, and it is the
+  // shape an invented word hides in ("أويّن"). A word he used with harakat himself keeps them.
+  {
+    const DM = /[\u064B-\u0652\u0670\u0653-\u0655\u0640]/;
+    // A quoted verse or a pronunciation example keeps its marks: only unquoted prose is stripped.
+    const heldQ = [];
+    t = t.replace(/«[^»]*»|"[^"]*"|“[^”]*”/g, (m) => { heldQ.push(m); return String.fromCharCode(0xE100 + heldQ.length - 1); });
+    const hisWords = new Set();
+    for (const w of String(q || '').split(/\s+/)) {
+      if (DM.test(w)) hisWords.add(w.replace(/[\u064B-\u0652\u0670\u0653-\u0655\u0640]/g, ''));
+    }
+    t = t.replace(/[\u0600-\u06FF\u064B-\u0652\u0670\u0653-\u0655\u0640]+/g, (w) => {
+      if (!DM.test(w)) return w;
+      const bare = w.replace(/[\u064B-\u0652\u0670\u0653-\u0655\u0640]/g, '');
+      return hisWords.has(bare) ? w : bare;
+    });
+    if (heldQ.length) t = t.replace(/[\uE100-\uE3FF]/g, (m) => heldQ[m.charCodeAt(0) - 0xE100] || m);
+  }
+  // A dash between two Arabic words is a comma, not a dash: a lone mark reads as a typo on his screen.
+  t = t.replace(/([\u0600-\u06FF])\s*[\u2013\u2014]\s*([\u0600-\u06FF])/g, '$1، $2');
+  t = t.replace(/^\s*[\u2013\u2014-]+\s*/gm, '').replace(/\s*[\u2013\u2014-]+\s*$/gm, '');
+  // A Persian yeh or kaf is not an Arabic letter: it reads as a typo ("دقایق" instead of "دقايق").
+  t = t.replace(/\u06CC/g, '\u064A').replace(/\u06A9/g, '\u0643').replace(/\u06C1/g, '\u0647');
+  // Help-desk phrasing is not how a friend writes: these read like a bot, so they go.
+  t = t.replace(/بكل سرور[،,.]?\s*/g, '').replace(/تحت أمرك[،,.]?\s*/g, '');
+  t = t.replace(/^\s*(بيك|حضرتك|يا فندم)\s*[.،]\s*/u, '');
+  // Markdown marks are not Arabic text: a heading or bold word reads as stray symbols on his screen.
+  t = t.replace(/^\s{0,3}#{1,6}\s*/gm, '').replace(/\*\*([^*\n]+)\*\*/g, '$1').replace(/(^|[\s(])\*([^*\n]{1,80})\*/g, '$1$2').replace(/_{2}([^_\n]+)_{2}/g, '$1');
+  // a Latin word that ends the sentence or sits before a comma is still a Latin word
+  t = t.replace(/([\s\u0600-\u06FF])[A-Za-z]{1,20}\.(?=\s|$)/g, '$1');
+  t = t.replace(/([\s\u0600-\u06FF])[A-Za-z]{1,20}(?=[،,]\s)/g, '$1');
+  t = t.replace(/[ \t]{2,}/g, ' ');
+  // An emoji in a calculation or a factual answer is noise he did not ask for, and he reads as the
+  // person who sent it. It stays only when he used one himself.
+  if (!/\p{Extended_Pictographic}/u.test(q)) {
+    t = t.replace(/[\p{Extended_Pictographic}\uFE0F\u200D\u20E3]/gu, '');
+    t = t.replace(/[ \t]{2,}/g, ' ').replace(/\s+([.،!؟])/g, '$1');
+  }
+  t = t.replace(/\(\s*\)/g, '').replace(/\[\s*\]/g, '');
+  // 7. brackets balance
+  for (const [o, c] of [['(', ')'], ['[', ']']]) {
+    const opens = (t.split(o).length - 1), closes = (t.split(c).length - 1);
+    if (closes > opens) { let extra = closes - opens; t = t.replace(new RegExp('\\' + c, 'g'), (m) => (extra-- > 0 ? '' : m)); }
+    else if (opens > closes) { t = t.replace(new RegExp('\\' + o, 'g'), (m, i) => m); t = t + c.repeat(opens - closes); }
+  }
+  t = t.replace(/[\uE000-\uF8FF]/g, (m) => held[m.charCodeAt(0) - 0xE000] || '');
+  return t.replace(/[ \t]{2,}/g, ' ').trim();
+}
+
+// A reply that stops mid-word is a fragment, not an answer: cut back to the last complete sentence.
+// A reply that merely misses its final mark gets one, which costs nothing and removes the doubt.
+function finishTail(text) {
+  let s = String(text || '').trimEnd();
+  if (!s) return s;
+  const lastWord = s.split(/\s+/).pop() || '';
+  const fragment = /[\u0600-\u06FF]$/.test(s) && lastWord.replace(/[^\u0600-\u06FF]/g, '').length <= 3;
+  if (fragment) {
+    const m = s.match(/[\s\S]*[.!؟\n]/);
+    if (m && m[0].trim().length >= s.length * 0.35) s = m[0].trim();
+  }
+  if (!/[.!؟?\n»)"\]]$/.test(s)) s += '.';
+  return s;
+}
+
+// A reply the reviewer rejected is written once more before it is sent: clean and slower beats fast and wrong.
+async function regenArabic(env, msgs) {
+  try {
+    const out = await llmOnce(env, [...msgs, { role: 'user', content: 'الرد اللي فات فيه كلام غلط أو مش مفهوم. اكتب الرد تاني من الأول، عامية مصرية بسيطة، جمل قصيرة، من غير أي كلمة مش مصرية ومن غير حرف لاتيني، وخليك على قد السؤال بالظبط.' }], 1400);
+    return String(out || '').trim() || null;
+  } catch (e) { return null; }
+}
+
+// An answer ships only if the reviewer actually ran and passed it. A reviewer that could not run, or
+// one that rejected the answer after its single rewrite, gives him a short line in his own register
+// instead. The raw text never ships unreviewed: that is how an insult reached him once.
+// Three failures, three different true things. He is the customer and the customer is never the problem:
+// the pool being dry is ours, a bad draft is ours, and only a message that is really unreadable is his.
+const SAFE_AR_LINE = 'معلش، مفهمتش قصدك. قولي تاني.';
+const REJECT_AR_LINE = 'معلش، مش عارف أرد على ده كويس دلوقتي. جرب تسألني بطريقة تانية.';
+function unclearInput(q) {
+  const t = String(q || '').trim();
+  if (!t) return true;
+  const letters = (t.match(/[\u0600-\u06FFa-zA-Z]/g) || []).length;
+  return letters < 2;
+}
+const HELD_RECENT = new Map();
+// A dry pool is not the same as a rejected answer, and he must not be told he was unclear when he was not.
+const BUSY_AR_LINE = 'معلش، أنا مشغول شوية دلوقتي. جرب تاني بعد دقيقة.';
+const BUSY_EN_LINE = 'Sorry, I am a bit busy right now. Try again in a minute.';
+// The same question inside a few minutes gets the answer that already passed the gate: no new
+// generation and no new review call, so a repeated question costs the pool nothing.
+const GATED_CACHE = new Map();
+const GATED_TTL_MS = 5 * 60 * 1000;
+const SAFE_EN_LINE = 'Sorry, I could not put that answer together. Ask me again?';
+const REJECT_EN_LINE = 'Sorry, I could not put a good answer together for that. Ask me another way?';
+// Words that mark formal Arabic where he would say it in Egyptian. Counted as their own defect class,
+// never silently rewritten: a legal or religious quote is the exception and stays quoted.
+const MSA_MARKERS = /(ليس|ليست|سوف|هؤلاء|كذلك|بناءً على|بناء على|يجب عليك|يمكنك أن|نود أن|نرجو|إنّ|لم يكن|قد يكون|أود أن|أرجو منك|بالإضافة إلى)/g;
+function msaHits(text) {
+  const m = String(text || '').match(MSA_MARKERS);
+  return m ? Array.from(new Set(m)) : [];
+}
+function langOfText(t) {
+  const ar = (String(t || '').match(/[\u0600-\u06FF]/g) || []).length;
+  const la = (String(t || '').match(/[A-Za-z]/g) || []).length;
+  return ar >= la ? 'ar' : 'en';
+}
+// The answer is in the language he wrote in, from the first word to the last: an English question
+// never gets Arabic text back, and the audio follows the text.
+async function gateEnglish(env, text, regen) {
+  const t = String(text || '').trim();
+  if (!t) return { text: SAFE_EN_LINE, held: true };
+  if (!/[\u0600-\u06FF]/.test(t)) return { text: t, held: false };
+  if (typeof regen === 'function') {
+    try {
+      const again = await regen();
+      const a = String(again || '').trim();
+      if (a && !/[\u0600-\u06FF]/.test(a)) {
+        console.log(JSON.stringify({ mz_gate: { held: 'regen_en_ok' } }));
+        return { text: a, held: false };
+      }
+    } catch (e) {}
+  }
+  console.log(JSON.stringify({ mz_gate: { held: 'mixed_language' } }));
+  return { text: SAFE_EN_LINE, held: true, reason: 'rejected' };
+}
+async function regenEnglish(env, msgs) {
+  try {
+    const out = await llmOnce(env, [...msgs, { role: 'user', content: 'Rewrite your last answer in English only. No Arabic words at all, short sentences, same meaning, same facts and numbers.' }], 1200);
+    return String(out || '').trim() || null;
+  } catch (e) { return null; }
+}
+// What a rule can settle without spending a call. These are the classes that actually hurt him: a
+// sneer at the person, a price or a number he never gave, a name he did not give. Anything that is
+// advice, a plan, money, or long still goes to the model.
+const INSULT_RE = /(يا غبي|إنت غبي|انت غبي|مالك يا|إنت فاكر نفسك|انت فاكر نفسك|كلام فاضي|بلاش تفاهة|مفيش فايدة منك|عبيط|أهبل|اهبل|غتت|متخلف|تافه)/;
+const CHALLENGE_RE = /(إنت|\u0627نت)\s+\u0641ع\u0644\u0627\s+[^\u061f\n]{1,40}\u061f/;
+const ADVICE_RE = /(\u0646\u0635\u064a\u062d\u0629|\u0646\u0635\u0627\u064a\u062d|\u062e\u0637\u0629|\u062e\u0637\u0648\u0627\u062a|\u0627\u0632\u0627\u064a|\u0625\u0632\u0627\u064a|\u0627\u0639\u0645\u0644|\u0623\u0639\u0645\u0644|\u0627\u0634\u062a\u0631\u064a|\u0633\u0627\u0641\u0631|\u0645\u0634\u0631\u0648\u0639|\u0645\u064a\u0632\u0627\u0646\u064a\u0629|\u0641\u0644\u0648\u0633|\u0633\u0639\u0631|\u062c\u0646\u064a\u0647|\u062a\u0645\u0646|\u062a\u0643\u0644\u0641\u0629|\u0642\u0631\u0636|\u0627\u0633\u062a\u062b\u0645\u0627\u0631|\u062f\u0648\u0627|\u0645\u0631\u0636|\u0645\u062d\u0627\u0645\u064a|\u0642\u0627\u0646\u0648\u0646|\u0631\u0633\u0627\u0644\u0629|\u0625\u064a\u0645\u064a\u0644|\u0627\u064a\u0645\u064a\u0644|\u0627\u0639\u062a\u0630\u0627\u0631|\u0628\u0648\u0633\u062a|\u0625\u0639\u0644\u0627\u0646|\u0627\u0639\u0644\u0627\u0646|\u0639\u0631\u0636|\u0634\u0643\u0648\u0649|\u0639\u0642\u062f|\u0627\u0628\u062f\u0623|\u0627\u0628\u062f\u0627|\u0623\u0628\u062f\u0623|\u0627\u0641\u062a\u062d|\u0623\u0641\u062a\u062d|\u0645\u0646\u064a\u0646)/;
+const AR_STOP = new Set(['\u0639\u0644\u0649','\u0639\u0644\u064a','\u0639\u0634\u0627\u0646','\u0639\u0644\u0634\u0627\u0646','\u0627\u0644\u0644\u064a','\u0627\u0644\u062a\u064a','\u0627\u0644\u0630\u064a','\u0628\u0633','\u0643\u062f\u0647','\u0643\u062f\u0627','\u062f\u0647','\u062f\u064a','\u062f\u0627','\u0647\u0648','\u0647\u064a','\u0627\u0646\u0627','\u0623\u0646\u0627','\u0625\u0646\u062a','\u0627\u0646\u062a','\u0627\u062d\u0646\u0627','\u0625\u062d\u0646\u0627','\u0641\u064a','\u0645\u0646','\u0639\u0646','\u0645\u0639','\u0644\u0648','\u0648\u0644\u0627','\u0623\u0648','\u0627\u0648','\u0648','\u062b\u0645','\u0643\u0644','\u0628\u0639\u0636','\u0628\u0639\u062f','\u0642\u0628\u0644','\u062f\u0644\u0648\u0642\u062a\u064a','\u0627\u0644\u0646\u0647\u0627\u0631\u062f\u0629','\u0628\u0643\u0631\u0629','\u0644\u064a\u0647','\u0627\u064a\u0647','\u0625\u064a\u0647','\u0627\u0632\u0627\u064a','\u0625\u0632\u0627\u064a','\u0627\u0645\u062a\u0649','\u0625\u0645\u062a\u0649','\u0641\u064a\u0646','\u0643\u0627\u0645','\u0645\u0645\u0643\u0646','\u0645\u0634','\u0645\u0627','\u0644\u0627','\u0646\u0639\u0645','\u064a\u0627','\u0628\u0627\u0634\u0627','\u0641\u0646\u062f\u0645','\u062d\u0636\u0631\u062a\u0643','\u0633\u064a\u062f\u064a','\u063a\u0627\u0644\u064a','\u0635\u0627\u062d\u0628\u064a']);
+function arWords(t) {
+  return String(t || '').replace(/[^\u0600-\u06FF\s]/g, ' ').split(/\s+/).filter((w) => w.length > 2 && !AR_STOP.has(w));
+}
+// What a rule can settle without spending a call: the classes that actually hurt him, plus the ones
+// that make an answer meaningless. Everything a rule cannot judge goes to the reviewer as before.
+function fastMeaning(text, question) {
+  const t = String(text || '').trim();
+  const q = String(question || '');
+  if (!t) return { ok: false, rule: 'empty' };
+  // A one-word answer can be right (a capital city is one word). A fragment is something with no
+  // Arabic letters in it, or too little text to be an answer at all.
+  if (!/[\u0600-\u06FF]/.test(t) || t.replace(/[^\u0600-\u06FF]/g, '').length < 3) return { ok: false, rule: 'fragment' };
+  if (INSULT_RE.test(t) || CHALLENGE_RE.test(t)) return { ok: false, rule: 'insult' };
+  // In Egyptian Arabic "يا" is mostly a particle or a title, not a name: يا ريت، يا إما، يا ترى، يا جماعة،
+  // يا رب، يا دكتور، يا باشمهندس. The harm is a name he never gave, so only a token that is neither a
+  // known title/particle nor a word from his own question counts.
+  const VOC_OK = /^(باشا|فندم|غالي|سيدي|مدام|أستاذ|استاذ|أستاذة|استاذة|حضرتك|صاحبي|صحبي|زميلي|حبيبي|حبيبتي|كبير|معلم|ريس|ريّس|يا|عم|راجل|بيه|ريت|إما|اما|ترى|سلام|جماعة|رب|دكتور|دكتورة|مهندس|باشمهندس|كابتن|أخي|اخي|خويا|أخويا|اخويا|شباب|ناس|بطل|بسيطة|طبيب|آنسة|انسة|ولد|ولدي|ست|أم|ام|أب|اب|عزيزي|أسطى|اسطى|دادة|أوبا|اوبا|هندسة|دوك|برنس|كوتش|باشوات|فاضل|فاضلة|حاج|حاجة|أهلا|اهلا|مرحبا)$/;
+  // Letters only: the Arabic block also holds the comma, so a wider class glued the punctuation onto
+  // the word ("فندم،") and no title ever matched, which rejected good answers.
+  const voc = t.match(/\u064a\u0627\s+([\u0621-\u064A]{2,12})/);
+  if (voc && !VOC_OK.test(voc[1]) && !q.includes(voc[1])) return { ok: false, rule: 'invented_name', tok: voc[1] };
+  const said = new Set((latDigits(q).match(/[0-9]+/g) || []));
+  const qHasDigits = said.size > 0;
+  const claim = t.match(/([0-9\u0660-\u0669]{2,})\s*(\u062c\u0646\u064a\u0647|\u062c\.\u0645|\u062c\u0646\u064a\u0629|\u066a|%)/g) || [];
+  if (!qHasDigits && claim.length) return { ok: false, rule: 'invented_number' };
+  // An amount written in words is still an amount he never gave: "رأس مالك اللي حوالي خمسين ألف".
+  const moneyCtx = /(جنيه|فلوس|ميزانية|راس مال|رأس مال|إيجار|ايجار|بضاعة|سعر|تكلفة)/.test(t);
+  // Whole words only: "الفاضية" is not "الف".
+  const wordNum = /(?<![\u0621-\u064A])(مية|مئة|ألف|الف|ألفين|مليون|عشرة|عشرين|ثلاثين|تلاتين|أربعين|اربعين|خمسين|ستين|سبعين|تمانين|ثمانين|تسعين|مئات|آلاف|الاف)(?![\u0621-\u064A])/;
+  if (moneyCtx && wordNum.test(t) && !wordNum.test(q) && !/[0-9\u0660-\u0669]/.test(q)) return { ok: false, rule: 'invented_number' };
+  const long = t.match(/(?<![0-9\u0660-\u0669])[0-9\u0660-\u0669]{8,}(?![0-9\u0660-\u0669])/g) || [];
+  if (long.length && !long.some((n) => said.has(latDigits(n)))) return { ok: false, rule: 'invented_number' };
+  // A street he never named is the harm. "شارع هادي" is a description, not an address, and rejecting it
+  // threw away a good answer about learning to drive.
+  const STREET_DESC = /^(هادي|هادى|رئيسي|رئيسى|فرعي|فرعى|تجاري|تجارى|جانبي|جانبى|واسع|ضيق|فاضي|فاضى|فاضية|كبير|صغير|طويل|قصير|عمومي|عمومى|حيوي|حيوى|مزدحم|داخلي|داخلى|هادئ|خالي|خالى)/;
+  // An invented street is an address he could be caught on: a name with a number or "رقم" next to it.
+  // "شارع مقطوع" and "شارع هادي" are descriptions, and rejecting them threw away good answers.
+  const sm = t.match(/\u0634\u0627\u0631\u0639\s+([\u0621-\u064A]{3,})/);
+  const addrShape = /(\u0631\u0642\u0645|[0-9\u0660-\u0669])/.test(t);
+  if (sm && addrShape && !q.includes('\u0634\u0627\u0631\u0639')) return { ok: false, rule: 'invented_address' };
+  // A short answer can share no word with the question and still be right ("capital of Greece" ->
+  // "Athens"). Only a long answer with no shared topic word is suspicious enough to need the model.
+  const qw = arWords(q), tw = arWords(t);
+  if (t.length > 150 && qw.length >= 2 && tw.length >= 2) {
+    const shared = qw.filter((w) => tw.includes(w)).length;
+    if (shared === 0) return { ok: true, simple: false, rule: 'off_topic' };
+  }
+  // The rule-alone path is for answers that carry no fact he could check, and no second thought.
+  // A capital city is one thing; a count, a date or a sum is another, because arithmetic has one
+  // right answer and a plausible-sounding wrong one is exactly what embarrasses him. And an answer
+  // that corrects itself in the same breath ("استنى، قصدي") was never finished, so it does not get
+  // the cheap path either. Both go to the reviewer, and a dry reviewer holds them.
+  const selfFix = /(استنى|استني|قصدي|أقصد|اقصد|أصحح|اصحح|يعني لأ|خلاص لأ|معلش أنا غلط|معلش انا غلط)/.test(t);
+  const qNum = /[0-9\u0660-\u0669]/.test(q) || /(كام|كم\s|قد ايه|قد إيه|عدد|احسب|ناتج|مجموع|تاريخ|سنة|شهر|يوم|ساعة|دقيقة|سعر|تكلفة|عمره|امتى|إمتى)/.test(q);
+  // The cheap path is only for what cannot be wrong: one short line, a fact to look up, no number,
+  // no opinion, no advice, no second thought. Anything else waits for the reviewer, because a hold
+  // costs him a minute and a plausible wrong answer costs him face.
+  const qOpinion = /(رايك|رأيك|رأي|راى|تحب|تفضل|أفضل|افضل|أحسن|احسن|تختار|تنصح|توصية)/.test(q);
+  // A question that asks for a course of action is never a one-liner fact, however short its answer is.
+  const qAction = /^\s*(ازاي|إزاي|ازاى|إزاى)/.test(q) || /(أعمل|اعمل|أبدأ|ابدأ|أختار|اختار|أنصح|انصح|أفضل|افضل|أحسن حاجة)/.test(q);
+  const oneLine = !/\n/.test(t) && t.length <= 140 && (t.match(/[.؟!]/g) || []).length <= 2 && !/[؟?]/.test(t);
+  const tNum = /[0-9\u0660-\u0669]/.test(t);
+  const simple = oneLine && !tNum && !selfFix && !qNum && !qOpinion && !qAction && !ADVICE_RE.test(q) && !/```|https?:\/\//.test(t);
+  return { ok: true, simple };
+}
+async function gateArabic(env, text, regen, question) {
+  // A one-word factual answer that came back as a question ("أثينا؟") is the model doubting itself.
+  // The word is the answer and the doubt is not: he asked the question, so he does not get one back.
+  let t0 = String(text || '').trim().replace(/^([\u0621-\u064A]{2,20})[\u061F?]\s*$/, '$1.');
+  if (!t0) return { text: t0, held: false };
+  // A rule settles the easy ones first, so the reviewer's call is spent only where a model is needed.
+  let fast = fastMeaning(t0, question);
+  // An invented number is almost always a budget or a price the model volunteered. One rewrite is worth
+  // it before the answer is thrown away: the same question answered without a figure is a good answer,
+  // and he should not get "مش عارف أرد" because the model added a number he never gave.
+  if (!fast.ok && fast.rule === 'invented_number' && typeof regen === 'function') {
+    try {
+      const again = String((await regen()) || '').trim();
+      if (again) {
+        const fm2 = fastMeaning(again, question);
+        if (fm2 && fm2.ok) { t0 = again; fast = fm2; console.log(JSON.stringify({ mz_gate: { held: 'regen_rules_ok' } })); }
+      }
+    } catch (e) {}
+  }
+  if (!fast.ok) {
+    console.log(JSON.stringify({ mz_gate: { held: 'rule_fail', rule: fast.rule, md: lastGem.model, s: t0.slice(0, 500) } }));
+    return { text: REJECT_AR_LINE, held: true, reason: 'rejected' };
+  }
+  if (fast.simple) {
+    console.log(JSON.stringify({ mz_gate: { held: 'fast_pass', md: lastGem.model } }));
+    return { text: t0, held: false, fast: true };
+  }
+  let r = null;
+  try { r = await reviewArabic(env, t0, { must: true }); } catch (e) { r = null; }
+  if (r && r.skipped) return { text: t0, held: false };
+  if (!r || r.unavailable) {
+    console.log(JSON.stringify({ mz_gate: { held: 'no_reviewer' } }));
+    return { text: BUSY_AR_LINE, held: true, reason: 'busy' };
+  }
+  if (r.ok !== false) return { text: r.text || t0, held: false };
+  // Rejected once: exactly one rewrite, and only when the pool can afford it.
+  if (typeof regen === 'function' && !allBucketsCool(env)) {
+    try {
+      const again = await regen();
+      if (again && String(again).trim()) {
+        let r2 = null;
+        try { r2 = await reviewArabic(env, String(again).trim(), { must: true }); } catch (e) { r2 = null; }
+        if (r2 && r2.ran && r2.ok !== false && r2.text) {
+          console.log(JSON.stringify({ mz_gate: { held: 'regen_ok' } }));
+          return { text: r2.text, held: false };
+        }
+      }
+    } catch (e) {}
+  }
+  console.log(JSON.stringify({ mz_gate: { held: 'rejected' } }));
+  return { text: REJECT_AR_LINE, held: true, reason: 'rejected' };
+}
+
+async function proofreadArabic(env, text) {
+  const r = await reviewArabic(env, text);
+  if (!r || !r.text) return null;
+  return r.text === String(text || '').trim() ? null : r.text;
+}
+
+// A reply that stopped at the token limit gets its tail asked for once, so he never reads half a sentence.
+async function continueArabic(env, msgs, text) {
+  const t = String(text || '').trim();
+  if (!t || t.length > 6000) return null;
+  try {
+    const out = await llmOnce(env, [...msgs, { role: 'assistant', content: t }, { role: 'user', content: 'كمّل الرد من آخر كلمة بالظبط. متكررش اللي اتكتب ومتكتبش مقدمة، كمّل بس.' }], 700);
+    return String(out || '').trim() || null;
+  } catch (e) { return null; }
 }
 
 // ── chat-bot bridge (Telegram): signed calls only, identity resolved from the link table ──
@@ -1866,8 +2596,25 @@ async function handleBotRoute(request, env, origin, path) {
     return jsonOk({ ok: true, results: await checkNow(env, chat, String(b.which || '')) }, origin);
   }
   if (path === '/bot/alerts/due') return jsonOk({ due: await takeAlerts(env, chat || String(env.OWNER_CHAT || '')) }, origin);
-  if (path === '/bot/alerts/ack') return jsonOk(await ackAlerts(env, chat || String(env.OWNER_CHAT || ''), b.ids), origin);
+  if (path === '/bot/alerts/ack') {
+    const acked = await ackAlerts(env, chat || String(env.OWNER_CHAT || ''), b.ids);
+    if (Number(acked && acked.acked) > 0) await markDelivery(env, { sent: acked.acked, failed: 0 });
+    return jsonOk(acked, origin);
+  }
   if (path === '/bot/memory/extract') { try { if (uid) await extractMemory(env, uid, String(b.text || '').slice(0, 800)); } catch (e) {} return jsonOk({ ok: true }, origin); }
+  // A page he asks for in the chat becomes a real hosted page, built by the same writer and template as the
+  // site, so the chat never answers a shop-page request with HTML or CSS.
+  if (path === '/bot/site/build') {
+    if (!uid) return jsonOk({ ok: false, error: 'unlinked' }, origin);
+    const prompt = String(b.prompt || '').trim().slice(0, 800);
+    if (prompt.length < 4) return jsonOk({ ok: false, error: 'short' }, origin);
+    let pieces = null;
+    try { pieces = await buildPagePieces(env, prompt); } catch (e) { pieces = null; }
+    if (!pieces || !(pieces.title || pieces.headline)) return jsonOk({ ok: false, error: 'writer' }, origin);
+    const made = await createSite(env, uid, pieces.title || pieces.headline, renderPage(pieces));
+    if (!made.ok) return jsonOk({ ok: false, error: made.error || 'store' }, origin);
+    return jsonOk({ ok: true, slug: made.slug, url: new URL(request.url).origin + '/s/' + made.slug, title: pieces.title || pieces.headline, ask: pieces.askLine || '' }, origin);
+  }
   if (path === '/bot/status') return jsonOk({ linked: !!uid }, origin);
   if (path === '/bot/unlink') { await unlinkChat(env, chat); return jsonOk({ ok: true }, origin); }
   if (!uid) return jsonOk({ linked: false }, origin);
@@ -1908,16 +2655,61 @@ function textSSE(text, model) {
 
 const AUTHDEPS = { requireAuth, signSession, verifySession, jsonOk, jsonError, onPaymentRequest: checkUserSignals };
 
+// One readable answer for anything that went wrong before an answer existed.
+// "السعر ٤٥٠ وبقى ٣٦٠" is a discount he will check on a calculator. The two numbers are in the
+// question, so the percentage comes from them and never from a model's memory of its own working.
+function discountAnswer(q) {
+  const t = latDigits(String(q || ''));
+  if (!/خصم|تخفيض/.test(t)) return null;
+  if (t.length > 300) return null;
+  const nums = (t.match(/\d+(?:\.\d+)?/g) || []).map(Number).filter((n) => n > 0);
+  if (nums.length < 2) return null;
+  const a = nums[0], b = nums[1];
+  if (!(a > b) || a <= 0) return null;
+  const pct = Math.round(((a - b) / a) * 1000) / 10;
+  const p = Number.isInteger(pct) ? String(pct) : String(pct).replace('.', '٫');
+  return 'الخصم = (' + arDigits(String(a)) + ' − ' + arDigits(String(b)) + ') ÷ ' + arDigits(String(a)) + ' × ١٠٠ = ' + arDigits(p) + '٪.\n'
+    + 'يعني وفّرت ' + arDigits(String(a - b)) + ' من ' + arDigits(String(a)) + '.';
+}
+
+function readableChatFailure() {
+  return new Response(JSON.stringify({
+    id: 'msg_modrek', type: 'message', role: 'assistant', model: 'modrek-ai',
+    content: [{ type: 'text', text: 'حصلت مشكلة عندي دلوقتي ومقدرتش أرد. جرّب تبعت الرسالة تاني بعد لحظة، ولو فضلت زي ما هي قولي وأنا أشوفها.' }],
+    stop_reason: 'end_turn', stop_sequence: null, usage: { input_tokens: 0, output_tokens: 0 },
+  }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+}
+
 export default {
   async scheduled(event, env, ctx) {
+    // The public health surface reads these two facts: when the cron last ran, and how the most
+    // recent real delivery attempt ended. Both are written here, so nothing has to be inferred.
+    ctx.waitUntil(markRun(env, Date.now()));
     ctx.waitUntil(fireDue(env));
     ctx.waitUntil(refreshDigest(env));
-    ctx.waitUntil(drainEmailOutbox(env));
+    ctx.waitUntil(drainEmailOutbox(env).then((o) => markDelivery(env, o)).catch(() => markDelivery(env, null)));
     ctx.waitUntil(evaluateDue(env).catch(() => {}));
   },
 
   async fetch(request, env, ctx) {
-    const res = await this._fetch(request, env, ctx);
+    let res;
+    try {
+      res = await this._fetch(request, env, ctx);
+    } catch (e) {
+      // A thrown error on the chat route used to reach him as an empty answer. He gets a readable
+      // line instead: no provider detail, no version, nothing that is not his to read.
+      if (new URL(request.url).pathname === '/api/chat') return readableChatFailure();
+      throw e;
+    }
+    // The same rule for an error response that carries no body at all: a blank bubble is not an answer.
+    if (res.status >= 400) {
+      try {
+        if (new URL(request.url).pathname === '/api/chat') {
+          const body = await res.clone().text();
+          if (!String(body || '').trim()) return readableChatFailure();
+        }
+      } catch (e) {}
+    }
     const bill = request.__bill;
     if (bill && res.status >= 400) ctx.waitUntil(refundFree(env, bill.key, bill.day));
     // A daily counter of server-side failures, so the health surface can show something real instead of a guess.
@@ -1939,6 +2731,91 @@ export default {
     if (request.method === 'OPTIONS') {
       return new Response(null, { status: 204, headers: corsHeaders(origin) });
     }
+    // A page that is a tool: the numbers are computed here, so the answer is arithmetic, not a claim.
+    if (request.method === 'POST' && /^\/s\/[a-z0-9-]{3,40}\/calc$/.test(new URL(request.url).pathname)) {
+      const slug1 = new URL(request.url).pathname.split('/')[2];
+      let fd = null;
+      try { fd = await request.formData(); } catch (e) { fd = null; }
+      const kind = await getSiteTool(env, slug1).catch(() => '');
+      const back = '<p><a href="/s/' + slug1 + '">رجوع</a></p>';
+      const page = (title, body) => new Response('<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>' + title + '</title><style>body{margin:0;background:#faf7f0;color:#171520;font:16px/1.9 "Segoe UI",Tahoma,sans-serif;padding:24px}div{background:#fff;border-radius:16px;padding:24px;max-width:560px;margin:0 auto}h1{font-size:20px;margin:0 0 12px}table{width:100%;border-collapse:collapse;margin:12px 0}td{padding:8px 0;border-bottom:1px solid #eee}td:last-child{text-align:left;font-weight:700;font-variant-numeric:tabular-nums}</style></head><body><div><h1>' + title + '</h1>' + body + back + '</div></body></html>', { status: 200, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' } });
+      if (kind !== 'loan' || !fd) return page('مش متاح', '<p>الحاسبة دي مش متاحة دلوقتي.</p>');
+      const amount = Number(fd.get('amount')), months = Number(fd.get('months')), rate = Number(fd.get('rate'));
+      const out = loanPayment(amount, months, rate);
+      if (!out) return page('الأرقام مش صحيحة', '<p>اكتب مبلغ ومدة أكبر من صفر.</p>');
+      const nf = (v) => Number(v).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+      return page('نتيجة الحساب',
+        '<table>' +
+        '<tr><td>المبلغ</td><td>' + nf(out.amount) + ' جنيه</td></tr>' +
+        '<tr><td>المدة</td><td>' + out.months + ' شهر</td></tr>' +
+        '<tr><td>الفايدة السنوية</td><td>' + out.annual_rate + '%</td></tr>' +
+        '<tr><td>القسط الشهري</td><td>' + nf(out.monthly) + ' جنيه</td></tr>' +
+        '<tr><td>إجمالي اللي هتدفعه</td><td>' + nf(out.total) + ' جنيه</td></tr>' +
+        '<tr><td>الفايدة كلها</td><td>' + nf(out.interest) + ' جنيه</td></tr>' +
+        '</table>');
+    }
+    const mailPath = new URL(request.url).pathname;
+    if (mailPath === '/agent-mail' || mailPath.startsWith('/agent-mail/')) {
+      if (!agentMailEnabled(env)) return jsonError(404, 'البريد مش متاح دلوقتي', origin);
+      const a = await requireAuth(request, env, origin);
+      if (a.error) return a.error;
+      const uid = a.user.id;
+      const path = mailPath;
+      try {
+        if (path === '/agent-mail/mailbox' && request.method === 'POST') return jsonOk(await getOrCreateMailbox(env, uid), origin);
+        if (path === '/agent-mail/messages' && request.method === 'GET') return jsonOk({ messages: await listMailboxMessages(env, uid) }, origin);
+        const match = /^\/agent-mail\/messages\/([a-f0-9-]{36})$/.exec(path);
+        if (match && request.method === 'GET') {
+          const item = await readMailboxMessage(env, uid, match[1]);
+          if (item) return jsonOk({ message: item }, origin);
+        }
+      } catch {
+        return jsonError(503, 'البريد مش متاح دلوقتي', origin);
+      }
+      return jsonError(404, 'الرسالة مش موجودة', origin);
+    }
+
+    // An order form on a published page posts here: the order is stored, and the person sees a real
+    // thank-you page instead of a form that went nowhere.
+    if (request.method === 'POST' && /^\/s\/[a-z0-9-]{3,40}\/order$/.test(new URL(request.url).pathname)) {
+      const slug0 = new URL(request.url).pathname.split('/')[2];
+      let text0 = '';
+      try {
+        const ct0 = String(request.headers.get('content-type') || '');
+        if (ct0.indexOf('application/x-www-form-urlencoded') >= 0 || ct0.indexOf('multipart/form-data') >= 0) {
+          const fd = await request.formData();
+          text0 = String(fd.get('text') || fd.get('order') || '');
+          if (!text0) {
+            const bits = [];
+            for (const [k, v] of fd.entries()) if (k !== 'text' && typeof v === 'string' && v.trim()) bits.push(k + ': ' + v.trim());
+            text0 = bits.join('\n');
+          }
+        } else {
+          const j0 = await request.json().catch(() => ({}));
+          text0 = String((j0 && (j0.text || j0.order)) || '');
+        }
+      } catch (e) { text0 = ''; }
+      const okOrder = await addOrder(env, slug0, text0).catch(() => ({ ok: false }));
+      const okHtml = '<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>وصل طلبك</title><style>body{margin:0;background:#faf7f0;color:#171520;font:16px/1.9 "Segoe UI",Tahoma,sans-serif;display:grid;place-items:center;min-height:100vh;padding:24px}div{background:#fff;border-radius:16px;padding:28px;max-width:520px;text-align:center}h1{font-size:22px;margin:0 0 10px}p{color:#5b5568;margin:0 0 8px}</style></head><body><div>' +
+        (okOrder.ok ? '<h1>وصل طلبك ✓</h1><p>طلبك اتسجل وهيوصل لصاحب المحل.</p>' : '<h1>الطلب ما وصلش</h1><p>جرّب تاني بعد شوية.</p>') +
+        '<p><a href="/s/' + slug0 + '">رجوع للصفحة</a></p></div></body></html>';
+      return new Response(okHtml, { status: okOrder.ok ? 200 : 400, headers: { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff' } });
+    }
+    // A published page is a public URL: no session, no card, served straight from the database.
+    if (request.method === 'GET' && /^\/s\/[a-z0-9-]{3,40}$/.test(new URL(request.url).pathname)) {
+      const slug = new URL(request.url).pathname.slice(3);
+      const site = await getSite(env, slug);
+      if (!site) return new Response('<!doctype html><meta charset="utf-8"><p dir="rtl" style="font:16px Tahoma;padding:40px;text-align:center">الصفحة مش موجودة.</p>', { status: 404, headers: { 'content-type': 'text/html; charset=utf-8' } });
+      return new Response(site.html, {
+        headers: {
+          'content-type': 'text/html; charset=utf-8',
+          'cache-control': 'public, max-age=300',
+          'x-content-type-options': 'nosniff',
+          'referrer-policy': 'no-referrer',
+          'content-security-policy': "default-src 'none'; style-src 'unsafe-inline'; img-src data: https:; form-action 'self' https://wa.me; base-uri 'none'"
+        }
+      });
+    }
     { const ap0 = new URL(request.url).pathname; if (ap0.startsWith('/v1/ops') || ap0 === '/v1/bench') return jsonError(404, 'not_found', origin); }
     // A blocked account loses every model, free tier included: one refusal here, before any provider call,
     // so a blocked account costs nothing. Admin accounts are exempt inside accountBlock.
@@ -1947,9 +2824,107 @@ export default {
         const buid = await authOptional(request, env);
         if (buid) { const blk = await accountBlock(env, buid); if (blk) return jsonError(403, accountBlockMessage(blk), origin, 'account_blocked'); }
       } }
+    // Owner-only writer comparison: one prompt straight to one named model, so two writers can be read
+    // side by side on the same question instead of guessing which one produced an answer.
+    if (new URL(request.url).pathname === '/admin/writer-probe' && request.method === 'POST') {
+      const wa = await requireAuth(request, env, origin);
+      if (wa.error) return wa.error;
+      if (!isAdminEmail(env, wa.user.email)) return jsonError(403, 'admins only', origin, 'permission_error');
+      let wb = {}; try { wb = await request.json(); } catch (e) {}
+      const wmodel = String((wb && wb.model) || '').trim();
+      const wp2 = String((wb && wb.prompt) || '').slice(0, 1200);
+      if (!wmodel || !wp2) return jsonError(400, 'model and prompt required', origin);
+      const wsys = String((wb && wb.system) || 'اتكلم زي صاحبك المصري: جمل قصيرة، عامية مصرية، من غير أسلوب خدمة عملاء.');
+      const wmsgs = [{ role: 'system', content: wsys }, { role: 'user', content: wp2 }];
+      const t0w = Date.now(); let out = '', werr = '';
+      try {
+        if (/^(openai|qwen)\//.test(wmodel)) { const g = await groqChat(env, wmsgs, 700, false, false, wmodel); out = String((g && g.response) || ''); }
+        else { const ac = new AbortController(); const g = await geminiOnce(env, wmodel, wmsgs, 700, false, ac, 60000, true, false, true); out = String((g && g.response) || ''); }
+      } catch (e) { werr = String((e && e.message) || e).slice(0, 120); }
+      return jsonOk({ model: wmodel, ms: Date.now() - t0w, chars: out.length, text: out, err: werr }, origin);
+    }
+    // Owner-only: fetch one news feed and show exactly what the digest sees from it, with times.
+    if (new URL(request.url).pathname === '/admin/feed-probe' && request.method === 'POST') {
+      const fa = await requireAuth(request, env, origin);
+      if (fa.error) return fa.error;
+      if (!isAdminEmail(env, fa.user.email)) return jsonError(403, 'admins only', origin, 'permission_error');
+      let fb = {}; try { fb = await request.json(); } catch (e) {}
+      const fid = String((fb && fb.source) || FEEDS[0].id);
+      const f = FEEDS.find((x) => x.id === fid);
+      if (!f) return jsonError(400, 'unknown source', origin);
+      // Exercises the same fetch the digest uses, fallback addresses included, and reports what the
+      // digest currently holds for every feed so a quiet source cannot hide.
+      const t0f = Date.now(); const via = []; let items = [], ferr = '';
+      try { items = await fetchFeed({ ...f, max: 5 }, via); } catch (e) { ferr = String((e && e.message) || e).slice(0, 120); }
+      let rstat = null;
+      if (fb && fb.refresh) {
+        try {
+          const d2 = await refreshDigest(env, { persist: false });
+          rstat = { status: d2.status || null, err: d2.err || null, round: d2.round || null, counts: Object.fromEntries(Object.entries(d2.feeds || {}).map(([k, v]) => [k, (v || []).length])) };
+        } catch (e) { rstat = { error: String((e && e.message) || e).slice(0, 160) }; }
+      }
+      let dstat = null;
+      try { const d = await storeGet(env, 'digest', 'json'); if (d) dstat = { at: d.at, status: d.status || null, per_feed: Object.fromEntries(Object.entries(d.feeds || {}).map(([k, v]) => [k, (v || []).length])) }; } catch {}
+      return jsonOk({ source: f.id, url: f.url, served: via.served || null, tried: via, ms: Date.now() - t0f, err: ferr, items: items.map((i) => ({ title: i.t, ts: i.ts, at: i.ts ? new Date(i.ts).toISOString() : null, age: ageLabel(i.ts) })), digest: dstat, refresh: rstat }, origin);
+    }
+    // Owner-only probe: how long does a line come out at, with which style line. No message is sent.
+    if (new URL(request.url).pathname === '/admin/tts-probe' && request.method === 'POST') {
+      const ta = await requireAuth(request, env, origin);
+      if (ta.error) return ta.error;
+      if (!isAdminEmail(env, ta.user.email)) return jsonError(403, 'admins only', origin, 'permission_error');
+      let tb3 = {}; try { tb3 = await request.json(); } catch (e) {}
+      const ttext2 = String((tb3 && tb3.text) || 'أهلاً بيك يا شنودة، ده صوتي الجديد.').slice(0, 600);
+      const t0p = Date.now();
+      const sp = await synthSpeech(env, ttext2, 'ar', { voice: String((tb3 && tb3.voice) || ''), style: (tb3 && tb3.style !== undefined) ? String(tb3.style) : undefined });
+      const ms = Date.now() - t0p;
+      if (!sp) return jsonError(503, 'tts unavailable', origin);
+      let secs = 0;
+      try {
+        const dv = new DataView(sp.bytes.buffer, sp.bytes.byteOffset, sp.bytes.byteLength);
+        if (dv.getUint32(0, false) === 0x52494646) { const br = dv.getUint32(28, true), ds = dv.getUint32(40, true); if (br > 0) secs = Math.round((ds / br) * 10) / 10; }
+      } catch (e) {}
+      return jsonOk({ engine: sp.engine, mime: sp.mime, bytes: sp.bytes.length, seconds: secs, ms, chars: ttext2.length }, origin);
+    }
+    // Owner-only: run one of the bot's signed self-test paths from here, so a test comes from the bot.
+    if (new URL(request.url).pathname === '/admin/bot-selftest' && request.method === 'POST') {
+      const ba = await requireAuth(request, env, origin);
+      if (ba.error) return ba.error;
+      if (!isAdminEmail(env, ba.user.email)) return jsonError(403, 'admins only', origin, 'permission_error');
+      let bb = {}; try { bb = await request.json(); } catch (e) {}
+      const bpath = String((bb && bb.path) || '/selftest/stream');
+      if (!bpath.startsWith('/selftest/')) return jsonError(400, 'only selftest paths', origin);
+      const bbody = JSON.stringify((bb && bb.body) || {});
+      const bts = String(Math.floor(Date.now() / 1000));
+      const bsig = await hmacHex(String(env.BOT_SECRET || ''), bts + '.' + await sha256Hex(bbody));
+      const bh = { 'content-type': 'application/json', 'x-mz-bot': bts + '.' + bsig };
+      let br = null;
+      try { if (env.BOT && typeof env.BOT.fetch === 'function') br = await env.BOT.fetch(new Request('https://bot' + bpath, { method: 'POST', headers: bh, body: bbody })); } catch (e) { br = null; }
+      if (!br) { try { br = await fetch('https://modrek-telegram.shenoudaemadofficialpage.workers.dev' + bpath, { method: 'POST', headers: bh, body: bbody }); } catch (e) { br = null; } }
+      if (!br) return jsonError(502, 'bot unreachable', origin);
+      return jsonOk({ status: br.status, bot: (await br.text()).slice(0, 800) }, origin);
+    }
+    // Owner-triggered voice note from the bot itself: the engine signs the call because it holds the
+    // bot secret, so the note comes from the bot's own chat, not from an outside script.
+    if (new URL(request.url).pathname === '/admin/voice-selftest' && request.method === 'POST') {
+      const va = await requireAuth(request, env, origin);
+      if (va.error) return va.error;
+      if (!isAdminEmail(env, va.user.email)) return jsonError(403, 'admins only', origin, 'permission_error');
+      let vb2 = {}; try { vb2 = await request.json(); } catch (e) {}
+      const vtext = String((vb2 && vb2.text) || 'أهلاً يا شنودة، ده صوتي الجديد.').slice(0, 220);
+      const vbody = JSON.stringify({ text: vtext, mode: String((vb2 && vb2.mode) || '') });
+      const vts = String(Math.floor(Date.now() / 1000));
+      const vsig = await hmacHex(String(env.BOT_SECRET || ''), vts + '.' + await sha256Hex(vbody));
+      const vhdrs = { 'content-type': 'application/json', 'x-mz-bot': vts + '.' + vsig };
+      let vr = null;
+      try { if (env.BOT && typeof env.BOT.fetch === 'function') vr = await env.BOT.fetch(new Request('https://bot/selftest/voice', { method: 'POST', headers: vhdrs, body: vbody })); } catch (e) { vr = null; }
+      if (!vr) { try { vr = await fetch('https://modrek-telegram.shenoudaemadofficialpage.workers.dev/selftest/voice', { method: 'POST', headers: vhdrs, body: vbody }); } catch (e) { vr = null; } }
+      if (!vr) return jsonError(502, 'bot unreachable', origin);
+      return jsonOk({ status: vr.status, bot: (await vr.text()).slice(0, 600) }, origin);
+    }
     { const ap = new URL(request.url).pathname; if (ap === '/admin/security-report' || ap === '/admin/block' || ap === '/admin/unblock' || ap === '/admin/blocks' || ap === '/admin/notify-test') return handleSecurityRoutes(request, env, origin, AUTHDEPS, ap); if (ap.startsWith('/billing/')) return handleBilling(request, env, origin, AUTHDEPS, ap); if (ap.startsWith('/admin/')) return handleAdmin(request, env, origin, AUTHDEPS, ap); if (ap === '/flags' && request.method === 'GET') return jsonOk(await getFlags(env), origin); }
     if (request.method === 'GET') {
       const u = new URL(request.url);
+      if (u.pathname === '/health') return jsonOk(await publicHealth(env), origin);
       if (u.pathname === '/v1/providers') { try { env.__cool = await sharedCooldowns(env); } catch (e) {} return jsonOk(describeProviders(env), origin); }
       if (u.pathname === '/v1/now') {
         try { env.__cool = await sharedCooldowns(env); } catch (e) {}
@@ -1994,6 +2969,28 @@ export default {
       if (u.pathname === '/connect/github/callback') return handleConnectCallback(request, env, 'github', AUTHDEPS);
       { const m = u.pathname.match(/^\/connect\/([a-z]+)\/callback$/); if (m) return handleConnectCallback(request, env, m[1], AUTHDEPS); }
       if (u.pathname === '/sync/data') return handleSyncGet(request, env, origin);
+      if (u.pathname === '/sites') {
+        const sa = await requireAuth(request, env, origin);
+        if (sa.error) return sa.error;
+        const origin0 = new URL(request.url).origin;
+        const rows = await listSites(env, sa.user.id);
+        return jsonOk({ sites: rows.map((r) => ({ ...r, url: origin0 + '/s/' + r.slug })) }, origin);
+      }
+      if (u.pathname === '/device/status') {
+        const a = await requireAuth(request, env, origin);
+        if (a.error) return a.error;
+        const owner = await userIdForChat(env, String(env.OWNER_CHAT || ''));
+        if (!owner || owner !== a.user.id) return jsonOk({ reachable: false, enrolled: false, online: false, last_seen: null, commands: [] }, origin);
+        const status = await laptopStatus(env);
+        return jsonOk({ reachable: status.ok, enrolled: status.ok, online: status.online,
+          last_seen: status.last_seen === null ? null : new Date(status.last_seen).toISOString(),
+          label: null, commands: [] }, origin);
+      }
+      if (u.pathname === '/watches') {
+        const a = await requireAuth(request, env, origin);
+        if (a.error) return a.error;
+        return jsonOk({ watches: await websiteWatchList(env, a.user.id) }, origin);
+      }
       if (u.pathname === '/memory') return handleMemory(request, env, origin, '/memory');
       if (u.pathname === '/facts-status' && env.DB) {
         const t0 = Date.now(); const d = await refreshFacts(env);
@@ -2010,8 +3007,32 @@ export default {
       }
       if (u.pathname === '/news-status' && env.DB) {
         const d = await storeGet(env, 'digest', 'json');
-        return new Response(JSON.stringify(d ? { updated: new Date(d.at).toISOString(), status: d.status, counts: Object.fromEntries(Object.entries(d.feeds).map(([k, v]) => [k, v.length])) } : { empty: true }), {
-          headers: { 'Content-Type': 'application/json', ...corsHeaders(origin) },
+        // Every configured source is listed, working or not: a source that stopped has to be visible in the
+        // count, not missing from it. Three failed rounds in a row is labelled متدهور.
+        const fs = (d && d.fails) || {};
+        const sources = FEEDS.map((f) => {
+          const n = ((d && d.feeds && d.feeds[f.id]) || []).length;
+          const fc = fs[f.id] || 0;
+          return {
+            id: f.id,
+            name: f.name,
+            group: f.group,
+            items: n,
+            fails: fc,
+            state: fc >= 3 ? 'متدهور' : n ? 'سليم' : 'متوقف',
+            lastOk: d && d.okAt && d.okAt[f.id] ? new Date(d.okAt[f.id]).toISOString() : null,
+          };
+        });
+        return new Response(JSON.stringify(d ? {
+          updated: new Date(d.at).toISOString(),
+          total: FEEDS.length,
+          working: sources.filter((s) => s.state === 'سليم').length,
+          degraded: sources.filter((s) => s.state === 'متدهور').length,
+          sources,
+          status: d.status,
+          counts: Object.fromEntries(Object.entries(d.feeds).map(([k, v]) => [k, v.length])),
+        } : { empty: true, total: FEEDS.length, sources }), {
+          headers: { 'Content-Type': 'application/json; charset=utf-8', ...corsHeaders(origin) },
         });
       }
       if (u.pathname === '/reminders' || u.pathname === '/reminders/due') {
@@ -2095,6 +3116,51 @@ export default {
       if (ra.error) return ra.error;
       let rb = {}; try { rb = await request.json(); } catch (e) {}
       return jsonOk(await deleteReminder(env, ra.user.id, rb.id), origin);
+    }
+    if (reqUrl.pathname === '/sites' && request.method === 'POST') {
+      const sa = await requireAuth(request, env, origin);
+      if (sa.error) return sa.error;
+      let sb = {}; try { sb = await request.json(); } catch (e) {}
+      // Either finished html, or the pieces of a page for the house template to lay out.
+      const html = sb.html || (sb.page ? renderPage(sb.page) : '');
+      const title = sb.title || (sb.page && (sb.page.title || sb.page.headline)) || 'صفحة';
+      const made = await createSite(env, sa.user.id, title, html);
+      if (!made.ok) return jsonError(400, made.error === 'too_big' ? 'الصفحة كبيرة أوي' : 'الصفحة فاضية', origin, 'invalid_request_error');
+      return jsonOk({ slug: made.slug, url: new URL(request.url).origin + '/s/' + made.slug }, origin);
+    }
+    if (reqUrl.pathname === '/sites/build' && request.method === 'POST') {
+      const sa = await requireAuth(request, env, origin);
+      if (sa.error) return sa.error;
+      let sb = {}; try { sb = await request.json(); } catch (e) {}
+      const prompt = String(sb.prompt || '').trim().slice(0, 800);
+      if (prompt.length < 4) return jsonError(400, 'اكتب اللي عايزه الأول', origin, 'invalid_request_error');
+      let pieces = null;
+      try { pieces = await buildPagePieces(env, prompt); } catch (e) { pieces = null; }
+      // No echo page, ever: if the writing step fails, say so and publish nothing.
+      if (!pieces || !(pieces.title || pieces.headline)) return jsonError(503, 'مش قادر أكتب الصفحة دلوقتي. جرّب تاني بعد شوية.', origin, 'api_error');
+      const made = await createSite(env, sa.user.id, pieces.title || pieces.headline, renderPage(pieces));
+      if (!made.ok) return jsonError(400, 'مقدرتش أعمل الصفحة', origin, 'api_error');
+      return jsonOk({ slug: made.slug, url: new URL(request.url).origin + '/s/' + made.slug, title: pieces.title || pieces.headline, ask: pieces.askLine || '' }, origin);
+    }
+    if (reqUrl.pathname === '/sites/delete' && request.method === 'POST') {
+      const sa = await requireAuth(request, env, origin);
+      if (sa.error) return sa.error;
+      let sb = {}; try { sb = await request.json(); } catch (e) {}
+      return jsonOk(await deleteSite(env, sa.user.id, sb.slug), origin);
+    }
+    if (['/watches', '/watches/delete', '/watches/state'].includes(reqUrl.pathname)) {
+      const a = await requireAuth(request, env, origin);
+      if (a.error) return a.error;
+      let b;
+      try { b = await request.json(); } catch { return jsonError(400, 'بيانات المراقبة مش مكتملة', origin); }
+      try {
+        if (reqUrl.pathname === '/watches') {
+          const chat = await env.DB.prepare('SELECT chat_id FROM bot_links WHERE user_id = ? LIMIT 1').bind(a.user.id).first();
+          if (!chat?.chat_id) return jsonError(400, 'اربط المحادثة بحسابك الأول', origin);
+          return jsonOk({ watch: await websiteWatchCreate(env, a.user.id, chat.chat_id, b) }, origin);
+        }
+        return jsonOk(await websiteWatchChange(env, a.user.id, b, reqUrl.pathname.endsWith('/delete')), origin);
+      } catch { return jsonError(400, 'مقدرتش أعمل التغيير ده', origin); }
     }
     if (reqUrl.pathname === '/memory' || reqUrl.pathname.startsWith('/memory/')) return handleMemory(request, env, origin, reqUrl.pathname);
     if (reqUrl.pathname === '/account/delete') return handleAccountDelete(request, env, origin);
@@ -2211,7 +3277,8 @@ export default {
       const tlang = tb && tb.lang === 'en' ? 'en' : 'ar';
       const tvoice = String((tb && tb.voice) || '').slice(0, 20).trim();
       const tformat = String((tb && tb.format) || '').slice(0, 8).toLowerCase();
-      const speech = await synthSpeech(env, ttext, tlang, { voice: tvoice, format: tformat });
+      const tstyle = (tb && tb.style !== undefined) ? String(tb.style).slice(0, 400) : undefined;
+      const speech = await synthSpeech(env, ttext, tlang, { voice: tvoice, format: tformat, style: tstyle });
       if (!speech) return jsonError(503, 'النطق غير متاح الآن', origin, 'api_error');
       return new Response(speech.bytes, {
         headers: { 'Content-Type': speech.mime, 'X-TTS-Engine': speech.engine, 'Cache-Control': 'no-store', ...corsHeaders(origin) },
@@ -2258,8 +3325,10 @@ export default {
       }
     }
     let body;
+    let rawChatBody = '';
     try {
-      body = await request.json();
+      rawChatBody = await request.text();
+      body = JSON.parse(rawChatBody);
     } catch {
       return jsonError(400, 'Invalid JSON body', origin, 'invalid_request_error');
     }
@@ -2274,7 +3343,10 @@ export default {
     }
     const reqMax = Math.max(Number(body.max_tokens) || 512, 1);
     const light = reqMax <= LIGHT_MAX_TOKENS;
-    const maxTokens = body.detail === true ? Math.min(reqMax, 2600) : Math.min(reqMax, MAX_OUTPUT_TOKENS);
+    let maxTokens = body.detail === true ? Math.min(reqMax, 2600) : Math.min(reqMax, MAX_OUTPUT_TOKENS);
+    // An Arabic answer that stops mid-sentence is a defect he sees: leave room for the whole reply even
+    // when the caller asked for a small budget.
+    if (wantsArabicQuality(msgs)) maxTokens = Math.max(maxTokens, 2600);
     const wantsStream = body.stream === true;
     // Max is a paid tier; everyone else gets a fixed number of free replies per Cairo day.
     // Every user-facing reply counts, light or not. The only uncounted calls are the two invisible
@@ -2388,9 +3460,34 @@ export default {
       }
       if (/[\u0600-\u06FF]/.test(lastUser) && !/فصحى|فصيح|إنجليزي|انجليزي|english|ترجم/i.test(lastUser) && typeof msgs[msgs.length - 1].content === 'string') msgs[msgs.length - 1].content += '\n\n(ردّ بالعامية المصرية زي كلام إسكندرية، جمل قصيرة، من غير فصحى ولا مقدمات ولا أسلوب أخبار.)';
       const sys = msgs.find((m) => m.role === 'system');
-      const facts = '\n\n' + PRODUCT_FACTS + COLLOQUIAL_RULE;
+      // The plan list is only in front of the model when the question is about paying: otherwise it
+      // gets pasted into answers that had nothing to do with it.
+      const priceTalk = PRICE_Q_RE.test(String(lastUser || ''));
+      const factsBlock = priceTalk ? PRODUCT_FACTS : PRODUCT_FACTS.split('\n')
+        .filter((l) => !/^- (المجاني:|Pro:|Max:|الدفع:|لو طلب اشتراك|- مفيش أسعار)/.test(l)).join('\n');
+      const facts = '\n\n' + factsBlock + COLLOQUIAL_RULE;
       if (sys) sys.content += extra + memExtra + webExtra + facts;
       else msgs.unshift({ role: 'system', content: (extra + memExtra + webExtra + facts).trim() });
+    }
+    // He wrote in English, so the answer is English from the first word to the last: the instruction is
+    // explicit rather than left to the model's habit of answering in Arabic.
+    {
+      const lu = String(msgs[msgs.length - 1].content || '');
+      if (langOfText(lu) === 'en') {
+        const dir = '\n\n[LANGUAGE] The user wrote in English. Answer entirely in English, in English words only, with no Arabic words at all.';
+        const sysm = msgs.find((m) => m.role === 'system');
+        if (sysm) sysm.content += dir; else msgs.unshift({ role: 'system', content: dir.trim() });
+      }
+    }
+    // The written words are what the voice reads, so they sound like a friend: short sentences, his
+    // register, no help-desk voice.
+    {
+      const lu2 = String(msgs[msgs.length - 1].content || '');
+      if (langOfText(lu2) === 'ar') {
+        const dir2 = '\n\n[أسلوب] اتكلم زي صاحبك المصري: جمل قصيرة، عامية، من غير أسلوب خدمة عملاء، ومن غير «بكل سرور» أو «كمساعد». ولو مش بتعرف حاجة قولها ببساطة من غير سخرية ولا تقليل، ومتجيبش سيرة مشاريعه أو شغله من غير ما يسأل. ومتبعتش رقم ولا سعر ولا مبلغ ولا ميعاد هو مديهولكش، ولو عايز تدّي مثال بمبلغ قول الكلام من غير رقم. وخلي الرد على قد السؤال، أقصر ما ينفع. استخدم بس كلام القاهري بيقوله كل يوم، ولو الحاجة ليها اسم مصري معروف استخدم الاسم ده. ممنوع تنقل كلمة أجنبية بحروف عربية وممنوع تخترع كلمة عشان تكمل الجملة: لو مش لاقي الكلمة قول الحاجة بكلام بسيط حواليها.';
+        const sys2 = msgs.find((m) => m.role === 'system');
+        if (sys2) sys2.content += dir2; else msgs.unshift({ role: 'system', content: dir2.trim() });
+      }
     }
     const model = body.model || 'modrek-ai';
     if (body.agent === true || REMINDER_RE.test(String(msgs[msgs.length - 1].content || ''))) {
@@ -2411,13 +3508,93 @@ export default {
           return new Response(JSON.stringify({ id: 'msg_modrek', type: 'message', role: 'assistant', model, content: [{ type: 'text', text: t }], stop_reason: 'end_turn', stop_sequence: null, usage: { input_tokens: 0, output_tokens: 0 } }), { headers: { 'Content-Type': 'application/json', ...corsHeaders(origin) } });
         }
         if (cat.length) {
-          let text; try { text = await runAgent(env, au, msgs, cat); } catch (e) { text = 'حصلت مشكلة أثناء التنفيذ: ' + String((e && e.message) || e).slice(0, 200); }
+          const meta = {};
+          let text; try { text = await runAgent(env, au, msgs, cat, 'site', meta); } catch (e) { text = 'حصلت مشكلة أثناء التنفيذ: ' + String((e && e.message) || e).slice(0, 200); }
+          // A reminder that was really booked is confirmed with what was booked and when, in one line,
+          // whatever the model said. That removes both the blank confirmation and a second booking.
+          const booked = (meta.trace || []).some((t) => t.tool === 'reminder_add' && !t.error && !t.pending);
+          if (booked) {
+            try {
+              const rows = await listReminders(env, au);
+              const last = rows.slice().sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)))[0];
+              if (last) text = 'خلاص، سجلت التذكير: ' + last.text + ' — ' + last.due_local + '.';
+            } catch (e) {}
+          }
+          // The planning pass can come back empty when its lane has no quota left. A reminder he stated
+          // clearly is still booked from his own words, because a tool call that silently does nothing is
+          // the worst thing this product can do. Only a time we can read is booked; anything else falls
+          // through to the honest line below.
+          if (!booked && !String(text || '').trim() && REMINDER_RE.test(lastU)) {
+            try {
+              const got = await bookReminderFromWords(env, au, lastU);
+              if (got) text = 'خلاص، سجلت التذكير: ' + got.text + ' — ' + got.due_local + '.';
+            } catch (e) {}
+          }
+          // An empty bubble is worse than an honest retry line: the person sees that nothing happened.
+          if (!String(text || '').trim()) text = 'معلش، محصلش تنفيذ. قولها بصيغة تانية وأنا أنفذها، زي: «فكرني بكرة الساعة سبعة الصبح».';
           if (wantsStream) return new Response(textSSE(text, model), { headers: { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-cache, no-transform', ...corsHeaders(origin) } });
           return new Response(JSON.stringify({ id: 'msg_modrek', type: 'message', role: 'assistant', model, content: [{ type: 'text', text }], stop_reason: 'end_turn', stop_sequence: null, usage: { input_tokens: 0, output_tokens: 0 } }), { headers: { 'Content-Type': 'application/json', ...corsHeaders(origin) } });
         }
       }
     }
     const lastQ = String(msgs[msgs.length - 1].content || '');
+    // An answer that already passed the gate for this exact question, minutes ago, is sent again as it was.
+    {
+      const ck = String(lastQ || '').trim().slice(0, 300);
+      const hit = ck ? GATED_CACHE.get(ck) : null;
+      if (hit && hit.exp > Date.now()) {
+        console.log(JSON.stringify({ mz_cache: { hit: true, chars: hit.text.length } }));
+        if (wantsStream) return new Response(textSSE(hit.text, model), { headers: { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-cache, no-transform', ...corsHeaders(origin) } });
+        return new Response(JSON.stringify({ id: 'msg_modrek', type: 'message', role: 'assistant', model, content: [{ type: 'text', text: hit.text }], stop_reason: 'end_turn', stop_sequence: null, usage: { input_tokens: 0, output_tokens: 0 } }), { headers: { 'Content-Type': 'application/json', ...corsHeaders(origin) } });
+      }
+    }
+    // What the product can do is a fact list, not something a model may improvise: he once got told about
+    // file storage and an internal search engine that do not exist. This answer is fixed and true.
+    {
+      const fq = /(مميزات|ميزات|بتعمل ايه|بتعرف تعمل ايه|بتقدر تعمل ايه|خدمات|ايه اللي بتقدمه|ايه اللي بتعمله)/;
+      if (fq.test(String(lastQ || '')) && String(lastQ || '').length < 120) {
+        const tf = 'مُدرِك بيعمل معاك: كلام بالعامية المصرية، تذكيرات ومواعيد، صفحات ومحتوى لمشروعك، قراءة الصور والملفات، وردود صوتية على الخطة المدفوعة. ولو ربطت حسابك، بيقدر يشتغل على جيميل وكالندر ودرايف وجيتهاب. اللي مش موجود: مفيش تطبيق موبايل، ومفيش حجز مطاعم أو تاكسي، ومفيش تخزين ملفات خاص بيه.';
+        if (wantsStream) return new Response(textSSE(tf, model), { headers: { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-cache, no-transform', ...corsHeaders(origin) } });
+        return new Response(JSON.stringify({ id: 'msg_modrek', type: 'message', role: 'assistant', model, content: [{ type: 'text', text: tf }], stop_reason: 'end_turn', stop_sequence: null, usage: { input_tokens: 0, output_tokens: 0 } }), { headers: { 'Content-Type': 'application/json', ...corsHeaders(origin) } });
+      }
+    }
+    // A question the gate held back twice within a minute gets the short line straight away, so the
+    // third attempt does not spend the quota the fourth one needs.
+    {
+      const hk = String(lastQ || '').slice(0, 200);
+      const rec = HELD_RECENT.get(hk);
+      if (rec && rec.n >= 2 && Date.now() - rec.at < 60000) {
+        const t = langOfText(lastQ) === 'ar' ? REJECT_AR_LINE : REJECT_EN_LINE;
+        if (wantsStream) return new Response(textSSE(t, model), { headers: { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-cache, no-transform', ...corsHeaders(origin) } });
+        return new Response(JSON.stringify({ id: 'msg_modrek', type: 'message', role: 'assistant', model, content: [{ type: 'text', text: t }], stop_reason: 'end_turn', stop_sequence: null, usage: { input_tokens: 0, output_tokens: 0 } }), { headers: { 'Content-Type': 'application/json', ...corsHeaders(origin) } });
+      }
+    }
+    // A discount percentage is arithmetic he can check himself, and a model has been seen writing
+    // ١٠٪ next to its own correct working. Two numbers in the question are enough: it is computed here.
+    {
+      const disc = discountAnswer(lastQ);
+      if (disc) {
+        if (wantsStream) return new Response(textSSE(disc, model), { headers: { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-cache, no-transform', ...corsHeaders(origin) } });
+        return new Response(JSON.stringify({ id: 'msg_modrek', type: 'message', role: 'assistant', model, content: [{ type: 'text', text: disc }], stop_reason: 'end_turn', stop_sequence: null, usage: { input_tokens: 0, output_tokens: 0 } }), { headers: { 'Content-Type': 'application/json', ...corsHeaders(origin) } });
+      }
+    }
+    // A message with no letters in it cannot be answered by any model, and it is the one case where
+    // he is the one who was unclear. Say so here instead of spending a call and blaming the pool.
+    if (unclearInput(lastQ)) {
+      const t = langOfText(lastQ) === 'en' ? SAFE_EN_LINE : SAFE_AR_LINE;
+      if (wantsStream) return new Response(textSSE(t, model), { headers: { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-cache, no-transform', ...corsHeaders(origin) } });
+      return new Response(JSON.stringify({ id: 'msg_modrek', type: 'message', role: 'assistant', model, content: [{ type: 'text', text: t }], stop_reason: 'end_turn', stop_sequence: null, usage: { input_tokens: 0, output_tokens: 0 } }), { headers: { 'Content-Type': 'application/json', ...corsHeaders(origin) } });
+    }
+    // A count, a duration, a percentage, a sum or an age is arithmetic, and arithmetic has one right
+    // answer. The engine computes it here so no model can sound plausible and be wrong, and the
+    // reviewer never sees it.
+    {
+      const ar = arithAnswer(lastQ);
+      if (ar) {
+        if (wantsStream) return new Response(textSSE(ar, model), { headers: { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-cache, no-transform', ...corsHeaders(origin) } });
+        return new Response(JSON.stringify({ id: 'msg_modrek', type: 'message', role: 'assistant', model, content: [{ type: 'text', text: ar }], stop_reason: 'end_turn', stop_sequence: null, usage: { input_tokens: 0, output_tokens: 0 } }), { headers: { 'Content-Type': 'application/json', ...corsHeaders(origin) } });
+      }
+    }
     // Prices are product facts, not something a model may recall or guess: answer from the fact block.
     if (PRICE_Q_RE.test(lastQ) && lastQ.length <= 240) {
       const t = PRICING_ANSWER;
@@ -2436,9 +3613,36 @@ export default {
       if (wantsStream) return new Response(textSSE(honest, model), { headers: { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-cache, no-transform', ...corsHeaders(origin) } });
       return new Response(JSON.stringify({ id: 'msg_modrek', type: 'message', role: 'assistant', model, content: [{ type: 'text', text: honest }], stop_reason: 'end_turn', stop_sequence: null, usage: { input_tokens: 0, output_tokens: 0 } }), { headers: { 'Content-Type': 'application/json', ...corsHeaders(origin) } });
     }
+    // Nemotron, and only inside the scope he set: English or code, a signed bot call or a Max account.
+    // Arabic never reaches it, so the Arabic order is exactly what it was.
+    {
+      const q0 = String(lastQ || '');
+      if (env.NVIDIA_API_KEY && !ARABIC_RE.test(q0) && /[A-Za-z]{2,}/.test(q0)) {
+        let nvOk = false;
+        try { if (rawChatBody && await botCallOk(request, env, rawChatBody)) nvOk = true; } catch (e) {}
+        if (!nvOk) { try { const e2 = await maxEnt(request, env); if (e2 && e2.tier === 'max') nvOk = true; } catch (e) {} }
+        if (nvOk) {
+          const nv = await nemotronChat(env, msgs, maxTokens);
+          const nvt = String((nv && nv.response) || '');
+          if (nvt) {
+            console.log(JSON.stringify({ mz_nemotron: { chars: nvt.length, bot: !!(rawChatBody && await botCallOk(request, env, rawChatBody).catch(() => false)) } }));
+            if (wantsStream) return new Response(textSSE(nvt, model), { headers: { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-cache, no-transform', ...corsHeaders(origin) } });
+            return new Response(JSON.stringify({ id: 'msg_modrek', type: 'message', role: 'assistant', model, content: [{ type: 'text', text: nvt }], stop_reason: 'end_turn', stop_sequence: null, usage: { input_tokens: 0, output_tokens: 0 } }), { headers: { 'Content-Type': 'application/json', ...corsHeaders(origin) } });
+          }
+        }
+      }
+    }
     let cleanStray = !new RegExp(STRAY_RE.source).test(String(msgs[msgs.length - 1].content || ''));
+    // One decision for the whole request: does this question deserve the strong writer first?
+    // Measured over ten advice questions: the strong writer answered inside a twelve-second deadline
+    // once. Nine times the customer waited the full deadline and then got the fast writer's answer
+    // anyway, which is a slower bot with the same words. The lane is off until the strong writer is
+    // reliably faster; flip this to true to try it again.
+    const STRONG_FIRST_ON = false;
+    const strongFirst = STRONG_FIRST_ON && !light && wantsArabicQuality(msgs) && isAdviceAsk(lastQ);
+    if (strongFirst) console.log(JSON.stringify({ mz_strong_first: { q: String(lastQ || '').slice(0, 40) } }));
     if (wantsStream && !light && body.agent !== true) {
-      const st = await fastLane(env, msgs, maxTokens, hard);
+      const st = await fastLane(env, msgs, maxTokens, hard, { strongFirst });
       const badFast = st ? guardAnswer(String(st), lastQ) : null;
       if (badFast) return new Response(textSSE(badFast, model), { headers: { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-cache, no-transform', ...corsHeaders(origin) } });
       const msaFast = st ? await colloquialFix(env, String(st)) : null;
@@ -2448,7 +3652,7 @@ export default {
           const ut = String(msgs[msgs.length - 1].content || '');
           ctx.waitUntil(extractMemory(env, memUid, ut).catch(() => {}));
         }
-        return new Response(liveSSE(st, model, false, lastQ), {
+        return new Response(liveSSE(st, model, false, lastQ, (txt) => proofreadArabic(env, txt), wantsArabicQuality(msgs) ? (txt) => continueArabic(env, msgs, txt) : null, wantsArabicQuality(msgs) ? () => regenArabic(env, msgs) : null, env), {
           headers: {
             'X-Modrek-Model': tierLabel(model), 'X-Modrek-First-Ms': String(lastGem.ms), 'X-Modrek-Attempt': String(lastAttempt), 'X-Modrek-Lane': 'race:' + lastLane, 'X-Modrek-CFErr': lastCfErr, ...srcHeader(webSources),
             'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-cache, no-transform', 'X-Accel-Buffering': 'no',
@@ -2489,7 +3693,7 @@ export default {
       }
       if (!result && env.GROQ_API_KEY) { try { const g1 = await groqChat(env, msgs, maxTokens, wantsStream, true); if (g1) { result = g1; cleanStray = false } } catch (e) {} }
     }
-    if (env.GEMINI_API_KEY || env.GROQ_API_KEY || env.OPENROUTER_API_KEY) { try { const g0 = await anyChat(env, msgs, maxTokens, wantsStream, hard); if (g0) { result = g0; cleanStray = false; } } catch {} }
+    if (env.GEMINI_API_KEY || env.GROQ_API_KEY || env.OPENROUTER_API_KEY) { try { const g0 = await anyChat(env, msgs, maxTokens, wantsStream, hard, { strongFirst }); if (g0) { result = g0; cleanStray = false; } } catch {} }
     if (result && cacheKey) { try { const t = typeof result === 'string' ? result : String(result.response || ''); if (t) { replyCache.set(cacheKey, { text: t, exp: Date.now() + 10 * 60 * 1000 }); if (replyCache.size > 200) { const first = replyCache.keys().next().value; replyCache.delete(first); } } } catch (e) {} }
     if (!result) try {
       // Last resort is the gateway again, never Workers AI text: those neurons are the image budget.
@@ -2498,12 +3702,29 @@ export default {
     } catch (e) {
       const m = (e && e.message) || 'unknown';
       if (/limit|quota|exceed|usage|allocation|neurons/i.test(m)) {
-        const hrs = /neuron/i.test(m) ? 3600 : 60;
-        if (!/cached/.test(m)) { cfExhaustedUntil = Date.now() + hrs * 1000; bucketDown(env, 'cloudflare', hrs * 3600, 'quota').catch(() => {}); ctx.waitUntil(storePut(env, 'cf_exhausted', '1', { expirationTtl: hrs }).catch(() => {})); }
-        const g = await anyChat(env, msgs, maxTokens, wantsStream, hard);
+        // A spent free allocation comes back at the provider's own reset, not in 60 hours. Workers AI
+        // neurons reset at 00:00 UTC, so that bucket waits for the reset and no longer. A gateway error
+        // benches nothing here: the provider that actually failed benched itself at its own 429.
+        const isCf = /neuron|workers ai|cloudflare|@cf\//i.test(m);
+        const nowMs = Date.now();
+        const nd = new Date(nowMs);
+        const nextUtc = Date.UTC(nd.getUTCFullYear(), nd.getUTCMonth(), nd.getUTCDate() + 1);
+        const benchSecs = Math.min(86400, Math.max(300, Math.round((nextUtc - nowMs) / 1000)));
+        if (isCf && !/cached/.test(m)) { cfExhaustedUntil = nowMs + benchSecs * 1000; bucketDown(env, 'cloudflare', benchSecs, 'quota').catch(() => {}); ctx.waitUntil(storePut(env, 'cf_exhausted', '1', { expirationTtl: benchSecs }).catch(() => {})); }
+        // A dry pool is worth a few seconds, not a lost answer: three tries over about eight seconds,
+        // rotating providers, and only then the honest busy line. He never sees a bare error.
+        let g = null;
+        for (let attempt = 0; attempt < 3 && !g; attempt++) {
+          if (attempt > 0) await new Promise((res) => setTimeout(res, 2500));
+          try { g = await anyChat(env, msgs, maxTokens, wantsStream, true); } catch (e) { g = null; }
+        }
         if (g) { result = g; cleanStray = false; }
-        else if (allBucketsCool(env)) return jsonError(429, 'الموديلات المجانية مشغولة دلوقتي، جرب بعد دقيقة', origin, 'rate_limit_error');
-        else return jsonError(429, 'خلص الحد اليومي المجاني — بيتجدد الساعة 00:00 UTC (٢ الفجر بتوقيت القاهرة)', origin, 'daily_limit_error');
+        else {
+          const busy = langOfText(String(msgs[msgs.length - 1].content || '')) === 'ar' ? BUSY_AR_LINE : BUSY_EN_LINE;
+          console.log(JSON.stringify({ mz_busy: { tries: 3, cool: allBucketsCool(env) } }));
+          if (wantsStream) return new Response(textSSE(busy, model), { headers: { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-cache, no-transform', ...corsHeaders(origin) } });
+          return new Response(JSON.stringify({ id: 'msg_modrek', type: 'message', role: 'assistant', model, content: [{ type: 'text', text: busy }], stop_reason: 'end_turn', stop_sequence: null, usage: { input_tokens: 0, output_tokens: 0 } }), { headers: { 'Content-Type': 'application/json', ...corsHeaders(origin) } });
+        }
       } else {
         // The provider's own error text is internal: it can name buckets, keys or upstream endpoints.
         // The customer gets one fixed line; the detail stays in the worker log.
@@ -2521,7 +3742,7 @@ export default {
       if (badStream) return new Response(textSSE(badStream, model), { headers: { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-cache, no-transform', ...corsHeaders(origin) } });
       const msaStream = await colloquialFix(env, String((result && result.response) || ''));
       if (msaStream) return new Response(textSSE(msaStream, model), { headers: { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-cache, no-transform', ...corsHeaders(origin) } });
-      return new Response(liveSSE(result, model, cleanStray, lastQ), {
+      return new Response(liveSSE(result, model, cleanStray, lastQ, (txt) => proofreadArabic(env, txt), wantsArabicQuality(msgs) ? (txt) => continueArabic(env, msgs, txt) : null, wantsArabicQuality(msgs) ? () => regenArabic(env, msgs) : null, env), {
         headers: {
           'X-Modrek-Model': tierLabel(model), 'X-Modrek-First-Ms': String(lastGem.ms), 'X-Modrek-Attempt': String(lastAttempt), ...srcHeader(webSources),
           'Content-Type': 'text/event-stream; charset=utf-8',
@@ -2537,6 +3758,15 @@ export default {
     if (cleanStray) text = text.replace(STRAY_RE, '').replace(/([\u0600-\u06FF])[A-Za-z]+/g, (m, a) => a);
     text = guardAnswer(text, lastQ) || text;
     text = (await colloquialFix(env, text)) || text;
+    {
+      const g = langOfText(lastQ) === 'ar'
+        ? await gateArabic(env, text, () => regenArabic(env, msgs), lastQ)
+        : await gateEnglish(env, text, () => regenEnglish(env, msgs));
+      text = g.text;
+      if (g.held) { const hk = String(lastQ || '').slice(0, 200); const rec = HELD_RECENT.get(hk) || { n: 0, at: 0 }; HELD_RECENT.set(hk, { n: rec.n + 1, at: Date.now() }); }
+      else { const ck3 = String(lastQ || '').trim().slice(0, 300); if (ck3 && g.text && g.text.length < 2000) GATED_CACHE.set(ck3, { text: finishTail(lintArabic(latinDigitsInCode(g.text), lastQ)), exp: Date.now() + GATED_TTL_MS }); }
+    }
+    text = finishTail(lintArabic(latinDigitsInCode(text), lastQ));
     const usage = result && result.usage;
 
     return new Response(
