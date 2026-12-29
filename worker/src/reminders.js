@@ -61,6 +61,32 @@ export function cairoLocalNow() {
   return `${p.year}-${p.month}-${p.day}T${p.hour === '24' ? '00' : p.hour}:${p.minute}`;
 }
 
+// His own words, when the writing step hands over "بكرة الساعة ٧ الصبح" instead of a timestamp.
+// Without this a plain reminder came back as "مقدرتش أفهم الوقت" and he had to retype it.
+export function cairoFromWords(s) {
+  let t = String(s || '');
+  t = t.replace(/[\u0660-\u0669]/g, (c) => String(c.charCodeAt(0) - 0x0660)).replace(/[\u06F0-\u06F9]/g, (c) => String(c.charCodeAt(0) - 0x06F0));
+  const m = /(\d{1,2})(?::(\d{1,2}))?/.exec(t);
+  if (!m) return null;
+  let h = Number(m[1]);
+  const mi = Number(m[2] || 0);
+  if (h > 23 || mi > 59) return null;
+  const pm = /مساء|بالليل|العصر|المغرب|بعد الضهر|بعد الظهر|الليل|pm/i.test(t);
+  const am = /الصبح|صبح|الفجر|بدري|am/i.test(t);
+  if (pm && h < 12) h += 12;
+  if (am && h === 12) h = 0;
+  const [datePart, timePart] = cairoLocalNow().split('T');
+  const [Y, M, D] = datePart.split('-').map(Number);
+  const [nh, nm] = timePart.split(':').map(Number);
+  let dayOff = 0;
+  if (/بعد بكرة|بعد بكره/.test(t)) dayOff = 2;
+  else if (/بكرة|بكره|غدا|غداً|غدًا/.test(t)) dayOff = 1;
+  else if (!/النهاردة|النهارده|اليوم/.test(t) && (h < nh || (h === nh && mi <= nm))) dayOff = 1;
+  const d = new Date(Date.UTC(Y, M - 1, D + dayOff));
+  const pad = (n) => String(n).padStart(2, '0');
+  return `${d.getUTCFullYear()}-${pad(d.getUTCMonth() + 1)}-${pad(d.getUTCDate())}T${pad(h)}:${pad(mi)}`;
+}
+
 export function cairoLabel(iso) {
   try {
     return new Intl.DateTimeFormat('ar-EG', {
@@ -73,12 +99,19 @@ export function cairoLabel(iso) {
 // ── CRUD ──
 export async function addReminder(env, uid, text, dueLocal, repeat, origin, inMinutes) {
   await ensureReminderSchema(env);
-  const body = String(text || '').trim().slice(0, 300);
+  // The text is his reminder, not a place for the model's own instructions to leak into what he reads
+  // back on his list: anything from an instruction fragment onward is cut.
+  let body = String(text || '')
+    .replace(/\s*[(\[]?\s*(?:ردّ|رد)\s+بالعامية[\s\S]*$/, '')
+    .replace(/\s*\[(?:تعليمات|نتيجة الأداة)\][\s\S]*$/, '')
+    .trim()
+    .slice(0, 300);
   if (!body) throw new Error('نص التذكير فاضي');
   let due = cairoLocalToUtc(dueLocal);
+  if (!due) { const w = cairoFromWords(dueLocal); if (w) due = cairoLocalToUtc(w); }
   const mins = Number(inMinutes);
   if (!due && mins > 0 && mins <= 525600) due = new Date(Date.now() + mins * 60000).toISOString();
-  if (!due) throw new Error('وقت التذكير مش مفهوم — ابعته YYYY-MM-DDTHH:MM بتوقيت القاهرة أو in_minutes');
+  if (!due) throw new Error('مقدرتش أفهم الوقت بالظبط. قوليها بالعامية زي «بكرة الساعة ٧ الصبح» أو «بعد ساعتين» وأنا أسجلها.');
   const rep = repeat === 'daily' ? 'daily' : 'once';
   const id = crypto.randomUUID();
   await env.DB.prepare(

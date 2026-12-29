@@ -216,7 +216,7 @@ Object.assign(MORE_TOOLS, {
   reminder_add: {
     provider: 'public', effect: false,
     desc: 'Book a reminder for the user. Work out when_local from the current Cairo time you were given: "بعد ساعة", "بكرة الساعة 5", "كل يوم الصبح" etc. Use Cairo wall time.',
-    params: { text: 'what to remind about, short', when_local: 'YYYY-MM-DDTHH:MM in Cairo time', in_minutes: 'minutes from now, alternative to when_local', repeat: 'once or daily' },
+    params: { text: 'what to remind about, short', when_local: 'YYYY-MM-DDTHH:MM in Cairo time, or the user own words like بكرة الساعة ٧ الصبح', in_minutes: 'minutes from now, alternative to when_local', repeat: 'once or daily' },
     async run(env, uid, a) { return addReminder(env, uid, a.text, a.when_local, a.repeat, 'site', a.in_minutes); },
   },
   reminder_list: {
