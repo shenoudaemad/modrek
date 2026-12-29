@@ -45,6 +45,7 @@ const LIGHT_MAX_TOKENS = 300; // requests at or below this use the light model
 
 // ── الهوية: قاعدة منتج ثابتة، مش سلوك موديل ──
 const IDENTITY_LINE = 'أنا مُدرِك، نموذج ذكاء اصطناعي من إعداد وتطوير المهندس شنوده عماد. اتبنيت عشان أساعدك في يومك: تفكر، تخطط، وتنجز أسرع.';
+const IDENTITY_EN_LINE = "I'm Modrek, an AI assistant built by Shenouda Emad. I'm here to help you think, plan, and get things done faster.";
 const FOREIGN_MODEL_RE = /chatgpt|شات ?جي ?بي ?تي|gpt|gemini|جيميناي|جيميني|claude|كلود|anthropic|انثروبيك|أنثروبيك|openai|أوبن ?إي ?آي|open ?ai|llama|لاما|mistral|ميسترال|deepseek|ديب ?سيك|meta|ميتا|جوجل|google/i;
 const IDENTITY_RE = new RegExp([
   '(^|[\\s،,؟?!.])(مين|منو)\\s*(انت|إنت|أنت|انتي|إنتي)([\\s،,؟?!.]|$)',
@@ -3560,7 +3561,8 @@ export default {
     // asking "مين انت؟" three times must give the product's own identity three times, never an apology,
     // and no cached answer may stand in for it.
     if (IDENTITY_RE.test(lastQ) && lastQ.length <= 120) {
-      const t = IDENTITY_LINE + (FOREIGN_MODEL_RE.test(lastQ) ? ' لو تحب، قولي إيه اللي محتاجه وأنا أساعدك فيه.' : '');
+      const en = langOfText(lastQ) === 'en';
+      const t = (en ? IDENTITY_EN_LINE : IDENTITY_LINE) + (FOREIGN_MODEL_RE.test(lastQ) ? (en ? " If there's something you need, tell me and I'll help." : ' لو تحب، قولي إيه اللي محتاجه وأنا أساعدك فيه.') : '');
       if (wantsStream) return new Response(textSSE(t, model), { headers: { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-cache, no-transform', ...corsHeaders(origin) } });
       return new Response(JSON.stringify({ id: 'msg_modrek', type: 'message', role: 'assistant', model, content: [{ type: 'text', text: t }], stop_reason: 'end_turn', stop_sequence: null, usage: { input_tokens: 0, output_tokens: 0 } }), { headers: { 'Content-Type': 'application/json', ...corsHeaders(origin) } });
     }
