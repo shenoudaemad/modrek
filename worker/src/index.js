@@ -10,7 +10,7 @@ import { deepResearch, DEEP_RE } from './research.js';
 // Chips render only when the words ask for sources or references. Research mode and comparison do not.
 const ASKED_SRC_RE = /(مصادر|مصدر|مراجع|المراجع|روابط|لينكات|\bsources?\b|\breferences?\b)/i;
 import { PERSONA, LIGHT_PERSONA } from './persona.js';
-import { sharedCooldowns, markCool, isCool, describe as describeProviders, bucketDown, noteCall, allBucketsCool, bucketReport, simDown } from './router.js';
+import { sharedCooldowns, markCool, isCool, describe as describeProviders, bucketDown, noteCall, allBucketsCool, bucketReport, simDown, modelsFor } from './router.js';
 import { arithAnswer } from './arith.js';
 const replyCache = new Map(); // short-lived answers for identical short questions
 import { toolCatalog, execTool, handleActionDecision, runPendingAction, listActionLog, agentLoop, blockedByScope, SCOPE_MSG, REAUTH_MSG, reauthProviders } from './agent.js';
@@ -2928,6 +2928,19 @@ export default {
       // The model and provider inventory is internal: it answers only the owner's admin session and
       // looks like any other unknown path to everyone else.
       if (u.pathname === '/v1/providers') { const pa = await requireAuth(request, env, origin); if (pa.error || !isAdminEmail(env, pa.user.email)) return jsonError(404, 'not_found', origin, 'invalid_request_error'); try { env.__cool = await sharedCooldowns(env); } catch (e) {} return jsonOk(describeProviders(env), origin); }
+      // Public: the two answer classes the product offers, never the provider inventory. A class with
+      // no live model says so, so the UI can show Not configured instead of failing a send.
+      if (u.pathname === '/v1/models') {
+        try { env.__cool = await sharedCooldowns(env); } catch (e) {}
+        const cool = env.__cool || {};
+        const live = (t) => modelsFor(env, { tier: t }).filter((m) => !(Number(cool[m.key]) > Date.now())).length;
+        const tiers = [{ id: 'fast', label: 'سريع' }, { id: 'strong', label: 'قوي' }].map((t) => {
+          const n = live(t.id);
+          return { id: t.id, label: t.label, available: n > 0, models: n };
+        });
+        const def = tiers.find((t) => t.id === 'fast' && t.available) ? 'fast' : (tiers.find((t) => t.available) || {}).id || 'none';
+        return new Response(JSON.stringify({ tiers, default: def }), { headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', ...corsHeaders(origin) } });
+      }
       if (u.pathname === '/v1/now') {
         try { env.__cool = await sharedCooldowns(env); } catch (e) {}
         const cool = env.__cool || {};
@@ -3339,7 +3352,10 @@ export default {
     }
 
     let msgs = trimContext(toOpenAIMessages(body));
-    const hard = isHard(msgs);
+    // A caller may ask for one answer class by name ('fast' or 'strong'); anything else keeps the
+    // automatic choice, so an old client never changes behaviour.
+    const tierReq = String((body && body.tier) || '').toLowerCase();
+    const hard = tierReq === 'strong' ? true : (tierReq === 'fast' ? false : isHard(msgs));
     if (!msgs.length || msgs[msgs.length - 1].role !== 'user') {
       return jsonError(400, 'A user message is required', origin, 'invalid_request_error');
     }
@@ -3725,7 +3741,7 @@ export default {
           const busy = langOfText(String(msgs[msgs.length - 1].content || '')) === 'ar' ? BUSY_AR_LINE : BUSY_EN_LINE;
           console.log(JSON.stringify({ mz_busy: { tries: 3, cool: allBucketsCool(env) } }));
           if (wantsStream) return new Response(textSSE(busy, model), { headers: { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-cache, no-transform', ...corsHeaders(origin) } });
-          return new Response(JSON.stringify({ id: 'msg_modrek', type: 'message', role: 'assistant', model, content: [{ type: 'text', text: busy }], stop_reason: 'end_turn', stop_sequence: null, usage: { input_tokens: 0, output_tokens: 0 } }), { headers: { 'Content-Type': 'application/json', ...corsHeaders(origin) } });
+          return new Response(JSON.stringify({ id: 'msg_modrek', type: 'message', role: 'assistant', model, code: 'all_busy', content: [{ type: 'text', text: busy }], stop_reason: 'end_turn', stop_sequence: null, usage: { input_tokens: 0, output_tokens: 0 } }), { headers: { 'Content-Type': 'application/json', ...corsHeaders(origin) } });
         }
       } else {
         // The provider's own error text is internal: it can name buckets, keys or upstream endpoints.
