@@ -3556,6 +3556,14 @@ export default {
       }
     }
     const lastQ = String(msgs[msgs.length - 1].content || '');
+    // Identity is settled here, before the answer cache and before the repeated-question short circuit:
+    // asking "مين انت؟" three times must give the product's own identity three times, never an apology,
+    // and no cached answer may stand in for it.
+    if (IDENTITY_RE.test(lastQ) && lastQ.length <= 120) {
+      const t = IDENTITY_LINE + (FOREIGN_MODEL_RE.test(lastQ) ? ' لو تحب، قولي إيه اللي محتاجه وأنا أساعدك فيه.' : '');
+      if (wantsStream) return new Response(textSSE(t, model), { headers: { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-cache, no-transform', ...corsHeaders(origin) } });
+      return new Response(JSON.stringify({ id: 'msg_modrek', type: 'message', role: 'assistant', model, content: [{ type: 'text', text: t }], stop_reason: 'end_turn', stop_sequence: null, usage: { input_tokens: 0, output_tokens: 0 } }), { headers: { 'Content-Type': 'application/json', ...corsHeaders(origin) } });
+    }
     // An answer that already passed the gate for this exact question, minutes ago, is sent again as it was.
     {
       const ck = String(lastQ || '').trim().slice(0, 300);
@@ -3616,13 +3624,6 @@ export default {
     // Prices are product facts, not something a model may recall or guess: answer from the fact block.
     if (PRICE_Q_RE.test(lastQ) && lastQ.length <= 240) {
       const t = PRICING_ANSWER;
-      if (wantsStream) return new Response(textSSE(t, model), { headers: { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-cache, no-transform', ...corsHeaders(origin) } });
-      return new Response(JSON.stringify({ id: 'msg_modrek', type: 'message', role: 'assistant', model, content: [{ type: 'text', text: t }], stop_reason: 'end_turn', stop_sequence: null, usage: { input_tokens: 0, output_tokens: 0 } }), { headers: { 'Content-Type': 'application/json', ...corsHeaders(origin) } });
-    }
-    // Identity is a product rule, not a model behaviour: answer it here so no provider,
-    // cache or light model can name another company's model or claim to be ChatGPT.
-    if (IDENTITY_RE.test(lastQ) && lastQ.length <= 120) {
-      const t = IDENTITY_LINE + (FOREIGN_MODEL_RE.test(lastQ) ? ' لو تحب، قولي إيه اللي محتاجه وأنا أساعدك فيه.' : '');
       if (wantsStream) return new Response(textSSE(t, model), { headers: { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-cache, no-transform', ...corsHeaders(origin) } });
       return new Response(JSON.stringify({ id: 'msg_modrek', type: 'message', role: 'assistant', model, content: [{ type: 'text', text: t }], stop_reason: 'end_turn', stop_sequence: null, usage: { input_tokens: 0, output_tokens: 0 } }), { headers: { 'Content-Type': 'application/json', ...corsHeaders(origin) } });
     }
