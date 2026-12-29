@@ -370,6 +370,20 @@ const GEMINI_TTS_MODELS = ['gemini-3.8-flash-lite-tts', 'gemini-3.8-flash-tts', 
 
 export async function synthSpeech(env, text, lang, opts) {
   const askedV = String((opts && opts.voice) || '').trim();
+  // A caller that needs a container it can hand on (the Telegram bot: voice notes take OGG/OPUS, MP3 or
+  // M4A, never WAV) asks for mp3 and gets the engine that produces it first, with a second try because
+  // that engine occasionally closes a connection without sending audio.
+  if (String((opts && opts.format) || '').toLowerCase() === 'mp3') {
+    const mVoice = /Neural$/.test(askedV) ? askedV : ((lang === 'ar' ? String(env.TTS_VOICE_AR || '') : String(env.TTS_VOICE_EN || '')) || (lang === 'ar' ? TTS_VOICES.ar : TTS_VOICES.en));
+    for (let i = 0; i < 2; i++) {
+      try {
+        const r = await edgeTts(text, mVoice);
+        if (r && r.bytes.length > 200) return { bytes: r.bytes, mime: r.mime || 'audio/mpeg', engine: 'edge:' + mVoice };
+      } catch (e) {
+      }
+      if (i === 0) await new Promise((res) => setTimeout(res, 300));
+    }
+  }
   const namedGem = /^[A-Z][a-z]+$/.test(askedV) ? askedV : '';
   // Arabic goes to the product voice first: the named Gemini voice with its style line on every call.
   const gemVoice = namedGem || PRODUCT_VOICE_AR; // one product voice, whatever the language

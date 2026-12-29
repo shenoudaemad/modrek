@@ -2925,7 +2925,9 @@ export default {
     if (request.method === 'GET') {
       const u = new URL(request.url);
       if (u.pathname === '/health') return jsonOk(await publicHealth(env), origin);
-      if (u.pathname === '/v1/providers') { try { env.__cool = await sharedCooldowns(env); } catch (e) {} return jsonOk(describeProviders(env), origin); }
+      // The model and provider inventory is internal: it answers only the owner's admin session and
+      // looks like any other unknown path to everyone else.
+      if (u.pathname === '/v1/providers') { const pa = await requireAuth(request, env, origin); if (pa.error || !isAdminEmail(env, pa.user.email)) return jsonError(404, 'not_found', origin, 'invalid_request_error'); try { env.__cool = await sharedCooldowns(env); } catch (e) {} return jsonOk(describeProviders(env), origin); }
       if (u.pathname === '/v1/now') {
         try { env.__cool = await sharedCooldowns(env); } catch (e) {}
         const cool = env.__cool || {};
@@ -2940,7 +2942,7 @@ export default {
         else if (gq) { model = gq; provider = 'groq'; }
         else if (orm) { model = orm; provider = 'openrouter'; }
         else { model = ''; provider = 'none'; }
-        return new Response(JSON.stringify({ model: 'Modrek Pro', provider }), { headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', ...corsHeaders(origin) } });
+        return new Response(JSON.stringify({ model: 'Modrek Pro' }), { headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', ...corsHeaders(origin) } });
       }
       if (u.pathname === '/ai-status') {
         if (rateHit('st:' + (request.headers.get('CF-Connecting-IP') || 'unknown'), 6)) return jsonError(429, 'حاول بعد دقيقة', origin, 'rate_limit_error');
