@@ -7,4 +7,6 @@ import './engine-facts.test.mjs';
 import './eval-schema.test.mjs';
 import './greeting.test.mjs';
 import './docs.test.mjs';
+import './doc-numbers.test.mjs';
+import './safety.test.mjs';
 run();

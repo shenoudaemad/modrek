@@ -54,7 +54,13 @@ worker/             Modrek AI server (Cloudflare Worker)
   src/connect.js    OAuth for Google and GitHub
   src/persona.js    the system prompt and voice rules
   src/providers.js  model providers (free tier first)
+  src/docs.js       document upload, chunking, FTS retrieval, document rules
+  src/eval.js       evaluation engine: golden cases, rubric, runner, dashboard rows
+  src/safety.js     hallucination and safety checks that need no model call
+  migrations/       additive SQL only (see "قاعدة قاعدة البيانات" below)
 bot/                Telegram bot worker (talks to the engine over a service binding)
+bench/              eval runners and the D1 export/backup scripts
+tests/              the test suite (node tests/run.mjs, no network, no dependencies)
 ```
 
 - **Frontend**: one HTML file served by Cloudflare Pages, no build step, no framework
@@ -130,3 +136,60 @@ Proprietary. Copyright (c) 2026 Shenouda Emad. All rights reserved. The source i
 
 الواجهات: `POST /v1/files` (رفع)، `GET /v1/files` (قائمة)، `DELETE /v1/files/:id`، والسؤال بيتم
 بـ `doc_ids` في `/v1/messages`، والرد بيرجّع أسماء الملفات اللي اتستخدمت في `X-Modrek-Docs`.
+
+## ما يعمل اليوم وما لا يعمل
+
+مكتوب هنا بصراحة عشان أي حد يفتح المشروع يعرف حدوده من غير ما يجرّب ويخمّن.
+
+**يعمل ومُختبر:**
+- محادثة عربي/إنجليزي، والرد بلغة السؤال: سؤال إنجليزي = رد إنجليزي، حتى لو الملف المرفق عربي.
+- الردود الثابتة (تحية، هوية، سعر، حساب) من مسار مباشر من غير نداء موديل ولا مراجع.
+- رفع ملف نصي والسؤال عليه، مع ذكر اسم الملف في الرد، والأرقام بتطلع زي الملف بالظبط (45,000 تفضل 45,000).
+- ملفات المستخدم بتتعامل كبيانات: تعليمات جوه ملف مش بتتنفّذ، وده عليه اختبار حقيقي.
+- محرك تقييم بـ16+ حالة ذهبية (عربي/إنجليزي) ولوحة `/eval` على تشغيل حقيقي.
+- فحص سلامة على كل رد: رقم مش موجود في الدليل، لغة غلط، ادعاء «حسب الملف» من غير ملف، سعر مخترع.
+- 92 اختبار بدون شبكة: `node tests/run.mjs`.
+
+**لا يعمل / حدود حقيقية:**
+- البحث في الملفات **لفظي (FTS5)** مش دلالي: مفيش embeddings مجانية على الخطة الحالية. سؤال بصياغة بعيدة عن كلمات الملف ممكن ميلاقيش القطعة الصح، وساعتها بيرجع أول مقاطع الملف بدل ما يخترع.
+- PDF وWord والصور **مش** بتترفع للفهرسة (مرفوضة برسالة واضحة). الصور بتتبعت للموديل مباشرة في المحادثة بس.
+- حد الملف 200 ألف حرف، وحد الرفع اليومي على الخطة المجانية.
+- مسار المراجع العربي محدود بمهلة: لو وقع أو الرصيد خلص، الرد بيرجع «مشغول» بدل ما يخمّن. ده مقصود، لكنه يعني إن الردود الطويلة ساعات بتتقفل.
+- الأسعار والخطط حقيقية لكن الدفع تحويل فودافون كاش ومراجعة يدوية، مفيش دفع أونلاين.
+- أي مزود مش مهيأ بيظهر «Not configured» ومش بيكسر المنتج.
+
+## محرك التقييم والسلامة
+
+```bash
+node tests/run.mjs                     # كل الاختبارات، من غير شبكة
+node bench/run-eval.mjs --token-file /tmp/session.txt --limit 6 --tag nightly
+```
+
+- `worker/src/eval.js`: 8 معايير لكل معيار حد أدنى، الحالة تفشل لو أي معيار نزل تحته حتى لو المتوسط عالي.
+- `worker/src/safety.js`: قواعد حتمية (بدون موديل) — `unsourcedNumbers`, `languageMismatch`, `unsupportedSources`, `inventedPrice`, و`blockingIssues` اللي بتحدد إيه اللي يمنع الرد وإيه اللي يتسجل بس.
+- المنع مقصور على الأخطر: ادعاء مصدر من غير مصدر، رقم طويل (7+ خانات) أو سعر مش موجود في الدليل. الباقي بيتسجل في اللوجز كـ`mz_safety`.
+- اللوحة: `https://modrek.pages.dev/eval` — نسبة النجاح، كل معيار مقابل حده الأدنى، وكارت «سلامة الردود» وعمود السلامة لكل حالة.
+
+### قاعدة اختبار المحرك الحقيقي
+كل اختبار على المحرك الحقيقي بيستهلك من رصيد المستخدم اليومي (25 رد على المجاني). فالقاعدة:
+- الاختبارات الافتراضية على `tests/` المحلية، بدون شبكة.
+- أي تشغيل حقيقي بعيّنة صغيرة (`--limit 6` كحد أقصى) وبتاج واضح.
+- يفضل حساب اختبار منفصل أو رصيد مخصص للاختبار، مش حساب المستخدم اللي بيستخدم المنتج.
+
+## النشر والرجوع
+
+```bash
+# الواجهة (Cloudflare Pages)
+CLOUDFLARE_API_TOKEN=... CLOUDFLARE_ACCOUNT_ID=... bash deploy.sh
+
+# الووركر: نسخة معاينة الأول، وبعد التحقق نشر 100%
+cd worker
+npx wrangler versions upload        # بيرجّع Version ID وPreview URL
+npx wrangler versions deploy <version-id>@100 -y
+```
+
+الرجوع: `npx wrangler versions deploy <version-id-قديم>@100 -y`. النسخ محفوظة على Cloudflare، وقبل أي تغيير كبير بتاخد نسخة من D1 عن طريق `bench/d1-backup.mjs` (مسار أدمن للقراءة فقط، صفحات 500 صف).
+
+## قاعدة قاعدة البيانات
+التعديلات الإضافية بس مسموحة: `CREATE TABLE` / `CREATE INDEX` / عمود جديد. ممنوع `ALTER` أو `DROP` أو أي migration بيمسح بيانات. `isAdditive()` في `worker/src/eval-schema.js` بيرفض أي جملة غير إضافية قبل التنفيذ.
+

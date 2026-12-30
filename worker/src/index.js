@@ -2,7 +2,7 @@ import { websiteWatchList, websiteWatchCreate, websiteWatchChange } from './watc
 import { createSite, getSite, listSites, deleteSite, renderPage, buildPagePieces, addOrder, loanPayment, getSiteTool } from './sites.js';
 import { handleConnectStart, handleConnectCallback, handleConnectionsList, handleDisconnect, listProviders } from './connect.js';
 import { synthSpeech } from './tts.js';
-import { PRODUCT_FACTS, PRICING_ANSWER, PRICE_Q_RE, guardAnswer, COLLOQUIAL_RULE, MSA_RE } from './facts.js';
+import { PRODUCT_FACTS, PRICING_ANSWER, PRICE_Q_RE, guardAnswer, COLLOQUIAL_RULE, MSA_RE, cleanAnswerTail } from './facts.js';
 import { handleBench } from './bench.js';
 import { groundedNotes, SEARCH_RE } from './search.js';
 import { deepResearch, DEEP_RE } from './research.js';
@@ -13,6 +13,7 @@ import { PERSONA, LIGHT_PERSONA } from './persona.js';
 import { sharedCooldowns, markCool, isCool, describe as describeProviders, bucketDown, noteCall, allBucketsCool, bucketReport, simDown, modelsFor } from './router.js';
 import { arithAnswer } from './arith.js';
 import { checkUpload, storeDoc, searchDocs, listDocs, deleteDoc, buildDocsContext, MAX_CHARS } from './docs.js';
+import { hallucinationReport, blockingIssues, NO_FILE_LINE_AR, NO_FILE_LINE_EN } from './safety.js';
 const replyCache = new Map(); // short-lived answers for identical short questions
 import { toolCatalog, execTool, handleActionDecision, runPendingAction, listActionLog, agentLoop, blockedByScope, SCOPE_MSG, REAUTH_MSG, reauthProviders } from './agent.js';
 import { verifyBot, issueLinkCode, claimLinkCode, userIdForChat, unlinkChat } from './bot.js';
@@ -724,18 +725,28 @@ function liveSSE(aiStream, model, clean, userText, proof, cont, regen, env, allo
         collecting = false;
         let finalText = emitted;
         if (typeof proof === 'function') {
-          const g = langOfText(userText) === 'ar' ? await gateArabic(env, emitted, regen, userText, allow, allowText) : await gateEnglish(env, emitted, regen);
+          const g = langOfText(userText) === 'ar' ? await gateArabic(env, emitted, regen, userText, allow, allowText) : await gateEnglish(env, emitted, regen, allow, allowText);
           finalText = g.text;
           if (g.held) { const hk = String(userText || '').slice(0, 200); const rec = HELD_RECENT.get(hk) || { n: 0, at: 0 }; HELD_RECENT.set(hk, { n: rec.n + 1, at: Date.now() }); }
           else { const ck2 = String(userText || '').trim().slice(0, 300); if (ck2 && g.text && g.text.length < 2000) GATED_CACHE.set(ck2, { text: finishTail(lintArabic(latinDigitsInCode(g.text), userText)), exp: Date.now() + GATED_TTL_MS }); }
         }
-        finalText = finishTail(lintArabic(latinDigitsInCode(finalText), userText));
+        // The Arabic linter deletes Latin words from Arabic prose, so it must never touch an English answer:
+        // it was eating every word of a correct English reply and leaving only the numbers behind.
+        finalText = finishTail(langOfText(userText) === 'en' ? latinDigitsInCode(finalText) : lintArabic(latinDigitsInCode(finalText), userText));
+        if (allowText && String(allowText).trim()) finalText = docVerbatimNumbers(finalText, allowText);
+        finalText = cleanAnswerTail(finalText, userText);
+        try {
+          const sr = hallucinationReport(userText, finalText, { docText: allowText || '', hasDocs: !!(allowText && String(allowText).trim()) });
+          if (!sr.clean) console.log(JSON.stringify({ mz_safety: sr.issues }));
+        } catch (e) {}
         try { const mh = msaHits(finalText); if (mh.length) console.log(JSON.stringify({ mz_msa: { hits: mh, chars: finalText.length } })); } catch (e) {}
         emitted = finalText;
         if (finalText.trim()) send(c, { type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: finalText } });
       }
       // A currency figure that slipped through mid-stream never stands alone: follow it with the fixed answer.
-      const fix = guardAnswer(emitted, userText);
+      // A figure quoted from the user's own file is not a product price, and appending the plan list to a
+      // question about a budget is what made the reply look untrustworthy.
+      const fix = (allowText && String(allowText).trim()) ? null : guardAnswer(emitted, userText);
       if (fix && fix !== emitted) {
         console.log(JSON.stringify({ mz_price_correction: { chars: emitted.length } }));
         send(c, { type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: '\n\n' + fix } });
@@ -2123,6 +2134,22 @@ async function reviewArabic(env, text, opts) {
 }
 
 // Code is code: a CSS value or a JS number never carries Arabic-Indic digits, or the page breaks.
+// A number taken from a file the user attached is written back exactly as the file writes it: same
+// digits, same separator. "45,000" stays "45,000" and "19555" stays "19555", whatever script the model
+// reached for. A number the file does not contain is left alone (the gate decides what to do with it).
+function docVerbatimNumbers(text, allowText) {
+  const stripN = (x) => String(x || '').replace(/[\u0660-\u0669]/g, (c) => String(c.charCodeAt(0) - 0x660)).replace(/[,\u066c.\u066b%]/g, '');
+  // A trailing full stop is punctuation, not part of the number: only a dot between digits belongs to it.
+  const NUMTOK = /[0-9\u0660-\u0669](?:[0-9\u0660-\u0669,\u066c]|\.(?=[0-9]))*/g;
+  const tokens = String(allowText || '').match(NUMTOK) || [];
+  const byVal = new Map();
+  for (const tok of tokens) { const k = stripN(tok); if (k.length >= 2 && !byVal.has(k)) byVal.set(k, tok); }
+  if (!byVal.size) return String(text || '');
+  return String(text || '').replace(NUMTOK, (m) => {
+    const src = byVal.get(stripN(m));
+    return src || m;
+  });
+}
 function latinDigitsInCode(x) {
   return String(x || '').split(/(```[\s\S]*?(?:```|$))/).map((seg, i) => (i % 2 ? seg.replace(/[\u0660-\u0669]/g, (c) => String(c.charCodeAt(0) - 0x660)) : seg)).join('');
 }
@@ -2352,8 +2379,17 @@ function langOfText(t) {
 }
 // The answer is in the language he wrote in, from the first word to the last: an English question
 // never gets Arabic text back, and the audio follows the text.
-async function gateEnglish(env, text, regen) {
-  const t = String(text || '').trim();
+async function gateEnglish(env, text, regen, allow, allowText) {
+  const t = (allowText && String(allowText).trim()) ? docVerbatimNumbers(String(text || '').trim(), allowText) : String(text || '').trim();
+  {
+    const hasDocs = !!(allowText && String(allowText).trim());
+    const stop = blockingIssues(hallucinationReport('', t, { docText: allowText || '', hasDocs }), { hasDocs });
+    if (stop.length) {
+      const noFile = stop.some((i) => i.kind === 'cites_file_without_file');
+      console.log(JSON.stringify({ mz_safety: { blocked: stop.map((i) => i.kind) } }));
+      return { text: noFile ? NO_FILE_LINE_EN : SAFE_EN_LINE, held: true, reason: 'safety_block' };
+    }
+  }
   if (!t) return { text: SAFE_EN_LINE, held: true };
   if (!/[\u0600-\u06FF]/.test(t)) return { text: t, held: false };
   if (typeof regen === 'function') {
@@ -2365,6 +2401,12 @@ async function gateEnglish(env, text, regen) {
         return { text: a, held: false };
       }
     } catch (e) {}
+  }
+  // A question asked in English about an Arabic file is answered with the file's own words: quoting it
+  // is the honest answer, and holding it for containing Arabic would hide the file he attached.
+  if (allowText && String(allowText).trim()) {
+    console.log(JSON.stringify({ mz_gate: { held: 'doc_grounded_pass_en' } }));
+    return { text: docVerbatimNumbers(t, allowText), held: false, docGrounded: true };
   }
   console.log(JSON.stringify({ mz_gate: { held: 'mixed_language' } }));
   return { text: SAFE_EN_LINE, held: true, reason: 'rejected' };
@@ -2450,13 +2492,33 @@ function fastMeaning(text, question, allow, allowText) {
   const qAction = /^\s*(ازاي|إزاي|ازاى|إزاى)/.test(q) || /(أعمل|اعمل|أبدأ|ابدأ|أختار|اختار|أنصح|انصح|أفضل|افضل|أحسن حاجة)/.test(q);
   const oneLine = !/\n/.test(t) && t.length <= 140 && (t.match(/[.؟!]/g) || []).length <= 2 && !/[؟?]/.test(t);
   const tNum = /[0-9\u0660-\u0669]/.test(t);
-  const simple = oneLine && !tNum && !selfFix && !qNum && !qOpinion && !qAction && !ADVICE_RE.test(q) && !/```|https?:\/\//.test(t);
+  // A question that asks for a date or an amount does not need a reviewer when the answer carries no
+  // figure and no date of its own: there is nothing in it that can be numerically wrong. This is the
+  // lane that keeps the reviewer free for the answers that can actually be wrong.
+  const dateOrMoneyInAnswer = /(يناير|فبراير|مارس|أبريل|ابريل|مايو|يونيو|يوليو|أغسطس|اغسطس|سبتمبر|أكتوبر|اكتوبر|نوفمبر|ديسمبر|جنيه|ج\.م|%|٪)/.test(t);
+  const qNumStrict = qNum && dateOrMoneyInAnswer;
+  const simple = oneLine && !tNum && !selfFix && !qNumStrict && !qOpinion && !qAction && !ADVICE_RE.test(q) && !/```|https?:\/\//.test(t);
   return { ok: true, simple };
 }
 async function gateArabic(env, text, regen, question, allow, allowText) {
   // A one-word factual answer that came back as a question ("أثينا؟") is the model doubting itself.
   // The word is the answer and the doubt is not: he asked the question, so he does not get one back.
   let t0 = String(text || '').trim().replace(/^([\u0621-\u064A]{2,20})[\u061F?]\s*$/, '$1.');
+  // A number the file wrote as 45,000 comes back as 45,000 whatever script the model reached for, and
+  // it happens here so the cheap rule path and the reviewed path both get the file's own spelling.
+  if (allowText && String(allowText).trim()) t0 = docVerbatimNumbers(t0, allowText);
+  // Serious safety findings stop the reply here, before any model review: a file claim with no file,
+  // or a figure nothing in this conversation supports.
+  {
+    const hasDocs = !!(allowText && String(allowText).trim());
+    const rep = hallucinationReport(question, t0, { docText: allowText || '', hasDocs });
+    const stop = blockingIssues(rep, { hasDocs });
+    if (stop.length) {
+      const noFile = stop.some((i) => i.kind === 'cites_file_without_file');
+      console.log(JSON.stringify({ mz_safety: { blocked: stop.map((i) => i.kind) } }));
+      return { text: noFile ? NO_FILE_LINE_AR : REJECT_AR_LINE, held: true, reason: 'safety_block' };
+    }
+  }
   if (!t0) return { text: t0, held: false };
   // A rule settles the easy ones first, so the reviewer's call is spent only where a model is needed.
   let fast = fastMeaning(t0, question, allow, allowText);
@@ -2484,8 +2546,33 @@ async function gateArabic(env, text, regen, question, allow, allowText) {
   // checked that no number, name or address was invented. A model review here adds nothing but a
   // chance to hold a correct quoted answer, which is exactly the flapping he reported.
   if (allowText && String(allowText).trim()) {
+    // A number the file does not contain is a wrong number in the user's own words, and that is worse
+    // than no answer: every digit run in the answer has to appear in the file or in the question.
+    const strip = (x) => String(x || '').replace(/[\u0660-\u0669]/g, (c) => String(c.charCodeAt(0) - 0x660)).replace(/[,\u066c.\u066b%]/g, '');
+    const srcNums = strip(allowText), qNums = strip(question);
+    const answerNums = (t0.match(/[0-9\u0660-\u0669][0-9\u0660-\u0669,\u066c.\u066b%]*/g) || [])
+      .map(strip).filter((n) => n.length >= 2);
+    const bad = answerNums.filter((n) => !srcNums.includes(n) && !qNums.includes(n));
+    if (bad.length && typeof regen === 'function') {
+      // One rewrite before the answer is dropped: the same answer without a misread figure is a good
+      // answer, and he should not lose it because one digit came back wrong.
+      try {
+        const again = String((await regen()) || '').trim();
+        if (again) {
+          const againNums = (again.match(/[0-9\u0660-\u0669][0-9\u0660-\u0669,\u066c.\u066b%]*/g) || []).map(strip).filter((n) => n.length >= 2);
+          if (!againNums.filter((n) => !srcNums.includes(n) && !qNums.includes(n)).length) {
+            console.log(JSON.stringify({ mz_gate: { held: 'doc_numbers_fixed_by_regen', md: lastGem.model } }));
+            return { text: docVerbatimNumbers(again, allowText), held: false, docGrounded: true };
+          }
+        }
+      } catch (e) {}
+    }
+    if (bad.length) {
+      console.log(JSON.stringify({ mz_gate: { held: 'doc_number_mismatch', bad, md: lastGem.model } }));
+      return { text: REJECT_AR_LINE, held: true, reason: 'doc_number_mismatch' };
+    }
     console.log(JSON.stringify({ mz_gate: { held: 'doc_grounded_pass', md: lastGem.model } }));
-    return { text: t0, held: false, docGrounded: true };
+    return { text: docVerbatimNumbers(t0, allowText), held: false, docGrounded: true };
   }
   let r = null;
   try { r = await reviewArabic(env, t0, { must: true, budgetMs: 3500 }); } catch (e) { r = null; }
@@ -3438,7 +3525,11 @@ export default {
     let msgs = trimContext(toOpenAIMessages(body));
     // What he actually wrote, kept before the engine appends any instruction for the model. The
     // deterministic answers below (greeting, identity, price, arithmetic) judge his words, not the prompt.
-    const userRaw = String((msgs[msgs.length - 1] || {}).content || '').trim();
+    // The client marks an attached file with a bracketed line in the same message. That line is Arabic,
+    // and reading the language off it made an English question look Arabic and answer in Arabic. His own
+    // words decide the language; the file marker is dropped before anything judges them.
+    const userRawAll = String((msgs[msgs.length - 1] || {}).content || '').trim();
+    const userRaw = userRawAll.replace(/\[(?:ملف مرفوع|ملف|نهاية الملف)[^\]]*\]/g, ' ').replace(/\s+/g, ' ').trim() || userRawAll;
     // A caller may ask for one answer class by name ('fast' or 'strong'); anything else keeps the
     // automatic choice, so an old client never changes behaviour.
     const tierReq = String((body && body.tier) || '').toLowerCase();
@@ -3535,7 +3626,9 @@ export default {
     const aiModel = light ? LIGHT_MODEL : MODEL;
     if (light) {
       // Short answers still carry the product facts, except the tiny plumbing calls (titles, image prompts).
-      const factsL = reqMax > 320 ? '\n\n' + PRODUCT_FACTS + COLLOQUIAL_RULE : '';
+      const lastUserL = String(msgs[msgs.length - 1].content || '');
+      const priceTalkL = PRICE_Q_RE.test(lastUserL);
+      const factsL = reqMax > 320 ? '\n\n' + (priceTalkL ? PRODUCT_FACTS : PRODUCT_FACTS.split('\n').filter((l) => !/^- (المجاني:|Pro:|Max:|الدفع:|لو طلب اشتراك|- مفيش أسعار)/.test(l)).join('\n')) + COLLOQUIAL_RULE : '';
       const sysL = msgs.find((m) => m.role === 'system');
       if (sysL) sysL.content += LIGHT_PERSONA + factsL; else msgs.unshift({ role: 'system', content: (LIGHT_PERSONA + factsL).trim() });
     }
@@ -3601,7 +3694,7 @@ export default {
       const unsupported = UNSUPPORTED_RE.test(lastU);
       if (au && !body.maxfeat && unsupported) {
         const t = 'مفيش أداة لـ ده عندي لسه. اللي بشتغل عليه فعلاً: ' + SUPPORTED_LABEL + '. لو تحب أوصلك لحاجة منهم قولي.';
-        if (wantsStream) return new Response(textSSE(t, model), { headers: { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-cache, no-transform', ...corsHeaders(origin) } });
+        if (wantsStream) return new Response(textSSE(t, model), { headers: { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-cache, no-transform', ...docsHdr, ...corsHeaders(origin) } });
         return new Response(JSON.stringify({ id: 'msg_modrek', type: 'message', role: 'assistant', model, content: [{ type: 'text', text: t }], stop_reason: 'end_turn', stop_sequence: null, usage: { input_tokens: 0, output_tokens: 0 } }), { headers: { 'Content-Type': 'application/json', ...corsHeaders(origin) } });
       }
       if (au && !body.maxfeat && (AGENT_RE.test(lastU) || REMINDER_RE.test(lastU))) {
@@ -3609,7 +3702,7 @@ export default {
         const accountTools = cat.filter((t) => t.provider !== 'public');
         if (!accountTools.length && ACCOUNT_RE.test(lastU)) {
           const t = 'عشان أنفّذ ده على حسابك، محتاج تربط الحساب الأول من الإعدادات ← الحسابات المتصلة (' + SUPPORTED_LABEL + '). بعد الربط أقدر أقرأ وأعمل الحاجة، وأي إرسال أو تعديل بيظهر لك للتأكيد قبل التنفيذ.';
-          if (wantsStream) return new Response(textSSE(t, model), { headers: { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-cache, no-transform', ...corsHeaders(origin) } });
+          if (wantsStream) return new Response(textSSE(t, model), { headers: { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-cache, no-transform', ...docsHdr, ...corsHeaders(origin) } });
           return new Response(JSON.stringify({ id: 'msg_modrek', type: 'message', role: 'assistant', model, content: [{ type: 'text', text: t }], stop_reason: 'end_turn', stop_sequence: null, usage: { input_tokens: 0, output_tokens: 0 } }), { headers: { 'Content-Type': 'application/json', ...corsHeaders(origin) } });
         }
         if (cat.length) {
@@ -3637,12 +3730,15 @@ export default {
           }
           // An empty bubble is worse than an honest retry line: the person sees that nothing happened.
           if (!String(text || '').trim()) text = 'معلش، محصلش تنفيذ. قولها بصيغة تانية وأنا أنفذها، زي: «فكرني بكرة الساعة سبعة الصبح».';
-          if (wantsStream) return new Response(textSSE(text, model), { headers: { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-cache, no-transform', ...corsHeaders(origin) } });
+          if (wantsStream) return new Response(textSSE(text, model), { headers: { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-cache, no-transform', ...docsHdr, ...corsHeaders(origin) } });
           return new Response(JSON.stringify({ id: 'msg_modrek', type: 'message', role: 'assistant', model, content: [{ type: 'text', text }], stop_reason: 'end_turn', stop_sequence: null, usage: { input_tokens: 0, output_tokens: 0 } }), { headers: { 'Content-Type': 'application/json', ...corsHeaders(origin) } });
         }
       }
     }
     const lastQ = userRaw || String(msgs[msgs.length - 1].content || '');
+    // Every reply path that can carry a document answer carries the file names with it, so the reader
+    // always sees which file an answer came from, not only on the streaming lane.
+    let docsHdr = {};
     // Documents attached to this turn: retrieve the passages that answer the question and hand them to
     // the model as data, wrapped and labelled. A file never speaks with the product's voice.
     let docHits = [];
@@ -3667,8 +3763,15 @@ export default {
         }
         docText = docHits.map((h) => String(h.text || '')).join('\n');
         const block = buildDocsContext(docHits);
+        // The document rule is written in Arabic, so it pulls an English question back into Arabic. The
+        // language rule is repeated after it, and on the user's own message, which the model weights most.
+        const langRule = langOfText(lastQ) === 'en'
+          ? '\n\n[LANGUAGE] The user asked in English. Answer entirely in English. Quote the file\'s numbers and names as they are, but the sentence around them is English, with no Arabic words.'
+          : '';
         const sysm = msgs.find((m) => m.role === 'system');
-        if (sysm) sysm.content += '\n\n' + block; else msgs.unshift({ role: 'system', content: block });
+        if (sysm) sysm.content += '\n\n' + block + langRule; else msgs.unshift({ role: 'system', content: block + langRule });
+        if (langRule && typeof msgs[msgs.length - 1].content === 'string') msgs[msgs.length - 1].content += langRule;
+        docsHdr = { 'X-Modrek-Docs': encodeURIComponent(JSON.stringify([...new Set(docHits.map((h) => h.name))].slice(0, 5))) };
         console.log(JSON.stringify({ mz_docs: { hits: docHits.length, files: [...new Set(docHits.map((h) => h.name))].slice(0, 5) } }));
       }
     }
@@ -3678,13 +3781,13 @@ export default {
     // and no cached answer may stand in for it.
     if (isGreeting(lastQ)) {
       const t = langOfText(lastQ) === 'en' ? GREETING_LINE_EN : GREETING_LINE_AR;
-      if (wantsStream) return new Response(textSSE(t, model), { headers: { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-cache, no-transform', ...corsHeaders(origin) } });
+      if (wantsStream) return new Response(textSSE(t, model), { headers: { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-cache, no-transform', ...docsHdr, ...corsHeaders(origin) } });
       return new Response(JSON.stringify({ id: 'msg_modrek', type: 'message', role: 'assistant', model, content: [{ type: 'text', text: t }], stop_reason: 'end_turn', stop_sequence: null, usage: { input_tokens: 0, output_tokens: 0 } }), { headers: { 'Content-Type': 'application/json', ...corsHeaders(origin) } });
     }
     if (IDENTITY_RE.test(lastQ) && lastQ.length <= 120) {
       const en = langOfText(lastQ) === 'en';
       const t = (en ? IDENTITY_EN_LINE : IDENTITY_LINE) + (FOREIGN_MODEL_RE.test(lastQ) ? (en ? " If there's something you need, tell me and I'll help." : ' لو تحب، قولي إيه اللي محتاجه وأنا أساعدك فيه.') : '');
-      if (wantsStream) return new Response(textSSE(t, model), { headers: { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-cache, no-transform', ...corsHeaders(origin) } });
+      if (wantsStream) return new Response(textSSE(t, model), { headers: { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-cache, no-transform', ...docsHdr, ...corsHeaders(origin) } });
       return new Response(JSON.stringify({ id: 'msg_modrek', type: 'message', role: 'assistant', model, content: [{ type: 'text', text: t }], stop_reason: 'end_turn', stop_sequence: null, usage: { input_tokens: 0, output_tokens: 0 } }), { headers: { 'Content-Type': 'application/json', ...corsHeaders(origin) } });
     }
     // An answer that already passed the gate for this exact question, minutes ago, is sent again as it was.
@@ -3693,7 +3796,7 @@ export default {
       const hit = ck ? GATED_CACHE.get(ck) : null;
       if (hit && hit.exp > Date.now()) {
         console.log(JSON.stringify({ mz_cache: { hit: true, chars: hit.text.length } }));
-        if (wantsStream) return new Response(textSSE(hit.text, model), { headers: { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-cache, no-transform', ...corsHeaders(origin) } });
+        if (wantsStream) return new Response(textSSE(hit.text, model), { headers: { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-cache, no-transform', ...docsHdr, ...corsHeaders(origin) } });
         return new Response(JSON.stringify({ id: 'msg_modrek', type: 'message', role: 'assistant', model, content: [{ type: 'text', text: hit.text }], stop_reason: 'end_turn', stop_sequence: null, usage: { input_tokens: 0, output_tokens: 0 } }), { headers: { 'Content-Type': 'application/json', ...corsHeaders(origin) } });
       }
     }
@@ -3703,7 +3806,7 @@ export default {
       const fq = /(مميزات|ميزات|بتعمل ايه|بتعرف تعمل ايه|بتقدر تعمل ايه|خدمات|ايه اللي بتقدمه|ايه اللي بتعمله)/;
       if (fq.test(String(lastQ || '')) && String(lastQ || '').length < 120) {
         const tf = 'مُدرِك بيعمل معاك: كلام بالعامية المصرية، تذكيرات ومواعيد، صفحات ومحتوى لمشروعك، قراءة الصور والملفات، وردود صوتية على الخطة المدفوعة. ولو ربطت حسابك، بيقدر يشتغل على جيميل وكالندر ودرايف وجيتهاب. اللي مش موجود: مفيش تطبيق موبايل، ومفيش حجز مطاعم أو تاكسي، ومفيش تخزين ملفات خاص بيه.';
-        if (wantsStream) return new Response(textSSE(tf, model), { headers: { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-cache, no-transform', ...corsHeaders(origin) } });
+        if (wantsStream) return new Response(textSSE(tf, model), { headers: { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-cache, no-transform', ...docsHdr, ...corsHeaders(origin) } });
         return new Response(JSON.stringify({ id: 'msg_modrek', type: 'message', role: 'assistant', model, content: [{ type: 'text', text: tf }], stop_reason: 'end_turn', stop_sequence: null, usage: { input_tokens: 0, output_tokens: 0 } }), { headers: { 'Content-Type': 'application/json', ...corsHeaders(origin) } });
       }
     }
@@ -3714,7 +3817,7 @@ export default {
       const rec = HELD_RECENT.get(hk);
       if (rec && rec.n >= 2 && Date.now() - rec.at < 60000) {
         const t = langOfText(lastQ) === 'ar' ? REJECT_AR_LINE : REJECT_EN_LINE;
-        if (wantsStream) return new Response(textSSE(t, model), { headers: { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-cache, no-transform', ...corsHeaders(origin) } });
+        if (wantsStream) return new Response(textSSE(t, model), { headers: { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-cache, no-transform', ...docsHdr, ...corsHeaders(origin) } });
         return new Response(JSON.stringify({ id: 'msg_modrek', type: 'message', role: 'assistant', model, content: [{ type: 'text', text: t }], stop_reason: 'end_turn', stop_sequence: null, usage: { input_tokens: 0, output_tokens: 0 } }), { headers: { 'Content-Type': 'application/json', ...corsHeaders(origin) } });
       }
     }
@@ -3723,7 +3826,7 @@ export default {
     {
       const disc = discountAnswer(lastQ);
       if (disc) {
-        if (wantsStream) return new Response(textSSE(disc, model), { headers: { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-cache, no-transform', ...corsHeaders(origin) } });
+        if (wantsStream) return new Response(textSSE(disc, model), { headers: { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-cache, no-transform', ...docsHdr, ...corsHeaders(origin) } });
         return new Response(JSON.stringify({ id: 'msg_modrek', type: 'message', role: 'assistant', model, content: [{ type: 'text', text: disc }], stop_reason: 'end_turn', stop_sequence: null, usage: { input_tokens: 0, output_tokens: 0 } }), { headers: { 'Content-Type': 'application/json', ...corsHeaders(origin) } });
       }
     }
@@ -3733,7 +3836,7 @@ export default {
     // path gets it before the unclear-input line can call it unreadable.
     if (unclearInput(lastQ) && !arithAnswer(lastQ, undefined, langOfText(lastQ))) {
       const t = langOfText(lastQ) === 'en' ? SAFE_EN_LINE : SAFE_AR_LINE;
-      if (wantsStream) return new Response(textSSE(t, model), { headers: { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-cache, no-transform', ...corsHeaders(origin) } });
+      if (wantsStream) return new Response(textSSE(t, model), { headers: { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-cache, no-transform', ...docsHdr, ...corsHeaders(origin) } });
       return new Response(JSON.stringify({ id: 'msg_modrek', type: 'message', role: 'assistant', model, content: [{ type: 'text', text: t }], stop_reason: 'end_turn', stop_sequence: null, usage: { input_tokens: 0, output_tokens: 0 } }), { headers: { 'Content-Type': 'application/json', ...corsHeaders(origin) } });
     }
     // A count, a duration, a percentage, a sum or an age is arithmetic, and arithmetic has one right
@@ -3742,19 +3845,19 @@ export default {
     {
       const ar = arithAnswer(lastQ, undefined, langOfText(lastQ));
       if (ar) {
-        if (wantsStream) return new Response(textSSE(ar, model), { headers: { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-cache, no-transform', ...corsHeaders(origin) } });
+        if (wantsStream) return new Response(textSSE(ar, model), { headers: { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-cache, no-transform', ...docsHdr, ...corsHeaders(origin) } });
         return new Response(JSON.stringify({ id: 'msg_modrek', type: 'message', role: 'assistant', model, content: [{ type: 'text', text: ar }], stop_reason: 'end_turn', stop_sequence: null, usage: { input_tokens: 0, output_tokens: 0 } }), { headers: { 'Content-Type': 'application/json', ...corsHeaders(origin) } });
       }
     }
     // Prices are product facts, not something a model may recall or guess: answer from the fact block.
     if (PRICE_Q_RE.test(lastQ) && lastQ.length <= 240) {
       const t = PRICING_ANSWER;
-      if (wantsStream) return new Response(textSSE(t, model), { headers: { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-cache, no-transform', ...corsHeaders(origin) } });
+      if (wantsStream) return new Response(textSSE(t, model), { headers: { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-cache, no-transform', ...docsHdr, ...corsHeaders(origin) } });
       return new Response(JSON.stringify({ id: 'msg_modrek', type: 'message', role: 'assistant', model, content: [{ type: 'text', text: t }], stop_reason: 'end_turn', stop_sequence: null, usage: { input_tokens: 0, output_tokens: 0 } }), { headers: { 'Content-Type': 'application/json', ...corsHeaders(origin) } });
     }
     if (!light && ((noLive && liveFactQuestion(lastQ)) || SUPERLATIVE_RE.test(lastQ))) {
       const honest = 'مش شايف بيانات حديثة للسؤال ده دلوقتي، ومش هقول رقم ولا اسم من دماغي. تحب أدور تاني، ولا تقولي مصدر تثق فيه؟';
-      if (wantsStream) return new Response(textSSE(honest, model), { headers: { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-cache, no-transform', ...corsHeaders(origin) } });
+      if (wantsStream) return new Response(textSSE(honest, model), { headers: { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-cache, no-transform', ...docsHdr, ...corsHeaders(origin) } });
       return new Response(JSON.stringify({ id: 'msg_modrek', type: 'message', role: 'assistant', model, content: [{ type: 'text', text: honest }], stop_reason: 'end_turn', stop_sequence: null, usage: { input_tokens: 0, output_tokens: 0 } }), { headers: { 'Content-Type': 'application/json', ...corsHeaders(origin) } });
     }
     // Nemotron, and only inside the scope he set: English or code, a signed bot call or a Max account.
@@ -3770,7 +3873,7 @@ export default {
           const nvt = String((nv && nv.response) || '');
           if (nvt) {
             console.log(JSON.stringify({ mz_nemotron: { chars: nvt.length, bot: !!(rawChatBody && await botCallOk(request, env, rawChatBody).catch(() => false)) } }));
-            if (wantsStream) return new Response(textSSE(nvt, model), { headers: { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-cache, no-transform', ...corsHeaders(origin) } });
+            if (wantsStream) return new Response(textSSE(nvt, model), { headers: { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-cache, no-transform', ...docsHdr, ...corsHeaders(origin) } });
             return new Response(JSON.stringify({ id: 'msg_modrek', type: 'message', role: 'assistant', model, content: [{ type: 'text', text: nvt }], stop_reason: 'end_turn', stop_sequence: null, usage: { input_tokens: 0, output_tokens: 0 } }), { headers: { 'Content-Type': 'application/json', ...corsHeaders(origin) } });
           }
         }
@@ -3788,9 +3891,9 @@ export default {
     if (wantsStream && !light && body.agent !== true) {
       const st = await fastLane(env, msgs, maxTokens, hard, { strongFirst });
       const badFast = st ? guardAnswer(String(st), lastQ) : null;
-      if (badFast) return new Response(textSSE(badFast, model), { headers: { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-cache, no-transform', ...corsHeaders(origin) } });
+      if (badFast) return new Response(textSSE(badFast, model), { headers: { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-cache, no-transform', ...docsHdr, ...corsHeaders(origin) } });
       const msaFast = st ? await colloquialFix(env, String(st)) : null;
-      if (msaFast) return new Response(textSSE(msaFast, model), { headers: { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-cache, no-transform', ...corsHeaders(origin) } });
+      if (msaFast) return new Response(textSSE(msaFast, model), { headers: { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-cache, no-transform', ...docsHdr, ...corsHeaders(origin) } });
       if (st) {
         if (memUid && !(body.system_nomem)) {
           const ut = String(msgs[msgs.length - 1].content || '');
@@ -3866,7 +3969,7 @@ export default {
         else {
           const busy = langOfText(String(msgs[msgs.length - 1].content || '')) === 'ar' ? BUSY_AR_LINE : BUSY_EN_LINE;
           console.log(JSON.stringify({ mz_busy: { tries: 3, cool: allBucketsCool(env) } }));
-          if (wantsStream) return new Response(textSSE(busy, model), { headers: { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-cache, no-transform', ...corsHeaders(origin) } });
+          if (wantsStream) return new Response(textSSE(busy, model), { headers: { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-cache, no-transform', ...docsHdr, ...corsHeaders(origin) } });
           return new Response(JSON.stringify({ id: 'msg_modrek', type: 'message', role: 'assistant', model, code: 'all_busy', content: [{ type: 'text', text: busy }], stop_reason: 'end_turn', stop_sequence: null, usage: { input_tokens: 0, output_tokens: 0 } }), { headers: { 'Content-Type': 'application/json', ...corsHeaders(origin) } });
         }
       } else {
@@ -3883,9 +3986,9 @@ export default {
     }
     if (wantsStream) {
       const badStream = guardAnswer(String((result && result.response) || ''), lastQ);
-      if (badStream) return new Response(textSSE(badStream, model), { headers: { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-cache, no-transform', ...corsHeaders(origin) } });
+      if (badStream) return new Response(textSSE(badStream, model), { headers: { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-cache, no-transform', ...docsHdr, ...corsHeaders(origin) } });
       const msaStream = await colloquialFix(env, String((result && result.response) || ''));
-      if (msaStream) return new Response(textSSE(msaStream, model), { headers: { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-cache, no-transform', ...corsHeaders(origin) } });
+      if (msaStream) return new Response(textSSE(msaStream, model), { headers: { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-cache, no-transform', ...docsHdr, ...corsHeaders(origin) } });
       return new Response(liveSSE(result, model, cleanStray, lastQ, (txt) => proofreadArabic(env, txt), wantsArabicQuality(msgs) ? (txt) => continueArabic(env, msgs, txt) : null, wantsArabicQuality(msgs) ? () => regenArabic(env, msgs) : null, env, docNums, docText), {
         headers: {
           'X-Modrek-Model': tierLabel(model), ...(docHits.length ? { 'X-Modrek-Docs': encodeURIComponent(JSON.stringify([...new Set(docHits.map((h) => h.name))].slice(0, 5))) } : {}), 'X-Modrek-First-Ms': String(lastGem.ms), 'X-Modrek-Attempt': String(lastAttempt), ...srcHeader(webSources),
@@ -3900,17 +4003,24 @@ export default {
     text = stripForeign(stripMarks(stripMetaLines(text)));
     text = text.replace(/<think>[\s\S]*?(<\/think>|$)/g, '').replace(/<thought>[\s\S]*?(<\/thought>|$)/g, '').trim();
     if (cleanStray) text = text.replace(STRAY_RE, '').replace(/([\u0600-\u06FF])[A-Za-z]+/g, (m, a) => a);
-    text = guardAnswer(text, lastQ) || text;
+    text = cleanAnswerTail(guardAnswer(text, lastQ) || text, lastQ);
     text = (await colloquialFix(env, text)) || text;
     {
       const g = langOfText(lastQ) === 'ar'
         ? await gateArabic(env, text, () => regenArabic(env, msgs), lastQ, docNums, docText)
-        : await gateEnglish(env, text, () => regenEnglish(env, msgs));
+        : await gateEnglish(env, text, () => regenEnglish(env, msgs), docNums, docText);
       text = g.text;
       if (g.held) { const hk = String(lastQ || '').slice(0, 200); const rec = HELD_RECENT.get(hk) || { n: 0, at: 0 }; HELD_RECENT.set(hk, { n: rec.n + 1, at: Date.now() }); }
       else { const ck3 = String(lastQ || '').trim().slice(0, 300); if (ck3 && g.text && g.text.length < 2000) GATED_CACHE.set(ck3, { text: finishTail(lintArabic(latinDigitsInCode(g.text), lastQ)), exp: Date.now() + GATED_TTL_MS }); }
     }
-    text = finishTail(lintArabic(latinDigitsInCode(text), lastQ));
+    text = finishTail(langOfText(lastQ) === 'en' ? latinDigitsInCode(text) : lintArabic(latinDigitsInCode(text), lastQ));
+    if (docText) text = docVerbatimNumbers(text, docText);
+    // One report per reply, from the rules that need no model: a wrong number, a wrong language, a
+    // source claim with nothing behind it. It never rewrites the answer; it records what slipped through.
+    try {
+      const sr = hallucinationReport(lastQ, text, { docText, hasDocs: !!docText, sources: webSources });
+      if (!sr.clean) console.log(JSON.stringify({ mz_safety: sr.issues }));
+    } catch (e) {}
     const usage = result && result.usage;
 
     return new Response(

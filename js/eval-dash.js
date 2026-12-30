@@ -41,6 +41,7 @@
       { v: Math.round((run.score || 0) * 100), k: 'الدرجة الكلية', h: 'متوسط مرجّح للمعايير' },
       { v: '<span dir="ltr">' + num(run.latency_avg_ms) + ' ms</span>', k: 'متوسط الرد', h: '<span dir="ltr">p95 ' + num(run.latency_p95_ms) + ' ms</span>' },
       { v: num(run.tokens), k: 'توكنز', h: 'في التشغيل ده' },
+      { v: (summary.safety ? Math.round((summary.safety.cleanRate || 0) * 100) : '—') + (summary.safety ? '%' : ''), k: 'سلامة الردود', h: summary.safety ? (num(summary.safety.clean) + ' نضيف من ' + num(run.cases) + (Object.keys(summary.safety.issues || {}).length ? ' · ' + Object.keys(summary.safety.issues).map(function (x) { return x + ':' + summary.safety.issues[x]; }).join(' ') : '')) : 'مفيش تقرير سلامة في التشغيل ده' },
     ];
     $('kpis').innerHTML = kpis.map(function (x) {
       return '<div class="kpi"><div class="v">' + x.v + '</div><div class="k">' + x.k + '</div><div class="h">' + x.h + '</div></div>';
@@ -122,6 +123,7 @@
         + '<td>' + (r.lang === 'ar' ? 'عربي' : 'إنجليزي') + '</td>'
         + '<td>' + esc(r.category) + '</td>'
         + '<td class="score">' + Math.round((r.score || 0) * 100) + '</td>'
+        + '<td>' + (function () { var c = critOf(r); var s = c._safety; if (!s) return '—'; return s.clean ? 'نضيف' : s.issues.map(function (i) { return i.kind + (i.values ? ' (' + i.values.join(',') + ')' : ''); }).join(' · '); })() + '</td>'
         + '<td class="' + (r.passed ? 'pass' : 'fail') + '">' + (r.passed ? 'نجح' : 'فشل') + '</td>'
         + '<td><span dir="ltr">' + num(r.latency_ms) + ' ms</span></td>'
         + '<td class="why">' + (broke ? esc(broke) : '—') + '</td>'

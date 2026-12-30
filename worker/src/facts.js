@@ -52,6 +52,27 @@ export const PRICE_Q_RE = new RegExp(
   'i'
 );
 
+
+// Two things a reply must never carry: the model's own suggestion markers, and the plan list when the
+// question had nothing to do with paying. Both are stripped here, on the way out, so every client and
+// every channel gets the same clean answer.
+const SUGGEST_RE = /<<[^<>]{1,400}>>/g;
+const PRICING_LINE_RE = /(أسعار مُدرِك|Pro بـ|Max بـ|المجاني 25|فودافون كاش|التفاصيل والاشتراك من)/;
+export function cleanAnswerTail(text, userText) {
+  let t = String(text || '');
+  // The markers can wrap several lines; take the whole run between << and >>.
+  t = t.replace(/<<[\s\S]{1,600}?>>/g, '').replace(SUGGEST_RE, '');
+  // Leftover separators and blank space from a removed marker run.
+  t = t.replace(/\n{3,}/g, '\n\n').replace(/[ \t]+\n/g, '\n').trim();
+  if (!PRICE_Q_RE.test(String(userText || ''))) {
+    const kept = t.split(/\n+/).filter((line) => !PRICING_LINE_RE.test(line));
+    const joined = kept.join('\n').trim();
+    // Only drop it when something else is left: an answer that was only about prices stays whole.
+    if (joined) t = joined;
+  }
+  return t;
+}
+
 // How the product talks. Words matter as much as the voice: Egyptian colloquial, Alexandria everyday speech.
 export const COLLOQUIAL_RULE = [
   '',
