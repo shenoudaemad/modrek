@@ -132,7 +132,7 @@ if(s===529||s>=500)return'الخدمة مشغولة حالياً — أعد ال
 return m||('HTTP '+s)}
 var NOTHINK={};try{NOTHINK=JSON.parse(sessionStorage.getItem('modrek_nothink')||'{}')}catch(e){}
 async function request(onWait){var sig=currentAbortController.signal,useT=!!(prof().think&&mode!=='explore'&&!NOTHINK[model]),tries=0;
-for(;;){var body={model:prof().api||model,tier:prof().tier,max_tokens:window.__mvoice?300:prof().tok,stream:true,system:sysBlocks(),messages:ctxMsgs().concat(window.__mzCont?[{role:'user',content:'كمّل إجابتك من آخر كلمة توقفت عندها بالضبط، بدون تكرار وبدون مقدمة.'}]:[])};
+for(;;){var _docs=(window.__mzSendDocs&&window.__mzSendDocs.length?window.__mzSendDocs:att.filter(function(a){return a.docId}).map(function(a){return a.docId}));var body={model:prof().api||model,tier:prof().tier,max_tokens:window.__mvoice?300:prof().tok,stream:true,system:sysBlocks(),...( _docs.length?{doc_ids:_docs}:{}),messages:ctxMsgs().concat(window.__mzCont?[{role:'user',content:'كمّل إجابتك من آخر كلمة توقفت عندها بالضبط، بدون تكرار وبدون مقدمة.'}]:[])};
 if(model==='claude-opus-5-5'&&mode==='chat'){body.agent=true;body.detail=true}
 if(mode==='explore')body.tools=[{type:'web_search_20250305',name:'web_search',max_uses:5}];
 if(mode==='deep')body.deep=true;
@@ -169,6 +169,7 @@ currentAbortController=new AbortController();
 try{
 var r=await request(function(m){phase=m;if(!full)bub.innerHTML=lab()});
 try{var _mm=r.headers.get('x-modrek-model');if(_mm&&window.mzSetModel)window.mzSetModel(_mm)}catch(e){}
+try{var _md=r.headers.get('x-modrek-docs');if(_md){var _df=JSON.parse(decodeURIComponent(_md));window.__mzDocs=_df;}}catch(e){}
 try{var _ms=r.headers.get('x-modrek-sources');if(_ms){JSON.parse(decodeURIComponent(_ms)).forEach(function(x){if(x&&x.url&&!src.some(function(y){return y.url===x.url}))src.push({url:x.url,title:x.title})})}}catch(e){}
 phase=prof().wait;
 var rd=r.body.getReader(),dc=new TextDecoder(),buf='';
@@ -193,7 +194,7 @@ if(err.name!=='AbortError'){var u=cur.msgs.pop();g.remove();var eg=addAI(null);e
 clearInterval(tk);if(tmr)clearTimeout(tmr);window.__mzCont=false;
 var q=fq(full),clean=q.c.trim(),f=q.f;
 if(!clean){var u0=cur.msgs.pop();g.remove();var e0=addAI(null);e0.querySelector('.msg-bubble-ai').innerHTML='<p style="color:#f6aea9">⚠️ لم يصل رد من النموذج — أعد المحاولة</p>';e0.querySelector('.msg-actions').remove();if(u0&&u0.role==='user')field.value=tx(u0);busy(false);return}
-if(cont){prevMsg.content=clean;prevMsg.fu=f;if(src.length)prevMsg.src=(prevMsg.src||[]).concat(src).slice(0,6)}else cur.msgs.push({role:'assistant',content:clean,fu:f,src:src.slice(0,6)});cur.ts=Date.now();var ix=chats.indexOf(cur);if(ix>0){chats.splice(ix,1);chats.unshift(cur)}view(true);g.querySelector('.msg-actions').style.opacity='';srcUI(g,src.slice(0,6));try{window.__mzMcp&&window.__mzMcp.show(g,mcpU)}catch(e){}
+if(cont){prevMsg.content=clean;prevMsg.fu=f;if(src.length)prevMsg.src=(prevMsg.src||[]).concat(src).slice(0,6)}else cur.msgs.push({role:'assistant',content:clean,fu:f,src:src.slice(0,6)});cur.ts=Date.now();var ix=chats.indexOf(cur);if(ix>0){chats.splice(ix,1);chats.unshift(cur)}view(true);g.querySelector('.msg-actions').style.opacity='';srcUI(g,src.slice(0,6));try{var _dd=window.__mzDocs;if(_dd&&_dd.length){var _ds=document.createElement('div');_ds.className='gpt-src';_ds.innerHTML='<span>من الملف:</span>'+_dd.map(function(n){return '<b>'+esc(String(n))+'</b>'}).join(' · ');g.querySelector('.msg-ai').appendChild(_ds)}window.__mzDocs=null}catch(e){};try{window.__mzMcp&&window.__mzMcp.show(g,mcpU)}catch(e){}
 if(cut){var w=document.createElement('button');w.className='mz-cont';w.textContent='كمّل';w.onclick=function(){if(isTyping)return;w.remove();run(true)};g.querySelector('.msg-ai').appendChild(w)}
 window.mzContinue=function(){try{if(typeof isTyping!=='undefined'&&isTyping)return false;run(true);return true}catch(e){return false}};
 fu(g,f);trim();
@@ -268,8 +269,8 @@ var text=field.value.trim();if(!getApiKey()&&mode!=='image'&&!isImg(text)){retur
 if(!text&&!att.length)return;if(window.mzBill&&mzBill.blocked()){mzBill.wall();return}var w=$('#welcomeScreen');if(w)w.remove();if(!cur)startChat();
 if(!att.length&&(mode==='image'||(mode==='chat'&&isImg(text)))){field.value='';field.style.height='auto';cur.msgs.push({role:'user',content:text});addUser(cur.msgs[cur.msgs.length-1],cur.msgs.length-1);chat.scrollTop=chat.scrollHeight;side();return genImage(text)}
 var content=text,files=att.map(function(a){return a.name});
-if(att.length)content=att.map(function(a){return a.img?{type:'image',source:{type:'base64',media_type:a.type,data:a.data}}:a.pdf?{type:'document',source:{type:'base64',media_type:'application/pdf',data:a.data}}:{type:'text',text:'[ملف: '+a.name+']\n'+a.data+'\n[نهاية الملف]'}}).concat([{type:'text',text:text||'حلّل المرفقات'}]);
-att=[];drawAtt();cur.msgs.push({role:'user',content:content,files:files});addUser(cur.msgs[cur.msgs.length-1],cur.msgs.length-1);
+if(att.length)content=att.map(function(a){return a.img?{type:'image',source:{type:'base64',media_type:a.type,data:a.data}}:a.pdf?{type:'document',source:{type:'base64',media_type:'application/pdf',data:a.data}}:{type:'text',text:(a.docId?'[ملف مرفوع: '+a.name+' — اتسأل عليه من فهرس الملفات]':'[ملف: '+a.name+']\n'+a.data+'\n[نهاية الملف]')}}).concat([{type:'text',text:text||'حلّل المرفقات'}]);
+window.__mzSendDocs=att.filter(function(a){return a.docId}).map(function(a){return a.docId});att=[];drawAtt();cur.msgs.push({role:'user',content:content,files:files});addUser(cur.msgs[cur.msgs.length-1],cur.msgs.length-1);
 field.value='';field.style.height='auto';var cc=$('#charCount');if(cc)cc.textContent='0 / 4000';chat.scrollTop=chat.scrollHeight;side();await run()};
 window.regenLast=function(){if(isTyping||!cur||cur.msgs.length<2||cur.msgs[cur.msgs.length-1].role!=='assistant')return;cur.msgs.pop();var g=chat.querySelectorAll('.msg-group');g[g.length-1].remove();run()};
 window.newChat=function(){if(isTyping)return;cur=null;conversationHistory=[];chat.innerHTML=WEL;att=[];drawAtt();side();field.focus()};
@@ -305,9 +306,35 @@ loadTiers();setInterval(loadTiers,300000);
 /* ── Attachments ── */
 var fi=document.createElement('input');fi.type='file';fi.multiple=true;fi.hidden=true;document.body.appendChild(fi);
 var ae=document.createElement('div');ae.className='gpt-att';ae.style.display='none';box.insertAdjacentElement('beforebegin',ae);
-function drawAtt(){ae.style.display=att.length?'flex':'none';ae.innerHTML='';att.forEach(function(a,i){var d=document.createElement('div');d.innerHTML=(a.img?'<img src="data:'+a.type+';base64,'+a.data+'">':'📄')+'<span>'+esc(a.name.slice(0,24))+'</span><button class="gpt-rm">×</button>';d.querySelector('button').onclick=function(){att.splice(i,1);drawAtt()};ae.appendChild(d)})}
-function addFile(f){var pdf=f.type==='application/pdf',img=/^image\//.test(f.type);if(f.size>(img||pdf?5e6:2e5)){showToast('⚠️ الملف كبير أوي: '+f.name);return}var r=new FileReader();
-r.onload=function(){att.push({name:f.name||'image.png',type:f.type,img:img,pdf:pdf,data:img||pdf?r.result.split(',')[1]:r.result});drawAtt()};img||pdf?r.readAsDataURL(f):r.readAsText(f)}
+function drawAtt(){ae.style.display=att.length?'flex':'none';ae.innerHTML='';
+  att.forEach(function(a,i){
+    var d=document.createElement('div');
+    var face=a.img?'<img src="data:'+a.type+';base64,'+a.data+'">':(a.state==='up'?'⏳':(a.state==='err'?'⚠️':'📄'));
+    var tail=a.state==='up'?' بيتحمّل…':(a.state==='err'?' '+esc(String(a.why||'').slice(0,40)):(a.chunks?' · '+a.chunks+' قطعة':''));
+    d.innerHTML=face+'<span>'+esc(a.name.slice(0,24))+esc(tail)+'</span><button class="gpt-rm">×</button>';
+    d.querySelector('button').onclick=function(){
+      if(a.docId){var t=tok();if(t)fetch('https://modrek-ai.shenoudaemadofficialpage.workers.dev/v1/files/'+encodeURIComponent(a.docId),{method:'DELETE',headers:{Authorization:'Bearer '+t}}).catch(function(){})}
+      att.splice(i,1);drawAtt()};
+    ae.appendChild(d)})}
+var DOCEXT=/\.(txt|md|markdown|csv|tsv|json|html?|log)$/i;
+function tok(){try{return (JSON.parse(localStorage.getItem('modrek_session')||'{}').token)||''}catch(e){return ''}}
+/* ملف نصي بيتنشر للسيرفر عشان يتفهرس ويبقى قابل للسؤال، والصورة/PDF بتفضل في المتصفح زي الأول. */
+function addFile(f){var pdf=f.type==='application/pdf',img=/^image\//.test(f.type);
+  if(img||pdf){if(f.size>5e6){showToast('⚠️ الملف كبير أوي: '+f.name);return}
+    var r0=new FileReader();r0.onload=function(){att.push({name:f.name||'image.png',type:f.type,img:img,pdf:pdf,data:r0.result.split(',')[1]});drawAtt()};r0.readAsDataURL(f);return}
+  if(!DOCEXT.test(f.name||'')){showToast('الصيغة دي مش مدعومة — المسموح: txt, md, csv, json, html');return}
+  if(f.size>2e5){showToast('⚠️ الملف كبير أوي (الحد ٢٠٠ ألف حرف): '+f.name);return}
+  var r=new FileReader();
+  r.onload=function(){
+    var item={name:f.name,type:f.type,text:String(r.result||''),state:'up'};att.push(item);drawAtt();
+    var t=tok();
+    if(!t){item.state='err';item.why='محتاج تسجل دخول عشان ترفع ملف';drawAtt();return}
+    fetch('https://modrek-ai.shenoudaemadofficialpage.workers.dev/v1/files',{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+t},body:JSON.stringify({name:f.name,mime:f.type||'text/plain',text:item.text})})
+      .then(function(x){return x.json().then(function(j){return {ok:x.ok,j:j}})})
+      .then(function(o){ if(o.ok&&o.j&&o.j.id){item.state='ok';item.docId=o.j.id;item.chunks=o.j.chunks} else {item.state='err';item.why=(o.j&&o.j.error&&o.j.error.message)||'الرفع فشل'} drawAtt() })
+      .catch(function(){item.state='err';item.why='مقدرناش نوصل للسيرفر';drawAtt()});
+  };
+  r.readAsText(f)}
 fi.onchange=function(){[].forEach.call(fi.files,addFile);fi.value=''};
 $('#featMenu').addEventListener('click',function(e){var b=e.target.closest('.feat-popup-btn');if(!b||b.textContent.indexOf('رفع')<0)return;e.stopPropagation();e.preventDefault();fi.accept=b.textContent.indexOf('صورة')>-1?'image/*':'.pdf,.txt,.md,.csv,.json,.js,.py,.html,.css,.xml,.log,.ts,.java,.c,.cpp,.sql';fi.click();closeFeatMenu()},true);
 field.addEventListener('paste',function(e){var f=e.clipboardData&&e.clipboardData.files;if(f&&f.length){e.preventDefault();[].forEach.call(f,addFile)}});
