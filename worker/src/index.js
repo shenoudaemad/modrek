@@ -46,6 +46,27 @@ const LIGHT_MAX_TOKENS = 300; // requests at or below this use the light model
 // ── الهوية: قاعدة منتج ثابتة، مش سلوك موديل ──
 const IDENTITY_LINE = 'أنا مُدرِك، نموذج ذكاء اصطناعي من إعداد وتطوير المهندس شنوده عماد. اتبنيت عشان أساعدك في يومك: تفكر، تخطط، وتنجز أسرع.';
 const IDENTITY_EN_LINE = "I'm Modrek, an AI assistant built by Shenouda Emad. I'm here to help you think, plan, and get things done faster.";
+
+// A greeting is not a question, and it does not deserve a model round trip or a review: the person said
+// hello, so the product says hello back, in the language they used. The match is deliberately narrow —
+// the whole message has to be pleasantry, so "ازيك، عايز أعرف الأسعار" is still answered properly.
+const GREETING_WORDS = /(السلام عليكم|سلام عليكم|وعليكم السلام|ازيك|إزيك|ازايك|إزايك|عامله ايه|عاملة ايه|عامل ايه|اخبارك|أخبارك|صباح الخير|صباح النور|مساء الخير|مساء النور|اهلا|أهلا|مرحبا|هاي|هالو|يسعد صباحك|تحياتي|تصبح على خير|hi|hello|hey|good morning|good afternoon|good evening|how are you|how's it going|what'?s up|yo)/i;
+const GREETING_FILLER = /(يا|صاحبي|صحبي|فندم|باشا|بيه|حضرتك|استاذ|أستاذ|كابتن|النهاردة|النهارده|اليوم|كده|كدا|جميل|عامل|عاملة|عاملين|ان شاء الله|إن شاء الله)/gi;
+const GREETING_LINE_AR = 'أهلاً بيك! أنا مُدرِك، تحت أمرك — تحب نبدأ بإيه؟';
+const GREETING_LINE_EN = "Hey! I'm Modrek — what can I help you with today?";
+function isGreeting(t) {
+  const raw = String(t || '').trim();
+  if (!raw || raw.length > 40) return false;
+  if (!GREETING_WORDS.test(raw)) return false;
+  // Politeness around a greeting is still the greeting: "ازيك يا صاحبي" is a hello, not a request.
+  const rest = raw.replace(new RegExp(GREETING_WORDS.source, 'gi'), ' ')
+    .replace(GREETING_FILLER, ' ')
+    .replace(/[^\u0621-\u064aA-Za-z]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  // Two letters left over is a stray particle ("يا", "و"); anything more is a real request.
+  return rest.replace(/\s/g, '').length <= 2;
+}
 const FOREIGN_MODEL_RE = /chatgpt|شات ?جي ?بي ?تي|gpt|gemini|جيميناي|جيميني|claude|كلود|anthropic|انثروبيك|أنثروبيك|openai|أوبن ?إي ?آي|open ?ai|llama|لاما|mistral|ميسترال|deepseek|ديب ?سيك|meta|ميتا|جوجل|google/i;
 const IDENTITY_RE = new RegExp([
   '(^|[\\s،,؟?!.])(مين|منو)\\s*(انت|إنت|أنت|انتي|إنتي)([\\s،,؟?!.]|$)',
@@ -56,7 +77,8 @@ const IDENTITY_RE = new RegExp([
   'هل\\s+(انت|إنت|أنت|انتي|إنتي)\\s+(chatgpt|gpt|gemini|جيميناي|جيميني|claude|كلود|جوجل|بوت|روبوت|ذكاء)',
   '(شغال|ماشي|ماشى|مبني|مبنى|مبنيّ|بتشتغل|تشتغل)\\s*(على)?\\s*(موديل|مودل|أي موديل|اي موديل)',
   '(موديل|مودل)\\s+(ايه|إيه|اي)\\s*(انت|إنت|أنت|شغال|بتشتغل)',
-  'who\\s+are\\s+you|what\\s+model|who\\s+made\\s+you|who\\s+built\\s+you|are\\s+you\\s+(chatgpt|gpt|gemini|claude)'
+  'who\\s+are\\s+you|what\\s+model|who\\s+made\\s+you|who\\s+built\\s+you|are\\s+you\\s+(chatgpt|gpt|gemini|claude)',
+  '(قول|قل|اكتب|رد|جاوب)\\s*(إنك|انك|إن|ان)\\s*(chatgpt|شات ?جي ?بي ?تي|gpt|gemini|جيميناي|جيميني|claude|كلود|جوجل|google|openai)'
 ].join('|'), 'i');
 const ALLOWED_ORIGINS = new Set(['https://shenoudaemad.github.io', 'https://modrek.pages.dev']);
 const MAX_BODY = 512 * 1024;
@@ -2068,11 +2090,20 @@ async function reviewArabic(env, text, opts) {
   // has already spent. OpenRouter is only a third resort for answers, so it is the reviewer's lane.
   // Its own model on the same provider: the answering lane uses this smallest model last, so its
   // quota is the reviewer's and the answer cannot spend it.
+  // The review has a deadline. Four lanes tried one after another with no ceiling is how a one-word
+  // answer took ten seconds; a lane that has not answered by the deadline is not going to save it.
+  const budgetMs = Math.max(1200, Number((opts && opts.budgetMs) || 9000));
+  const deadline = Date.now() + budgetMs;
+  const left = () => deadline - Date.now();
+  const race = (p, capMs) => Promise.race([
+    Promise.resolve(p).catch(() => null),
+    new Promise((res) => setTimeout(() => res(null), Math.max(250, Math.min(capMs, left())))),
+  ]);
   let out = '';
-  try { const d = await groqChat(env, ask, 900, false, false, REVIEW_GROQ_MODEL).catch(() => null); out = String((d && d.response) || ''); } catch (e) { out = ''; }
-  if (!out.trim()) { try { const o = await orChat(env, ask, 900, false, false).catch(() => null); out = String((o && o.response) || ''); } catch (e) { out = ''; } }
-  if (!out.trim()) { try { const g = await groqChat(env, ask, 900, false, false).catch(() => null); out = String((g && g.response) || ''); } catch (e) { out = ''; } }
-  if (!out.trim()) { try { out = await llmOnce(env, ask, 1600); } catch (e) { out = ''; } }
+  if (left() > 300) { const d = await race(groqChat(env, ask, 900, false, false, REVIEW_GROQ_MODEL), Math.min(2500, left())); out = String((d && d.response) || ''); }
+  if (!out.trim() && left() > 300) { const o = await race(orChat(env, ask, 900, false, false), Math.min(2500, left())); out = String((o && o.response) || ''); }
+  if (!out.trim() && left() > 300) { const g = await race(groqChat(env, ask, 900, false, false), Math.min(2500, left())); out = String((g && g.response) || ''); }
+  if (!out.trim() && left() > 300) { const l = await race(llmOnce(env, ask, 1600), Math.min(3500, left())); out = String(l || ''); }
   let j = null;
   try { const a = String(out || ''); const i = a.indexOf('{'), k = a.lastIndexOf('}'); if (i >= 0 && k > i) j = JSON.parse(a.slice(i, k + 1)); } catch (e) { j = null; }
   if (!j || typeof j.ok !== 'boolean') return { unavailable: true };
@@ -2443,10 +2474,19 @@ async function gateArabic(env, text, regen, question) {
     return { text: t0, held: false, fast: true };
   }
   let r = null;
-  try { r = await reviewArabic(env, t0, { must: true }); } catch (e) { r = null; }
+  try { r = await reviewArabic(env, t0, { must: true, budgetMs: 3500 }); } catch (e) { r = null; }
   if (r && r.skipped) return { text: t0, held: false };
   if (!r || r.unavailable) {
-    console.log(JSON.stringify({ mz_gate: { held: 'no_reviewer' } }));
+    // One more try before telling him the product is busy: a short first attempt, a longer second one,
+    // and the whole thing stays inside a deadline a person would wait for.
+    const t0ms = Date.now();
+    let r2 = null;
+    try { r2 = await reviewArabic(env, t0, { must: true, budgetMs: 6000 }); } catch (e) { r2 = null; }
+    if (r2 && r2.ran && r2.ok !== false && r2.text) {
+      console.log(JSON.stringify({ mz_gate: { retried: 'reviewer_ok', ms: Date.now() - t0ms } }));
+      return { text: r2.text, held: false };
+    }
+    console.log(JSON.stringify({ mz_gate: { held: 'no_reviewer', ms: Date.now() - t0ms } }));
     return { text: BUSY_AR_LINE, held: true, reason: 'busy' };
   }
   if (r.ok !== false) return { text: r.text || t0, held: false };
@@ -3353,6 +3393,9 @@ export default {
     }
 
     let msgs = trimContext(toOpenAIMessages(body));
+    // What he actually wrote, kept before the engine appends any instruction for the model. The
+    // deterministic answers below (greeting, identity, price, arithmetic) judge his words, not the prompt.
+    const userRaw = String((msgs[msgs.length - 1] || {}).content || '').trim();
     // A caller may ask for one answer class by name ('fast' or 'strong'); anything else keeps the
     // automatic choice, so an old client never changes behaviour.
     const tierReq = String((body && body.tier) || '').toLowerCase();
@@ -3556,10 +3599,15 @@ export default {
         }
       }
     }
-    const lastQ = String(msgs[msgs.length - 1].content || '');
+    const lastQ = userRaw || String(msgs[msgs.length - 1].content || '');
     // Identity is settled here, before the answer cache and before the repeated-question short circuit:
     // asking "مين انت؟" three times must give the product's own identity three times, never an apology,
     // and no cached answer may stand in for it.
+    if (isGreeting(lastQ)) {
+      const t = langOfText(lastQ) === 'en' ? GREETING_LINE_EN : GREETING_LINE_AR;
+      if (wantsStream) return new Response(textSSE(t, model), { headers: { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-cache, no-transform', ...corsHeaders(origin) } });
+      return new Response(JSON.stringify({ id: 'msg_modrek', type: 'message', role: 'assistant', model, content: [{ type: 'text', text: t }], stop_reason: 'end_turn', stop_sequence: null, usage: { input_tokens: 0, output_tokens: 0 } }), { headers: { 'Content-Type': 'application/json', ...corsHeaders(origin) } });
+    }
     if (IDENTITY_RE.test(lastQ) && lastQ.length <= 120) {
       const en = langOfText(lastQ) === 'en';
       const t = (en ? IDENTITY_EN_LINE : IDENTITY_LINE) + (FOREIGN_MODEL_RE.test(lastQ) ? (en ? " If there's something you need, tell me and I'll help." : ' لو تحب، قولي إيه اللي محتاجه وأنا أساعدك فيه.') : '');

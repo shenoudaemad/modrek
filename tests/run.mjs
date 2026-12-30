@@ -5,4 +5,5 @@ import './eval.test.mjs';
 import './chat-format.test.mjs';
 import './engine-facts.test.mjs';
 import './eval-schema.test.mjs';
+import './greeting.test.mjs';
 run();
