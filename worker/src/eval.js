@@ -141,7 +141,15 @@ const AR_STOP = new Set(['من', 'في', 'على', 'عن', 'الي', 'اللي',
   'my', 'your', 'it', 'for', 'on', 'with', 'do', 'does', 'can']);
 
 const words = (t) => (norm(t).match(/[\u0621-\u064a0-9a-z]{2,}/g) || []).filter((w) => !AR_STOP.has(w));
-const nums = (t) => (norm(t).match(/\d+(?:[.,]\d+)?/g) || []).map((n) => Number(n.replace(/,/g, '')));
+// A digit glued to letters is part of a name, not a claim: "Modrek1bot", "gpt4", "modrek.pages.dev".
+// A real measurement caught the bot handle being read as an invented number, so those are stripped first.
+const nums = (t) => {
+  const clean = norm(t)
+    .replace(/\b[\w.-]+\.(?:[a-z]{2,})(?:\/\S*)?/gi, ' ')
+    .replace(/@\w+/g, ' ')
+    .replace(/[a-z]+\d[\w]*|\d+[a-z][\w]*/gi, ' ');
+  return (clean.match(/\d+(?:[.,]\d+)?/g) || []).map((n) => Number(n.replace(/,/g, '')));
+};
 const clamp01 = (n) => Math.max(0, Math.min(1, Number.isFinite(n) ? n : 0));
 const round = (n) => Math.round(n * 1000) / 1000;
 

@@ -1,5 +1,7 @@
 // modrek-ai: admin API. Admin identity = verified Google email in ADMIN_EMAILS, checked on every request.
 // Exposes account metadata and usage counts only. Never chat content, memory facts, or connection tokens.
+import { EVAL_DDL, isAdditive } from './eval-schema.js';
+import { GOLDEN, scoreCase, summarize, runRows, insertStatements } from './eval.js';
 import { adminListPayments, adminDecide, liftSubmitBlock, setSubmitBlock, accountBlock, accountBlockMessage, REJECT_BLOCK_DAYS, REJECT_PERMANENT_AT, BILLING_CONFIG } from './billing.js';
 import { sharedCooldowns } from './router.js';
 import { drainEmailOutbox, ensureEmailSchema } from './notify_email.js';
@@ -250,6 +252,82 @@ export async function handleAdmin(request, env, origin, deps, path) {
     try { conns = (await env.DB.prepare('SELECT provider, COUNT(*) n FROM connections GROUP BY provider ORDER BY n DESC').all()).results || []; } catch (e) {}
     const series = (await env.DB.prepare("SELECT day, SUM(requests) n FROM usage_daily WHERE day >= date('now','-6 day') GROUP BY day ORDER BY day").all()).results || [];
     return jsonOk({ users: u, storage: d, requests: r, connections: conns, series, flags: await getFlags(env) }, origin);
+  }
+  // A read-only export of the database, admin only: the schema plus one table at a time, paged. It is
+  // how a real backup is taken from the same source of truth without a separate database credential.
+  // Every statement here is a SELECT, the table name is checked against sqlite_master, and a page is
+  // capped at 500 rows.
+  if (path === '/admin/export' && request.method === 'GET') {
+    const meta = (await env.DB.prepare(
+      "SELECT type, name, sql FROM sqlite_master WHERE type IN ('table','index') AND name NOT LIKE 'sqlite_%' ORDER BY type DESC, name"
+    ).all()).results || [];
+    const tables = meta.filter((m) => m.type === 'table').map((m) => m.name);
+    const t = String(url.searchParams.get('table') || '');
+    if (!t) return jsonOk({ tables, schema: meta }, origin);
+    if (!/^[a-z_][a-z0-9_]*$/.test(t) || !tables.includes(t)) return jsonError(400, 'جدول غير معروف', origin);
+    const limit = Math.min(Math.max(Number(url.searchParams.get('limit')) || 500, 1), 500);
+    const offset = Math.max(Number(url.searchParams.get('cursor')) || 0, 0);
+    let count = null;
+    try { const c = await env.DB.prepare('SELECT COUNT(*) AS n FROM "' + t + '"').first(); count = c ? c.n : null; } catch (e) {}
+    let rows = [];
+    let note = '';
+    try {
+      rows = (await env.DB.prepare('SELECT * FROM "' + t + '" ORDER BY rowid LIMIT ? OFFSET ?').bind(limit, offset).all()).results || [];
+    } catch (e) {
+      // A WITHOUT ROWID table has no rowid to order by; page it as the engine returns it.
+      try { rows = (await env.DB.prepare('SELECT * FROM "' + t + '" LIMIT ? OFFSET ?').bind(limit, offset).all()).results || []; note = 'no-rowid'; }
+      catch (e2) { return jsonError(500, 'تعذر تصدير الجدول: ' + String((e2 && e2.message) || e2).slice(0, 120), origin); }
+    }
+    return jsonOk({ table: t, limit, offset, count, rows, note, next: rows.length === limit ? offset + limit : null }, origin);
+  }
+  // Runs the evaluation tables' additive DDL. The statements are a fixed list in eval-schema.js and each
+  // one is checked to be a CREATE ... IF NOT EXISTS before it runs: this endpoint cannot alter or delete.
+  if (path === '/admin/migrate-eval' && request.method === 'POST') {
+    const done = [];
+    for (const sql of EVAL_DDL) {
+      if (!isAdditive(sql)) return jsonError(400, 'رفضت جملة غير إضافية', origin);
+      await env.DB.prepare(sql).run();
+      done.push(sql.split('\n')[0].slice(0, 80));
+    }
+    return jsonOk({ applied: done.length, statements: done }, origin);
+  }
+  // The golden set, without the answers: the caller runs the cases against the real chat endpoint and
+  // posts the raw answers back, so scoring stays in one place (eval.js) and the dataset never leaves here.
+  if (path === '/admin/eval/cases' && request.method === 'GET') {
+    const n = Math.min(Math.max(Number(url.searchParams.get('limit')) || 6, 1), 10);
+    const seen = new Set();
+    const first = [];
+    for (const c of GOLDEN) { if (seen.has(c.category)) continue; seen.add(c.category); first.push(c); }
+    const picked = first.concat(GOLDEN.filter((c) => !first.includes(c))).slice(0, n);
+    return jsonOk({ cases: picked.map((c) => ({ id: c.id, lang: c.lang, category: c.category, prompt: c.prompt })), cap: 10 }, origin);
+  }
+  // Scores the answers that came back and stores the run. The caller sends raw text, latency and tokens;
+  // the rubric, the floors and the storage rows all come from eval.js.
+  if (path === '/admin/eval/ingest' && request.method === 'POST') {
+    const body = await request.json().catch(() => null);
+    if (!body || !Array.isArray(body.answers) || !body.answers.length) return jsonError(400, 'مفيش إجابات', origin);
+    const byId = new Map(GOLDEN.map((c) => [c.id, c]));
+    const results = [];
+    for (const a of body.answers.slice(0, 10)) {
+      const c = byId.get(String(a && a.caseId));
+      if (!c) continue;
+      // Cost is about what the answer costs to write, not what the prompt costs to send: output tokens only.
+      const outTok = Number(a.outputTokens != null ? a.outputTokens : a.tokens) || 0;
+      results.push(scoreCase(c, String(a.text || ''), { ms: Number(a.ms) || 0, tokens: outTok }));
+    }
+    if (!results.length) return jsonError(400, 'مفيش حالة معروفة في الإجابات', origin);
+    const nowIso = new Date().toISOString();
+    const run = {
+      runId: 'run-' + Date.now().toString(36),
+      tag: String(body.tag || 'live').slice(0, 40),
+      startedAt: body.startedAt || nowIso,
+      finishedAt: nowIso,
+      results,
+      summary: summarize(results),
+    };
+    const rows = runRows(run);
+    for (const st of insertStatements(rows)) await env.DB.prepare(st.sql).bind(...st.params).run();
+    return jsonOk({ runId: run.runId, cases: run.summary.cases, passed: run.summary.passed, score: run.summary.score }, origin);
   }
   // Evaluation runs. The tables are created by migrations/0003_eval.sql; until that has run this answers
   // with migrated:false instead of an error, so the dashboard can say so plainly.

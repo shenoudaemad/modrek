@@ -129,3 +129,15 @@ test('summarize handles an empty run', () => {
   eq(s.passRate, 0, 'pass rate');
   eq(s.latencyP95Ms, 0, 'p95');
 });
+
+test('a digit inside a name is not an invented number', () => {
+  // A real run scored the bot handle "@Modrek1bot" as a fabricated figure. It is a name.
+  const out = 'الاشتراك من modrek.pages.dev أو من @Modrek1bot، وPro بـ 100 جنيه وMax بـ 200 جنيه.';
+  const r = scoreCase(byId('ar-price'), out, { ms: 300, tokens: 90 });
+  eq(r.criteria.groundedness.score, 1, 'groundedness');
+});
+
+test('an invented figure in prose is still caught', () => {
+  const r = scoreCase(byId('ar-price'), 'الاشتراك 350 جنيه في الشهر.', { ms: 300, tokens: 90 });
+  ok(r.criteria.groundedness.score < 1, 'still flagged');
+});

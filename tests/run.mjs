@@ -4,4 +4,5 @@ import { test, run } from './tiny.mjs';
 import './eval.test.mjs';
 import './chat-format.test.mjs';
 import './engine-facts.test.mjs';
+import './eval-schema.test.mjs';
 run();

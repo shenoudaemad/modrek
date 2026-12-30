@@ -50,7 +50,8 @@ const live = async (messages) => {
   });
   const j = await r.json().catch(() => ({}));
   const text = j && j.content && j.content[0] ? j.content[0].text : '';
-  const tokens = (j && j.usage && (j.usage.output_tokens || 0) + (j.usage.input_tokens || 0)) || 0;
+  // Cost is scored on output tokens: the prompt is the product's own system block, not the answer's price.
+  const tokens = (j && j.usage && (j.usage.output_tokens || 0)) || 0;
   return { text: text || (j.error && j.error.message) || '', tokens, ms: Date.now() - t0, model: j.model || '' };
 };
 
