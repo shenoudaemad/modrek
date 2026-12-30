@@ -28,7 +28,7 @@ function md(src){
     if (inCode) { code.push(L); continue }
     if (/^\s*$/.test(L)) { closeList(); continue }
     var h = L.match(/^(#{1,4})\s+(.*)$/);
-    if (h) { closeList(); out.push('<h'+h[1].length+'>'+inline(h[2])+'</h'+h[1].length+'>'); continue }
+    if (h) { closeList(); out.push('<h'+h[1].length+' dir="auto">'+inline(h[2])+'</h'+h[1].length+'>'); continue }
     if (/^\s*---+\s*$/.test(L)) { closeList(); out.push('<hr>'); continue }
     if (/^\s*\|/.test(L)) {
       closeList();
@@ -38,24 +38,24 @@ function md(src){
       var cells = rows.map(function(r){ return r.replace(/^\s*\|/,'').replace(/\|\s*$/,'').split('|').map(function(c){ return c.trim() }) });
       var head = cells.shift() || [];
       if (cells.length && /^:?-{2,}/.test(cells[0][0] || '')) cells.shift();
-      out.push('<table><thead><tr>' + head.map(function(c){ return '<th>'+inline(c)+'</th>' }).join('') + '</tr></thead><tbody>');
-      cells.forEach(function(r){ out.push('<tr>' + r.map(function(c){ return '<td>'+inline(c)+'</td>' }).join('') + '</tr>') });
+      out.push('<table dir="auto"><thead><tr>' + head.map(function(c){ return '<th dir="auto">'+inline(c)+'</th>' }).join('') + '</tr></thead><tbody>');
+      cells.forEach(function(r){ out.push('<tr>' + r.map(function(c){ return '<td dir="auto">'+inline(c)+'</td>' }).join('') + '</tr>') });
       out.push('</tbody></table>');
       continue;
     }
     var li = L.match(/^\s*[-*]\s+(.*)$/);
     if (li) {
-      if (list !== 'ul') { closeList(); out.push('<ul>'); list = 'ul' }
-      out.push('<li>'+inline(li[1])+'</li>'); continue;
+      if (list !== 'ul') { closeList(); out.push('<ul dir="auto">'); list = 'ul' }
+      out.push('<li dir="auto">'+inline(li[1])+'</li>'); continue;
     }
     var ol = L.match(/^\s*\d+[.)]\s+(.*)$/);
     if (ol) {
-      if (list !== 'ol') { closeList(); out.push('<ol>'); list = 'ol' }
-      out.push('<li>'+inline(ol[1])+'</li>'); continue;
+      if (list !== 'ol') { closeList(); out.push('<ol dir="auto">'); list = 'ol' }
+      out.push('<li dir="auto">'+inline(ol[1])+'</li>'); continue;
     }
-    if (/^>\s?/.test(L)) { closeList(); out.push('<blockquote>'+inline(L.replace(/^>\s?/,''))+'</blockquote>'); continue }
+    if (/^>\s?/.test(L)) { closeList(); out.push('<blockquote dir="auto">'+inline(L.replace(/^>\s?/,''))+'</blockquote>'); continue }
     closeList();
-    out.push('<p>'+inline(L)+'</p>');
+    out.push('<p dir="auto">'+inline(L)+'</p>');
   }
   if (inCode && code.length) out.push('<pre><code>' + esc(code.join('\n')) + '</code></pre>');
   closeList();

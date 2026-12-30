@@ -19,11 +19,15 @@ main{display:grid;grid-template-columns:260px 1fr;gap:24px;max-width:1180px;marg
 aside{position:sticky;top:74px;align-self:start;border:1px solid var(--line);border-radius:14px;padding:10px;background:var(--panel)}
 aside a{display:block;color:var(--dim);text-decoration:none;padding:9px 12px;border-radius:10px;font-size:14px}
 aside a.on,aside a:hover{background:#1d1d2e;color:var(--fg)}
-article{min-width:0}
+article{min-width:0;text-align:start}
+article p,article li,article h1,article h2,article h3,article h4,article td,article th,article blockquote{text-align:start}
+article ul,article ol{padding-inline-start:24px;margin:10px 0}
+article li{margin:4px 0}
+article a{word-break:break-word}
 article h1{font-size:28px;margin:8px 0 18px}
 article h2{font-size:21px;margin:28px 0 10px;padding-bottom:6px;border-bottom:1px solid var(--line)}
 article h3{font-size:17px;margin:20px 0 8px;color:#cfcbff}
-article p,article li{color:#dcd9ee}
+article p,article li{color:#dcd9ee;unicode-bidi:plaintext}
 article code{background:#1b1b28;border:1px solid var(--line);border-radius:6px;padding:1px 6px;font-size:14px;direction:ltr;display:inline-block}
 article pre{background:#12121c;border:1px solid var(--line);border-radius:12px;padding:14px;overflow:auto;direction:ltr;text-align:left}
 article pre code{background:none;border:0;padding:0;display:block;white-space:pre}
