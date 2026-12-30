@@ -2,7 +2,7 @@
 
 Arabic-first AI assistant that speaks Egyptian Arabic. A free tier with a daily limit, and paid Pro and Max plans priced in EGP.
 
-**Live: https://modrek.pages.dev** · **Telegram: https://t.me/Modrek1bot**
+**Live: https://modrek.pages.dev** · **التوثيق: https://modrek.pages.dev/docs** · **Telegram: https://t.me/Modrek1bot**
 
 ## What it is
 
@@ -71,7 +71,15 @@ tests/              the test suite (node tests/run.mjs, no network, no dependenc
 
 ## Screenshots
 
-| Project panel with live preview | Code Studio |
+| رد من ملف مع اسم المصدر | رقم من الملف زي ما هو |
+| --- | --- |
+| ![رد من ملف](docs/screenshots/file-answer-source.png) | ![رقم من الملف](docs/screenshots/file-number-source.png) |
+
+| سؤال إنجليزي على ملف عربي | لوحة التقييم |
+| --- | --- |
+| ![سؤال إنجليزي](docs/screenshots/english-file-answer.png) | ![لوحة التقييم](docs/screenshots/eval-dashboard.png) |
+
+| لوحة المشروع مع معاينة حية | Code Studio |
 | --- | --- |
 | ![Project panel](docs/screenshots/project-panel.png) | ![Code Studio](docs/screenshots/code-studio.png) |
 
