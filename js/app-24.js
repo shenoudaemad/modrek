@@ -149,7 +149,7 @@ if(useT)body.thinking={type:'enabled',budget_tokens:prof().think};
 var r;
 try{r=await fetch(API,{method:'POST',signal:sig,headers:(function(h){if(mc)h['anthropic-beta']='mcp-client-2025-11-20';return h})(H()),body:JSON.stringify(body)})}
 catch(e){if(e.name==='AbortError')throw e;if(tries<2){tries++;onWait('النت قطع، بنجرّب تاني ('+tries+'/2)…');await sleep(tries===1?400:1500,sig);continue}throw new Error('مقدرناش نوصل للسيرفر، اتأكد إن النت شغال')}
-if(r.ok)return r;
+if(r.ok){try{var _dh=r.headers.get('x-modrek-docs');window.__mzDocs=_dh?JSON.parse(decodeURIComponent(_dh)):[]}catch(e){window.__mzDocs=[]}return r}
 var er=await r.json().catch(function(){return{}}),msg=er.error&&er.error.message||'';
 if(window.mzLimit&&mzLimit.is(r.status,er)){mzLimit.hit();var lx=new Error(mzLimit.msg());lx.status=429;lx.limit=1;throw lx}
 if(r.status===400&&useT&&/thinking|budget|max_tokens|adaptive|effort/i.test(msg)){useT=false;NOTHINK[model]=1;try{sessionStorage.setItem('modrek_nothink',JSON.stringify(NOTHINK))}catch(e){}continue}

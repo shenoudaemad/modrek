@@ -205,6 +205,19 @@ export async function searchDocs(env, uid, query, fileIds, limit = 6) {
       } catch (e) { /* nothing to add */ }
     }
   }
+  // A long question ("when is the meeting, and what was the marketing budget?") shares no chunk with
+  // every one of its words, so a search that finds nothing must still hand the model the file the user
+  // attached: the first passages of that file are the honest answer to "read my file".
+  if (!out.length && ids) {
+    try {
+      const rows = (await env.DB.prepare(
+        `SELECT c.file_id, c.ord, c.text, d.name FROM doc_chunks c JOIN doc_files d ON d.id = c.file_id
+         WHERE d.user_id = ? AND d.id IN (${ids.map(() => '?').join(',')})
+         ORDER BY c.ord LIMIT ?`
+      ).bind(uid, ...ids, limit).all()).results || [];
+      for (const r of rows) { const k = r.file_id + ':' + r.ord; if (seen.has(k)) continue; seen.add(k); out.push(r); }
+    } catch (e) { /* nothing to add */ }
+  }
   return out.slice(0, limit);
 }
 

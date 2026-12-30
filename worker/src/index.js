@@ -584,7 +584,7 @@ async function geminiChatOnce(env, msgs, maxTokens, stream, attempt, hard) {
 const FOREIGN_SCRIPT = /[\u0400-\u04FF\u0370-\u03FF\u0590-\u05FF\u0900-\u097F\u4E00-\u9FFF\u3040-\u30FF\uAC00-\uD7AF]+/g;
 function stripForeign(t) { return String(t).replace(FOREIGN_SCRIPT, ' ').replace(/[ \t]{2,}/g, ' '); }
 function stripMarks(t) { return String(t).split(/(```[\s\S]*?(?:```|$)|`[^`\n]*`)/).map((x, i) => (i % 2 ? x : x.replace(/={2,}/g, ''))).join(''); }
-function liveSSE(aiStream, model, clean, userText, proof, cont, regen, env) {
+function liveSSE(aiStream, model, clean, userText, proof, cont, regen, env, allow, allowText) {
   const enc = new TextEncoder();
   const dec = new TextDecoder();
   let collecting = typeof proof === 'function';
@@ -724,7 +724,7 @@ function liveSSE(aiStream, model, clean, userText, proof, cont, regen, env) {
         collecting = false;
         let finalText = emitted;
         if (typeof proof === 'function') {
-          const g = langOfText(userText) === 'ar' ? await gateArabic(env, emitted, regen, userText) : await gateEnglish(env, emitted, regen);
+          const g = langOfText(userText) === 'ar' ? await gateArabic(env, emitted, regen, userText, allow, allowText) : await gateEnglish(env, emitted, regen);
           finalText = g.text;
           if (g.held) { const hk = String(userText || '').slice(0, 200); const rec = HELD_RECENT.get(hk) || { n: 0, at: 0 }; HELD_RECENT.set(hk, { n: rec.n + 1, at: Date.now() }); }
           else { const ck2 = String(userText || '').trim().slice(0, 300); if (ck2 && g.text && g.text.length < 2000) GATED_CACHE.set(ck2, { text: finishTail(lintArabic(latinDigitsInCode(g.text), userText)), exp: Date.now() + GATED_TTL_MS }); }
@@ -2480,6 +2480,13 @@ async function gateArabic(env, text, regen, question, allow, allowText) {
     console.log(JSON.stringify({ mz_gate: { held: 'fast_pass', md: lastGem.model } }));
     return { text: t0, held: false, fast: true };
   }
+  // An answer built from files the user attached is his own source, and the rules above already
+  // checked that no number, name or address was invented. A model review here adds nothing but a
+  // chance to hold a correct quoted answer, which is exactly the flapping he reported.
+  if (allowText && String(allowText).trim()) {
+    console.log(JSON.stringify({ mz_gate: { held: 'doc_grounded_pass', md: lastGem.model } }));
+    return { text: t0, held: false, docGrounded: true };
+  }
   let r = null;
   try { r = await reviewArabic(env, t0, { must: true, budgetMs: 3500 }); } catch (e) { r = null; }
   if (r && r.skipped) return { text: t0, held: false };
@@ -3789,9 +3796,9 @@ export default {
           const ut = String(msgs[msgs.length - 1].content || '');
           ctx.waitUntil(extractMemory(env, memUid, ut).catch(() => {}));
         }
-        return new Response(liveSSE(st, model, false, lastQ, (txt) => proofreadArabic(env, txt), wantsArabicQuality(msgs) ? (txt) => continueArabic(env, msgs, txt) : null, wantsArabicQuality(msgs) ? () => regenArabic(env, msgs) : null, env), {
+        return new Response(liveSSE(st, model, false, lastQ, (txt) => proofreadArabic(env, txt), wantsArabicQuality(msgs) ? (txt) => continueArabic(env, msgs, txt) : null, wantsArabicQuality(msgs) ? () => regenArabic(env, msgs) : null, env, docNums, docText), {
           headers: {
-            'X-Modrek-Model': tierLabel(model), 'X-Modrek-First-Ms': String(lastGem.ms), 'X-Modrek-Attempt': String(lastAttempt), 'X-Modrek-Lane': 'race:' + lastLane, 'X-Modrek-CFErr': lastCfErr, ...srcHeader(webSources),
+            'X-Modrek-Model': tierLabel(model), ...(docHits.length ? { 'X-Modrek-Docs': encodeURIComponent(JSON.stringify([...new Set(docHits.map((h) => h.name))].slice(0, 5))) } : {}), 'X-Modrek-First-Ms': String(lastGem.ms), 'X-Modrek-Attempt': String(lastAttempt), 'X-Modrek-Lane': 'race:' + lastLane, 'X-Modrek-CFErr': lastCfErr, ...srcHeader(webSources),
             'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-cache, no-transform', 'X-Accel-Buffering': 'no',
             ...corsHeaders(origin),
           },
@@ -3879,9 +3886,9 @@ export default {
       if (badStream) return new Response(textSSE(badStream, model), { headers: { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-cache, no-transform', ...corsHeaders(origin) } });
       const msaStream = await colloquialFix(env, String((result && result.response) || ''));
       if (msaStream) return new Response(textSSE(msaStream, model), { headers: { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-cache, no-transform', ...corsHeaders(origin) } });
-      return new Response(liveSSE(result, model, cleanStray, lastQ, (txt) => proofreadArabic(env, txt), wantsArabicQuality(msgs) ? (txt) => continueArabic(env, msgs, txt) : null, wantsArabicQuality(msgs) ? () => regenArabic(env, msgs) : null, env), {
+      return new Response(liveSSE(result, model, cleanStray, lastQ, (txt) => proofreadArabic(env, txt), wantsArabicQuality(msgs) ? (txt) => continueArabic(env, msgs, txt) : null, wantsArabicQuality(msgs) ? () => regenArabic(env, msgs) : null, env, docNums, docText), {
         headers: {
-          'X-Modrek-Model': tierLabel(model), 'X-Modrek-First-Ms': String(lastGem.ms), 'X-Modrek-Attempt': String(lastAttempt), ...srcHeader(webSources),
+          'X-Modrek-Model': tierLabel(model), ...(docHits.length ? { 'X-Modrek-Docs': encodeURIComponent(JSON.stringify([...new Set(docHits.map((h) => h.name))].slice(0, 5))) } : {}), 'X-Modrek-First-Ms': String(lastGem.ms), 'X-Modrek-Attempt': String(lastAttempt), ...srcHeader(webSources),
           'Content-Type': 'text/event-stream; charset=utf-8',
           'Cache-Control': 'no-cache, no-transform',
           'X-Accel-Buffering': 'no',
