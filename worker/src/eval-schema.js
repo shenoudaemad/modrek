@@ -41,5 +41,7 @@ export const EVAL_DDL = [
 export function isAdditive(sql) {
   const s = String(sql || '');
   if (/\b(ALTER|DROP|DELETE|UPDATE|INSERT|REPLACE|TRUNCATE|ATTACH|PRAGMA)\b/i.test(s)) return false;
+  // An FTS5 index is a table of its own; creating one adds, it does not change what exists.
+  if (/^\s*CREATE\s+VIRTUAL\s+TABLE\s+IF\s+NOT\s+EXISTS\b/i.test(s)) return /\bUSING\s+fts5\b/i.test(s);
   return /^\s*CREATE\s+(TABLE|INDEX)\s+IF\s+NOT\s+EXISTS\b/i.test(s);
 }

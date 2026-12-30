@@ -2,6 +2,7 @@
 // Exposes account metadata and usage counts only. Never chat content, memory facts, or connection tokens.
 import { EVAL_DDL, isAdditive } from './eval-schema.js';
 import { GOLDEN, scoreCase, summarize, runRows, insertStatements } from './eval.js';
+import { DOC_DDL } from './docs.js';
 import { adminListPayments, adminDecide, liftSubmitBlock, setSubmitBlock, accountBlock, accountBlockMessage, REJECT_BLOCK_DAYS, REJECT_PERMANENT_AT, BILLING_CONFIG } from './billing.js';
 import { sharedCooldowns } from './router.js';
 import { drainEmailOutbox, ensureEmailSchema } from './notify_email.js';
@@ -284,7 +285,7 @@ export async function handleAdmin(request, env, origin, deps, path) {
   // one is checked to be a CREATE ... IF NOT EXISTS before it runs: this endpoint cannot alter or delete.
   if (path === '/admin/migrate-eval' && request.method === 'POST') {
     const done = [];
-    for (const sql of EVAL_DDL) {
+    for (const sql of [...EVAL_DDL, ...DOC_DDL]) {
       if (!isAdditive(sql)) return jsonError(400, 'رفضت جملة غير إضافية', origin);
       await env.DB.prepare(sql).run();
       done.push(sql.split('\n')[0].slice(0, 80));

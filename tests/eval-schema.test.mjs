@@ -10,6 +10,11 @@ test('every statement is additive', () => {
   for (const sql of EVAL_DDL) ok(isAdditive(sql), 'additive: ' + sql.slice(0, 40));
 });
 
+test('an fts5 index is additive, anything else virtual is not', () => {
+  ok(isAdditive("CREATE VIRTUAL TABLE IF NOT EXISTS doc_fts USING fts5(text)"), 'fts5 allowed');
+  eq(isAdditive("CREATE VIRTUAL TABLE IF NOT EXISTS x USING other_module(a)"), false, 'other modules refused');
+});
+
 test('the guard refuses anything that changes data', () => {
   for (const bad of ['DROP TABLE users', 'ALTER TABLE users ADD COLUMN x', 'DELETE FROM users', 'UPDATE users SET x=1', 'INSERT INTO users VALUES (1)', 'CREATE TABLE users (id TEXT)']) {
     eq(isAdditive(bad), false, 'refused: ' + bad);

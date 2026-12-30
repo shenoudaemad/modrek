@@ -12,6 +12,7 @@ const ASKED_SRC_RE = /(مصادر|مصدر|مراجع|المراجع|روابط|
 import { PERSONA, LIGHT_PERSONA } from './persona.js';
 import { sharedCooldowns, markCool, isCool, describe as describeProviders, bucketDown, noteCall, allBucketsCool, bucketReport, simDown, modelsFor } from './router.js';
 import { arithAnswer } from './arith.js';
+import { checkUpload, storeDoc, searchDocs, listDocs, deleteDoc, buildDocsContext, MAX_CHARS } from './docs.js';
 const replyCache = new Map(); // short-lived answers for identical short questions
 import { toolCatalog, execTool, handleActionDecision, runPendingAction, listActionLog, agentLoop, blockedByScope, SCOPE_MSG, REAUTH_MSG, reauthProviders } from './agent.js';
 import { verifyBot, issueLinkCode, claimLinkCode, userIdForChat, unlinkChat } from './bot.js';
@@ -124,7 +125,7 @@ function corsHeaders(origin) {
     'Access-Control-Allow-Methods': 'POST, PUT, GET, OPTIONS',
     'Access-Control-Allow-Headers':
       'content-type, authorization, x-api-key, anthropic-version, anthropic-beta, anthropic-dangerous-direct-browser-access',
-    'Access-Control-Expose-Headers': 'x-modrek-model, x-modrek-first-ms, x-modrek-attempt, x-modrek-lane, x-modrek-sources',
+    'Access-Control-Expose-Headers': 'x-modrek-model, x-modrek-first-ms, x-modrek-attempt, x-modrek-lane, x-modrek-sources, x-modrek-docs',
     'Access-Control-Max-Age': '86400',
   };
   if (origin && ALLOWED_ORIGINS.has(origin)) h['Access-Control-Allow-Origin'] = origin;
@@ -2386,7 +2387,7 @@ function arWords(t) {
 }
 // What a rule can settle without spending a call: the classes that actually hurt him, plus the ones
 // that make an answer meaningless. Everything a rule cannot judge goes to the reviewer as before.
-function fastMeaning(text, question) {
+function fastMeaning(text, question, allow, allowText) {
   const t = String(text || '').trim();
   const q = String(question || '');
   if (!t) return { ok: false, rule: 'empty' };
@@ -2401,18 +2402,24 @@ function fastMeaning(text, question) {
   // Letters only: the Arabic block also holds the comma, so a wider class glued the punctuation onto
   // the word ("فندم،") and no title ever matched, which rejected good answers.
   const voc = t.match(/\u064a\u0627\s+([\u0621-\u064A]{2,12})/);
-  if (voc && !VOC_OK.test(voc[1]) && !q.includes(voc[1])) return { ok: false, rule: 'invented_name', tok: voc[1] };
+  // A name that is written in a document the user attached is grounded, not invented.
+  const inDoc = (x) => !!allowText && String(allowText).includes(x);
+  if (voc && !VOC_OK.test(voc[1]) && !q.includes(voc[1]) && !inDoc(voc[1])) return { ok: false, rule: 'invented_name', tok: voc[1] };
   const said = new Set((latDigits(q).match(/[0-9]+/g) || []));
   const qHasDigits = said.size > 0;
+  // A number that is written in a document the user attached is not invented: it is quoted.
+  const allowed = allow instanceof Set ? allow : new Set();
+  const lat = (n) => String(n).replace(/[\u0660-\u0669]/g, (c) => String(c.charCodeAt(0) - 0x660));
+  const okNum = (n) => said.has(lat(n)) || allowed.has(lat(n));
   const claim = t.match(/([0-9\u0660-\u0669]{2,})\s*(\u062c\u0646\u064a\u0647|\u062c\.\u0645|\u062c\u0646\u064a\u0629|\u066a|%)/g) || [];
-  if (!qHasDigits && claim.length) return { ok: false, rule: 'invented_number' };
+  if (!qHasDigits && claim.length && !claim.every((x) => okNum(String(x).replace(/[^0-9\u0660-\u0669]/g, '')))) return { ok: false, rule: 'invented_number' };
   // An amount written in words is still an amount he never gave: "رأس مالك اللي حوالي خمسين ألف".
   const moneyCtx = /(جنيه|فلوس|ميزانية|راس مال|رأس مال|إيجار|ايجار|بضاعة|سعر|تكلفة)/.test(t);
   // Whole words only: "الفاضية" is not "الف".
   const wordNum = /(?<![\u0621-\u064A])(مية|مئة|ألف|الف|ألفين|مليون|عشرة|عشرين|ثلاثين|تلاتين|أربعين|اربعين|خمسين|ستين|سبعين|تمانين|ثمانين|تسعين|مئات|آلاف|الاف)(?![\u0621-\u064A])/;
   if (moneyCtx && wordNum.test(t) && !wordNum.test(q) && !/[0-9\u0660-\u0669]/.test(q)) return { ok: false, rule: 'invented_number' };
   const long = t.match(/(?<![0-9\u0660-\u0669])[0-9\u0660-\u0669]{8,}(?![0-9\u0660-\u0669])/g) || [];
-  if (long.length && !long.some((n) => said.has(latDigits(n)))) return { ok: false, rule: 'invented_number' };
+  if (long.length && !long.some((n) => okNum(latDigits(n)))) return { ok: false, rule: 'invented_number' };
   // A street he never named is the harm. "شارع هادي" is a description, not an address, and rejecting it
   // threw away a good answer about learning to drive.
   const STREET_DESC = /^(هادي|هادى|رئيسي|رئيسى|فرعي|فرعى|تجاري|تجارى|جانبي|جانبى|واسع|ضيق|فاضي|فاضى|فاضية|كبير|صغير|طويل|قصير|عمومي|عمومى|حيوي|حيوى|مزدحم|داخلي|داخلى|هادئ|خالي|خالى)/;
@@ -2420,7 +2427,7 @@ function fastMeaning(text, question) {
   // "شارع مقطوع" and "شارع هادي" are descriptions, and rejecting them threw away good answers.
   const sm = t.match(/\u0634\u0627\u0631\u0639\s+([\u0621-\u064A]{3,})/);
   const addrShape = /(\u0631\u0642\u0645|[0-9\u0660-\u0669])/.test(t);
-  if (sm && addrShape && !q.includes('\u0634\u0627\u0631\u0639')) return { ok: false, rule: 'invented_address' };
+  if (sm && addrShape && !q.includes('\u0634\u0627\u0631\u0639') && !inDoc(sm[1])) return { ok: false, rule: 'invented_address' };
   // A short answer can share no word with the question and still be right ("capital of Greece" ->
   // "Athens"). Only a long answer with no shared topic word is suspicious enough to need the model.
   const qw = arWords(q), tw = arWords(t);
@@ -2446,13 +2453,13 @@ function fastMeaning(text, question) {
   const simple = oneLine && !tNum && !selfFix && !qNum && !qOpinion && !qAction && !ADVICE_RE.test(q) && !/```|https?:\/\//.test(t);
   return { ok: true, simple };
 }
-async function gateArabic(env, text, regen, question) {
+async function gateArabic(env, text, regen, question, allow, allowText) {
   // A one-word factual answer that came back as a question ("أثينا؟") is the model doubting itself.
   // The word is the answer and the doubt is not: he asked the question, so he does not get one back.
   let t0 = String(text || '').trim().replace(/^([\u0621-\u064A]{2,20})[\u061F?]\s*$/, '$1.');
   if (!t0) return { text: t0, held: false };
   // A rule settles the easy ones first, so the reviewer's call is spent only where a model is needed.
-  let fast = fastMeaning(t0, question);
+  let fast = fastMeaning(t0, question, allow, allowText);
   // An invented number is almost always a budget or a price the model volunteered. One rewrite is worth
   // it before the answer is thrown away: the same question answered without a figure is a good answer,
   // and he should not get "مش عارف أرد" because the model added a number he never gave.
@@ -2858,6 +2865,28 @@ export default {
       });
     }
     { const ap0 = new URL(request.url).pathname; if (ap0.startsWith('/v1/ops') || ap0 === '/v1/bench') return jsonError(404, 'not_found', origin); }
+    // Uploads and deletes are not GETs: they live above the GET-only block, or they would never match.
+    {
+      const uf = new URL(request.url);
+      if (uf.pathname === '/v1/files' && request.method === 'POST') {
+        const fuid = await authOptional(request, env);
+        if (!fuid) return jsonError(401, 'محتاج تسجل دخول عشان ترفع ملف', origin, 'auth_error');
+        const body = await request.json().catch(() => null);
+        if (!body) return jsonError(400, 'الطلب مش مفهوم', origin, 'invalid_request_error');
+        const chk = checkUpload(body.name, body.mime, body.text);
+        if (!chk.ok) return jsonError(400, chk.why, origin, 'invalid_request_error');
+        const doc = await storeDoc(env, fuid, String(body.name).slice(0, 120), chk.mime, String(body.text));
+        return jsonOk({ id: doc.id, name: doc.name, mime: doc.mime, bytes: doc.bytes, chars: doc.chars, chunks: doc.chunks }, origin);
+      }
+      if (uf.pathname.startsWith('/v1/files/') && request.method === 'DELETE') {
+        const fuid = await authOptional(request, env);
+        if (!fuid) return jsonError(401, 'محتاج تسجل دخول', origin, 'auth_error');
+        const id = decodeURIComponent(u.pathname.slice('/v1/files/'.length));
+        const done = await deleteDoc(env, fuid, id);
+        return done ? jsonOk({ deleted: id }, origin) : jsonError(404, 'الملف مش موجود', origin, 'not_found');
+      }
+    }
+
     // A blocked account loses every model, free tier included: one refusal here, before any provider call,
     // so a blocked account costs nothing. Admin accounts are exempt inside accountBlock.
     { const apb = new URL(request.url).pathname;
@@ -2981,6 +3010,13 @@ export default {
         });
         const def = tiers.find((t) => t.id === 'fast' && t.available) ? 'fast' : (tiers.find((t) => t.available) || {}).id || 'none';
         return new Response(JSON.stringify({ tiers, default: def }), { headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', ...corsHeaders(origin) } });
+      }
+      // Documents: a text file in, chunks out, retrievable by question. The user must be signed in,
+      // the type and size are checked before anything is stored, and what comes back out is data.
+      if (u.pathname === '/v1/files' && request.method === 'GET') {
+        const fuid = await authOptional(request, env);
+        if (!fuid) return jsonError(401, 'محتاج تسجل دخول', origin, 'auth_error');
+        return jsonOk({ files: await listDocs(env, fuid), limits: { maxChars: MAX_CHARS, types: ['txt', 'md', 'csv', 'json', 'html'] } }, origin);
       }
       if (u.pathname === '/v1/now') {
         try { env.__cool = await sharedCooldowns(env); } catch (e) {}
@@ -3600,6 +3636,36 @@ export default {
       }
     }
     const lastQ = userRaw || String(msgs[msgs.length - 1].content || '');
+    // Documents attached to this turn: retrieve the passages that answer the question and hand them to
+    // the model as data, wrapped and labelled. A file never speaks with the product's voice.
+    let docHits = [];
+    const docNums = new Set();
+    let docText = '';
+    if ((body.doc_ids || body.use_docs) && lastQ) {
+      try {
+        const duid = await authOptional(request, env);
+        if (duid) docHits = await searchDocs(env, duid, lastQ, body.doc_ids, 6);
+      } catch (e) { docHits = []; }
+      if (docHits.length) {
+        // Numbers written in the attached document are quotes, not inventions: the gate must know that.
+        // "45,000" is one number: scan with the separators, then add the whole value and its parts, so
+        // the gate recognises it whichever way the answer writes it.
+        for (const h of docHits) {
+          // Arabic-Indic digits and the Arabic thousands separator (٬) count the same as 45,000.
+          for (const raw of String(h.text || '').match(/[0-9\u0660-\u0669][0-9\u0660-\u0669,.\u066c]*/g) || []) {
+            const lat = String(raw).replace(/[\u0660-\u0669]/g, (c) => String(c.charCodeAt(0) - 0x660));
+            docNums.add(lat.replace(/[,.\u066c]/g, ''));
+            for (const part of lat.split(/[,.\u066c]/)) if (part) docNums.add(part);
+          }
+        }
+        docText = docHits.map((h) => String(h.text || '')).join('\n');
+        const block = buildDocsContext(docHits);
+        const sysm = msgs.find((m) => m.role === 'system');
+        if (sysm) sysm.content += '\n\n' + block; else msgs.unshift({ role: 'system', content: block });
+        console.log(JSON.stringify({ mz_docs: { hits: docHits.length, files: [...new Set(docHits.map((h) => h.name))].slice(0, 5) } }));
+      }
+    }
+
     // Identity is settled here, before the answer cache and before the repeated-question short circuit:
     // asking "مين انت؟" three times must give the product's own identity three times, never an apology,
     // and no cached answer may stand in for it.
@@ -3831,7 +3897,7 @@ export default {
     text = (await colloquialFix(env, text)) || text;
     {
       const g = langOfText(lastQ) === 'ar'
-        ? await gateArabic(env, text, () => regenArabic(env, msgs), lastQ)
+        ? await gateArabic(env, text, () => regenArabic(env, msgs), lastQ, docNums, docText)
         : await gateEnglish(env, text, () => regenEnglish(env, msgs));
       text = g.text;
       if (g.held) { const hk = String(lastQ || '').slice(0, 200); const rec = HELD_RECENT.get(hk) || { n: 0, at: 0 }; HELD_RECENT.set(hk, { n: rec.n + 1, at: Date.now() }); }
@@ -3844,13 +3910,14 @@ export default {
       JSON.stringify({
         id: 'msg_modrek', type: 'message', role: 'assistant', model: tierLabel(model),
         content: [{ type: 'text', text }],
+        ...(docHits.length ? { docs: [...new Set(docHits.map((h) => h.name))].slice(0, 5) } : {}),
         stop_reason: 'end_turn', stop_sequence: null,
         usage: {
           input_tokens: (usage && usage.prompt_tokens) || 0,
           output_tokens: (usage && usage.completion_tokens) || 0,
         },
       }),
-      { headers: { 'Content-Type': 'application/json', 'X-Modrek-Model': tierLabel(model), ...srcHeader(webSources), ...corsHeaders(origin) } }
+      { headers: { 'Content-Type': 'application/json', 'X-Modrek-Model': tierLabel(model), ...(docHits.length ? { 'X-Modrek-Docs': encodeURIComponent(JSON.stringify([...new Set(docHits.map((h) => h.name))].slice(0, 5))) } : {}), ...srcHeader(webSources), ...corsHeaders(origin) } }
     );
   },
 };
