@@ -251,6 +251,25 @@ export async function handleAdmin(request, env, origin, deps, path) {
     const series = (await env.DB.prepare("SELECT day, SUM(requests) n FROM usage_daily WHERE day >= date('now','-6 day') GROUP BY day ORDER BY day").all()).results || [];
     return jsonOk({ users: u, storage: d, requests: r, connections: conns, series, flags: await getFlags(env) }, origin);
   }
+  // Evaluation runs. The tables are created by migrations/0003_eval.sql; until that has run this answers
+  // with migrated:false instead of an error, so the dashboard can say so plainly.
+  if (path === '/admin/eval' && request.method === 'GET') {
+    try {
+      const runs = (await env.DB.prepare(
+        'SELECT id, tag, started_at, finished_at, cases, passed, score, tokens, latency_avg_ms, latency_p95_ms, summary_json FROM eval_runs ORDER BY started_at DESC LIMIT 20'
+      ).all()).results || [];
+      if (!runs.length) return jsonOk({ migrated: true, runs: [], latest: null, results: [] }, origin);
+      const latest = runs[0];
+      const results = (await env.DB.prepare(
+        'SELECT case_id, lang, category, score, passed, criteria_json, latency_ms, tokens, output, note, err FROM eval_results WHERE run_id = ? ORDER BY id'
+      ).bind(latest.id).all()).results || [];
+      return jsonOk({ migrated: true, runs, latest, results }, origin);
+    } catch (e) {
+      const m = String((e && e.message) || e);
+      if (/no such table/i.test(m)) return jsonOk({ migrated: false, runs: [], latest: null, results: [] }, origin);
+      return jsonError(500, 'تعذر قراءة نتائج التقييم', origin);
+    }
+  }
   if (path === '/admin/users' && request.method === 'GET') {
     const term = '%' + String(url.searchParams.get('q') || '').slice(0, 60).toLowerCase() + '%';
     const rows = (await env.DB.prepare(

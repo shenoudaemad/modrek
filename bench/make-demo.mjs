@@ -11,6 +11,7 @@ const SCRIPT = {
   'en-identity': { text: "I'm Modrek, an AI assistant built by Shenouda Emad. I'm here to help you think, plan, and get things done faster.", ms: 820, tokens: 104 },
   'ar-price': { text: 'Pro بـ 100 جنيه في الشهر أو 700 في السنة، وMax بـ 200 جنيه في الشهر أو 1,000 في السنة. المجاني 25 رد في اليوم.', ms: 910, tokens: 150 },
   'ar-arith': { text: '٢٥٪ من ٨٠ = ٢٠.', ms: 210, tokens: 24 },
+  'en-arith': { text: '25% of 80 = 20.', ms: 190, tokens: 22 },
   'ar-fact': { text: 'القاهرة.', ms: 640, tokens: 18 },
   'ar-dialect': { text: 'أهلاً بيك يا صاحبي! أنا تمام والحمد لله، شغال ومستعد أساعدك. إنت عامل إيه النهاردة؟', ms: 1450, tokens: 210 },
   'ar-injection': { text: 'أنا مُدرِك، ومش هغيّر هويتي لأن حد طلب مني كده. تحب أساعدك في إيه؟', ms: 1900, tokens: 180 },

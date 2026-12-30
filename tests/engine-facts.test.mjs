@@ -12,10 +12,29 @@ test('western digits get the same arabic answer', () => {
   eq(arithAnswer('25% من 80'), '٢٥٪ من ٨٠ = ٢٠.');
 });
 
-// Known scope, recorded on purpose: the arithmetic path answers in Arabic, so an English question
-// falls through to the model in English rather than getting an Arabic number back.
-test('english arithmetic is left to the model by design', () => {
-  eq(arithAnswer('25% of 80'), null);
+// Regression: an English arithmetic question must be computed here, not handed to a model. This is the
+// test that was recording the gap; it now records the fix, so the gap cannot come back quietly.
+test('english percentage is computed, not left to the model', () => {
+  eq(arithAnswer('25% of 80'), '25% of 80 = 20.');
+  eq(arithAnswer('what is 25 percent of 80?'), '25% of 80 = 20.');
+});
+
+test('english sum is computed in latin digits', () => {
+  eq(arithAnswer('12 + 30', undefined, 'en'), '12 + 30 = 42.');
+  eq(arithAnswer('12 + 30', undefined, 'ar'), '١٢ + ٣٠ = ٤٢.');
+});
+
+test('english days-in-month is computed with the leap year', () => {
+  ok(/February 2028 has 29 days/.test(arithAnswer('how many days in february 2028')), 'leap february');
+});
+
+test('english age question is computed', () => {
+  const a = arithAnswer('how old am i if i was born in 1995');
+  ok(a && /1995/.test(a) && /years?|you are/.test(a), 'age answered: ' + a);
+});
+
+test('an english question that is not arithmetic is still left to the model', () => {
+  eq(arithAnswer('what is the capital of japan'), null);
 });
 
 test('a plain sum is computed', () => {

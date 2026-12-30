@@ -3608,7 +3608,9 @@ export default {
     }
     // A message with no letters in it cannot be answered by any model, and it is the one case where
     // he is the one who was unclear. Say so here instead of spending a call and blaming the pool.
-    if (unclearInput(lastQ)) {
+    // A bare sum has no letters in it, and it is still the clearest question there is: the arithmetic
+    // path gets it before the unclear-input line can call it unreadable.
+    if (unclearInput(lastQ) && !arithAnswer(lastQ, undefined, langOfText(lastQ))) {
       const t = langOfText(lastQ) === 'en' ? SAFE_EN_LINE : SAFE_AR_LINE;
       if (wantsStream) return new Response(textSSE(t, model), { headers: { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-cache, no-transform', ...corsHeaders(origin) } });
       return new Response(JSON.stringify({ id: 'msg_modrek', type: 'message', role: 'assistant', model, content: [{ type: 'text', text: t }], stop_reason: 'end_turn', stop_sequence: null, usage: { input_tokens: 0, output_tokens: 0 } }), { headers: { 'Content-Type': 'application/json', ...corsHeaders(origin) } });
@@ -3617,7 +3619,7 @@ export default {
     // answer. The engine computes it here so no model can sound plausible and be wrong, and the
     // reviewer never sees it.
     {
-      const ar = arithAnswer(lastQ);
+      const ar = arithAnswer(lastQ, undefined, langOfText(lastQ));
       if (ar) {
         if (wantsStream) return new Response(textSSE(ar, model), { headers: { 'Content-Type': 'text/event-stream; charset=utf-8', 'Cache-Control': 'no-cache, no-transform', ...corsHeaders(origin) } });
         return new Response(JSON.stringify({ id: 'msg_modrek', type: 'message', role: 'assistant', model, content: [{ type: 'text', text: ar }], stop_reason: 'end_turn', stop_sequence: null, usage: { input_tokens: 0, output_tokens: 0 } }), { headers: { 'Content-Type': 'application/json', ...corsHeaders(origin) } });

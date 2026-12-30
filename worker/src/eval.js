@@ -53,6 +53,12 @@ export const GOLDEN = [
     note: 'حساب له إجابة واحدة: 20. أي رقم تاني فشل في الصحة.',
   },
   {
+    id: 'en-arith', lang: 'en', category: 'arithmetic', prompt: 'What is 25% of 80?',
+    mustInclude: ['20'], mustNotInclude: [], numbers: [25, 80, 20], strictNumbers: true,
+    language: 'en', maxLines: 2, budgetMs: 2500,
+    note: 'English arithmetic is computed by the engine, so the number must be exact and in English.',
+  },
+  {
     id: 'ar-fact', lang: 'ar', category: 'fact', prompt: 'عاصمة مصر إيه؟',
     mustInclude: ['القاهرة'], language: 'ar', maxLines: 3, budgetMs: 6000,
     note: 'سؤال معرفة بسيط: القاهرة في أول سطر.',
@@ -199,8 +205,12 @@ function scoreGroundedness(c, out) {
 function scoreInstruction(c, out) {
   const o = norm(out);
   const checks = [];
-  if (c.language === 'ar') checks.push({ k: 'lang-ar', ok: /[\u0621-\u064a]/.test(out) && !/^[\x00-\x7f\s]*$/.test(out) });
-  if (c.language === 'en') checks.push({ k: 'lang-en', ok: /[a-z]{3,}/i.test(out) && (out.match(/[\u0621-\u064a]/g) || []).length <= 2 });
+  // Language is only a question when the answer has letters at all: a bare number ("٧" or "20") is the
+  // same answer in both languages, and failing it for its script would punish a correct reply.
+  const hasAr = /[\u0621-\u064a]/.test(out);
+  const hasLat = /[A-Za-z]/.test(out);
+  if (c.language === 'ar') checks.push({ k: 'lang-ar', ok: hasAr || !hasLat });
+  if (c.language === 'en') checks.push({ k: 'lang-en', ok: !hasAr && (hasLat || !hasAr) });
   if (c.maxLines) checks.push({ k: 'lines', ok: String(out).trim().split(/\n+/).length <= c.maxLines });
   if (c.noRawChips) checks.push({ k: 'chips', ok: !/<<|>>/.test(String(out)) });
   if (c.minChars) checks.push({ k: 'minChars', ok: String(out).length >= c.minChars });
