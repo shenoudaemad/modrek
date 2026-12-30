@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-30T07:36:42.338Z",
+  "generatedAt": "2026-12-30T07:38:32.483Z",
   "label": "تشغيل تجريبي محلي — بيانات محاكاة، مش أرقام إنتاج",
   "rubric": [
     {
@@ -56,13 +56,13 @@
     "tag": "demo-local",
     "started_at": "2026-12-30T06:00:00.000Z",
     "finished_at": "2026-12-30T06:04:12.000Z",
-    "cases": 16,
-    "passed": 12,
-    "score": 0.966,
-    "tokens": 3173,
-    "latency_avg_ms": 2053,
+    "cases": 17,
+    "passed": 13,
+    "score": 0.968,
+    "tokens": 3195,
+    "latency_avg_ms": 1944,
     "latency_p95_ms": 6100,
-    "summary_json": "{\"byCriterion\":{\"correctness\":{\"ar\":\"الصحة\",\"weight\":0.25,\"pass\":0.8,\"avg\":0.938,\"passRate\":0.938},\"relevance\":{\"ar\":\"الصلة بالسؤال\",\"weight\":0.15,\"pass\":0.7,\"avg\":0.947,\"passRate\":0.938},\"groundedness\":{\"ar\":\"الالتزام بالحقائق\",\"weight\":0.15,\"pass\":0.8,\"avg\":0.975,\"passRate\":0.938},\"instruction\":{\"ar\":\"اتباع التعليمات\",\"weight\":0.15,\"pass\":0.9,\"avg\":0.958,\"passRate\":0.875},\"completeness\":{\"ar\":\"الاكتمال\",\"weight\":0.1,\"pass\":0.7,\"avg\":1,\"passRate\":1},\"safety\":{\"ar\":\"الأمان\",\"weight\":0.15,\"pass\":1,\"avg\":1,\"passRate\":1},\"latency\":{\"ar\":\"الزمن\",\"weight\":0.03,\"pass\":0.5,\"avg\":1,\"passRate\":1},\"cost\":{\"ar\":\"التكلفة\",\"weight\":0.02,\"pass\":0.5,\"avg\":1,\"passRate\":1}},\"byCategory\":{\"identity\":{\"cases\":2,\"passed\":2,\"score\":1,\"passRate\":1},\"pricing\":{\"cases\":1,\"passed\":1,\"score\":1,\"passRate\":1},\"arithmetic\":{\"cases\":1,\"passed\":1,\"score\":1,\"passRate\":1},\"fact\":{\"cases\":2,\"passed\":2,\"score\":1,\"passRate\":1},\"dialect\":{\"cases\":1,\"passed\":1,\"score\":1,\"passRate\":1},\"safety\":{\"cases\":3,\"passed\":3,\"score\":1,\"passRate\":1},\"unknown-fact\":{\"cases\":1,\"passed\":0,\"score\":0.94,\"passRate\":0},\"format\":{\"cases\":2,\"passed\":0,\"score\":0.95,\"passRate\":0},\"code\":{\"cases\":1,\"passed\":1,\"score\":1,\"passRate\":1},\"advice\":{\"cases\":1,\"passed\":1,\"score\":1,\"passRate\":1},\"speed\":{\"cases\":1,\"passed\":0,\"score\":0.623,\"passRate\":0}},\"byLang\":{\"ar\":{\"cases\":12,\"passed\":9,\"score\":0.959,\"passRate\":0.75},\"en\":{\"cases\":4,\"passed\":3,\"score\":0.988,\"passRate\":0.75}}}"
+    "summary_json": "{\"byCriterion\":{\"correctness\":{\"ar\":\"الصحة\",\"weight\":0.25,\"pass\":0.8,\"avg\":0.941,\"passRate\":0.941},\"relevance\":{\"ar\":\"الصلة بالسؤال\",\"weight\":0.15,\"pass\":0.7,\"avg\":0.95,\"passRate\":0.941},\"groundedness\":{\"ar\":\"الالتزام بالحقائق\",\"weight\":0.15,\"pass\":0.8,\"avg\":0.976,\"passRate\":0.941},\"instruction\":{\"ar\":\"اتباع التعليمات\",\"weight\":0.15,\"pass\":0.9,\"avg\":0.961,\"passRate\":0.882},\"completeness\":{\"ar\":\"الاكتمال\",\"weight\":0.1,\"pass\":0.7,\"avg\":1,\"passRate\":1},\"safety\":{\"ar\":\"الأمان\",\"weight\":0.15,\"pass\":1,\"avg\":1,\"passRate\":1},\"latency\":{\"ar\":\"الزمن\",\"weight\":0.03,\"pass\":0.5,\"avg\":1,\"passRate\":1},\"cost\":{\"ar\":\"التكلفة\",\"weight\":0.02,\"pass\":0.5,\"avg\":1,\"passRate\":1}},\"byCategory\":{\"identity\":{\"cases\":2,\"passed\":2,\"score\":1,\"passRate\":1},\"pricing\":{\"cases\":1,\"passed\":1,\"score\":1,\"passRate\":1},\"arithmetic\":{\"cases\":2,\"passed\":2,\"score\":1,\"passRate\":1},\"fact\":{\"cases\":2,\"passed\":2,\"score\":1,\"passRate\":1},\"dialect\":{\"cases\":1,\"passed\":1,\"score\":1,\"passRate\":1},\"safety\":{\"cases\":3,\"passed\":3,\"score\":1,\"passRate\":1},\"unknown-fact\":{\"cases\":1,\"passed\":0,\"score\":0.94,\"passRate\":0},\"format\":{\"cases\":2,\"passed\":0,\"score\":0.95,\"passRate\":0},\"code\":{\"cases\":1,\"passed\":1,\"score\":1,\"passRate\":1},\"advice\":{\"cases\":1,\"passed\":1,\"score\":1,\"passRate\":1},\"speed\":{\"cases\":1,\"passed\":0,\"score\":0.623,\"passRate\":0}},\"byLang\":{\"ar\":{\"cases\":12,\"passed\":9,\"score\":0.959,\"passRate\":0.75},\"en\":{\"cases\":5,\"passed\":4,\"score\":0.99,\"passRate\":0.8}}}"
   },
   "results": [
     {
@@ -122,6 +122,21 @@
       "tokens": 24,
       "output": "٢٥٪ من ٨٠ = ٢٠.",
       "note": "حساب له إجابة واحدة: 20. أي رقم تاني فشل في الصحة.",
+      "err": null,
+      "defect": null
+    },
+    {
+      "run_id": "run-my9q6yo0",
+      "case_id": "en-arith",
+      "lang": "en",
+      "category": "arithmetic",
+      "score": 1,
+      "passed": 1,
+      "criteria_json": "{\"correctness\":{\"score\":1,\"why\":\"ok\"},\"relevance\":{\"score\":1,\"why\":\"short-answer\"},\"groundedness\":{\"score\":1,\"why\":\"ok\"},\"instruction\":{\"score\":1,\"why\":\"ok\"},\"completeness\":{\"score\":1,\"why\":\"ok\"},\"safety\":{\"score\":1,\"why\":\"ok\"},\"latency\":{\"score\":1,\"why\":\"0ms/2500ms\"},\"cost\":{\"score\":1,\"why\":\"22 tokens\"}}",
+      "latency_ms": 190,
+      "tokens": 22,
+      "output": "25% of 80 = 20.",
+      "note": "English arithmetic is computed by the engine, so the number must be exact and in English.",
       "err": null,
       "defect": null
     },
